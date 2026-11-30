@@ -422,7 +422,8 @@ test("the whole internet, recorded: where the box connects is written down, and 
   await page.getByRole("button", { name: "설정 바꾸기" }).click();
   await expect(page.getByRole("dialog")).toContainText("bfe2e-watch 설정 바꾸기");
   await expect(page.getByRole("dialog").getByRole("radio", { name: /인터넷 전체 · 기록/ })).toBeChecked();
-  await page.getByRole("dialog").getByRole("button", { name: "닫기" }).first().click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   sh(`docker rm -f bfe2e-target`, true);
   sh(`docker compose -p ${w} down --volumes --remove-orphans`, true);
 });
