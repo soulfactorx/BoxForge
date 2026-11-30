@@ -23,6 +23,8 @@ test.afterAll(() => {
   sh(`docker compose -p bfa-bfe2e-hm down --volumes --remove-orphans`, true);
   sh(`docker rmi boxforge-agent/bfe2e-hm:latest`, true);
   sh(`docker compose -p bfa-bfe2e-guide down --volumes --rmi local --remove-orphans`, true);
+  sh(`docker rm -f bfe2e-target`, true);
+  sh(`docker compose -p bfa-bfe2e-watch down --volumes --remove-orphans`, true);
   sweep();
 });
 
@@ -376,6 +378,34 @@ test("a box's port opens at once, the box running on; its browser box shows the 
   sh(`docker compose -p ${web} down --volumes --remove-orphans`, true);
 });
 
+test("the whole internet, recorded: where the box connects is written down, and what is open now is seen", async ({ page }) => {
+  await make(page, "bfe2e-watch", async (d) => {
+    await d.getByLabel("내가 가진 이미지로 (에이전트를 넣지 않음)").check();
+    await d.getByLabel("이미지", { exact: true }).fill(ALPINE);
+    await d.getByLabel("에이전트를 시작하는 명령").fill("sh");
+    await d.getByRole("radio", { name: /인터넷 전체 · 기록/ }).check();
+  });
+  const w = "bfa-bfe2e-watch";
+  await expect(page.getByTestId("agent-state")).toContainText("실행 중", { timeout: 300_000 });
+  await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${w}-egress`, true), { timeout: 60_000 }).toBe("true");
+  // Somewhere to go: a little server beside the box (the internet, here).
+  sh(`docker run -d --name bfe2e-target --network ${w}_default ${ALPINE} sh -c 'sleep 600 | nc -l -p 9001 & while true; do printf "HTTP/1.0 200 OK\\r\\n\\r\\nhi" | nc -l -p 9000; done'`);
+  // Through the proxy (wget takes it): let through, and written down by name.
+  await expect.poll(() => sh(`docker exec ${w}-agent wget -qO- http://bfe2e-target:9000/`, true), { timeout: 30_000 }).toBe("hi");
+  await page.getByRole("tab", { name: "연결 기록" }).click();
+  const log = page.getByTestId("agent-connections");
+  await expect(log.getByRole("row", { name: /bfe2e-target:9000/ })).toContainText("허용", { timeout: 15_000 });
+  // Not through the proxy (nc goes its own way): not stopped, and seen among what is open now.
+  sh(`docker exec -d ${w}-agent sh -c 'sleep 600 | nc bfe2e-target 9001'`);
+  const ip = sh(`docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' bfe2e-target`);
+  await page.getByRole("button", { name: "보기", exact: true }).click();
+  const open = page.getByTestId("agent-sockets");
+  await expect(open.getByRole("row", { name: new RegExp(`${ip.replace(/\./g, "\\.")}:9001`) })).toContainText("nc", { timeout: 15_000 });
+  await expect(page.getByTestId("cli")).toContainText(`docker exec ${w}-agent cat /proc/net/tcp`);
+  sh(`docker rm -f bfe2e-target`, true);
+  sh(`docker compose -p ${w} down --volumes --remove-orphans`, true);
+});
+
 test("a Pi box is built with the agent in it", async ({ page }) => {
   // Builds install from the internet: not where builds can't reach it.
   test.skip(!!process.env.E2E_NO_AGENT_BUILD, "builds can't reach the internet here");
@@ -505,7 +535,7 @@ test("a Hermes box: installed as its maker has it, its page and its gateway kept
       await d.getByLabel(/^Hermes Agent \(/).check();
       await d.getByLabel(/브라우저 상자 함께 만들기/).uncheck();
       // Set for it: the internet (it fetches its tools), its page and its gateway kept running.
-      await expect(d).toContainText("네트워크를 \"인터넷 전체\"로 바꿨습니다");
+      await expect(d).toContainText("네트워크를 \"인터넷 전체 · 기록\"로 바꿨습니다");
       await expect(d.getByRole("textbox", { name: /서비스 명령/ })).toHaveValue(/hermes dashboard[\s\S]*hermes gateway/);
     });
   }

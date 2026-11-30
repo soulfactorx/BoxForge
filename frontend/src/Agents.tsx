@@ -48,7 +48,7 @@ interface Spec {
   command?: string;
   workspace: string;
   readOnly?: string[];
-  network: "ai" | "full" | "none";
+  network: "ai" | "watch" | "full" | "none";
   allow: string[];
   ports?: number[];
   memory: number;
@@ -100,6 +100,7 @@ interface Connection {
 
 const networkLabel: Record<Spec["network"], string> = {
   ai: "AI 서비스만",
+  watch: "인터넷 전체 · 기록",
   full: "인터넷 전체",
   none: "네트워크 끊김",
 };
@@ -664,13 +665,14 @@ function MakeDialog(props: {
 
         <fieldset>
           <legend>네트워크</legend>
-          {(["ai", "full", "none"] as const).map((n) => (
+          {(["ai", "watch", "full", "none"] as const).map((n) => (
             <label key={n} className="check">
               <input type="radio" name="agent-network" checked={spec.network === n} onChange={() => set({ network: n })} />
               <span>
                 {networkLabel[n]}
                 <span className="muted">
                   {n === "ai" && " (권장) — 아래 목록의 주소에만 연결합니다. 다른 곳으로의 연결은 막고 기록합니다."}
+                  {n === "watch" && " — 어디로든 연결하고, 어디에 연결했는지 \"연결 기록\"에 남깁니다(프록시를 거치는 연결은 주소 이름으로, 거치지 않는 연결도 \"지금 열린 연결\"에 보임). 다용도 에이전트에 권장."}
                   {n === "full" && " — 어디로든 연결합니다. 내 PC의 다른 서비스와 공유기 안의 기기에도 닿을 수 있습니다."}
                   {n === "none" && " — 아무 데도 연결하지 않습니다. 내 PC의 로컬 AI도 쓸 수 없습니다."}
                 </span>
@@ -850,7 +852,7 @@ function Control(props: {
     ["terminal", "터미널"],
     ["web", "웹 · 포트"],
     ["changes", "바뀐 파일"],
-    ...(s.network === "ai" ? ([["network", "연결 기록"]] as [Tab, string][]) : []),
+    ...(s.network !== "none" ? ([["network", "연결 기록"]] as [Tab, string][]) : []),
     ["snapshots", "저장 · 되돌리기"],
     ["keys", "API 키"],
   ];
@@ -940,7 +942,7 @@ function Control(props: {
         </div>
       </dl>
       {props.output && <Output output={props.output} busy={busy} onClose={props.onCloseOutput} />}
-      {s.network === "ai" && up && egress?.state !== "running" && (
+      {(s.network === "ai" || s.network === "watch") && up && egress?.state !== "running" && (
         <p className="warn" role="alert">
           {`연결을 지키는 프록시(${box.project}-egress)가 멈춰 있어 에이전트가 AI 서비스에 닿지 못합니다. 시작을 눌러 다시 올리세요.`}
         </p>
@@ -971,7 +973,7 @@ function Control(props: {
         <Dialog title={`${s.name} 상자 삭제`} onClose={() => setRemoving(false)}>
           <p>다음이 지워지고 되돌릴 수 없습니다:</p>
           <ul>
-            <li>컨테이너 {[box.project + "-agent", s.service ? box.project + "-service" : "", s.network === "ai" ? box.project + "-egress" : ""].filter(Boolean).join(", ")}</li>
+            <li>컨테이너 {[box.project + "-agent", s.service ? box.project + "-service" : "", s.network === "ai" || s.network === "watch" ? box.project + "-egress" : ""].filter(Boolean).join(", ")}</li>
             {!s.image && <li>{`에이전트 이미지 boxforge-agent/${s.name}`}</li>}
             {!s.image && <li>상자의 홈 볼륨 (에이전트의 로그인 정보 · 설정 · 대화 기록)</li>}
             {s.browser && <li>브라우저 상자와 그 볼륨 (브라우저에 남은 로그인 · 기록)</li>}
@@ -1816,22 +1818,30 @@ function ChangesTab({ box, run, showCli }: { box: Box; run: Run; showCli: (cmd: 
 function NetworkTab({ box, run, showCli, reload }: { box: Box; run: Run; showCli: (cmd: string) => void; reload: () => void }) {
   const [list, setList] = useState<Connection[] | null>(null);
   const [allowed, setAllowed] = useState<string[]>(box.spec.allow);
+  const logged = box.spec.network === "ai" || box.spec.network === "watch";
+  const here = useRef<HTMLDivElement>(null);
+  const read = async () => {
+    const c = await call<Connection[]>("AgentConnections", box.spec.name).catch(() => null);
+    if (c) setList(c);
+  };
   useEffect(() => {
+    if (!logged) return;
     showCli(`docker logs --tail 5000 ${box.project}-egress`);
-    let stop = false;
-    let timer = 0;
-    const tick = async () => {
-      const c = await call<Connection[]>("AgentConnections", box.spec.name).catch(() => null);
-      if (stop) return;
-      if (c) setList(c);
-      timer = window.setTimeout(tick, 3000);
-    };
-    tick();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [box.spec.name]);
+    read();
+  }, [box.spec.name, logged]);
+  usePoll(read, 3000, logged, [box.spec.name], here);
+  // Open now, every program's: also one that doesn't go through the proxy.
+  const [socks, setSocks] = useState<{ ip: string; port: number; name?: string; program?: string; count: number }[] | null>(null);
+  const [sockError, setSockError] = useState("");
+  const readSocks = () =>
+    run(`docker exec ${box.project}-agent cat /proc/net/tcp /proc/net/tcp6`, async () => {
+      try {
+        setSocks((await call<typeof socks>("AgentSockets", box.spec.name)) ?? []);
+        setSockError("");
+      } catch (e) {
+        setSockError((e as Error).message);
+      }
+    });
   const allow = async (c: Connection) => {
     const entry = c.port === 443 || c.port === 80 ? c.host : `${c.host}:${c.port}`;
     if (await run(`echo ${entry} >> ${box.dir}/egress/allow.txt   # 프록시가 바로 다시 읽음`, () => call("AgentAllow", box.spec.name, entry))) {
@@ -1841,42 +1851,84 @@ function NetworkTab({ box, run, showCli, reload }: { box: Box; run: Run; showCli
   };
   const blocked = (list ?? []).filter((c) => !c.ok).length;
   return (
-    <div className="agent-network">
+    <div ref={here} className="agent-network">
+      {logged ? (
+        <>
+          <h3>프록시를 거친 연결</h3>
+          <p className="muted">
+            {box.spec.network === "ai"
+              ? "에이전트가 연결하려 한 주소입니다(3초마다 새로 읽음). 막힌 주소가 꼭 필요한 것이면 \"허용\"을 누르면 바로 열립니다. 모르는 주소는 열지 마세요."
+              : "에이전트가 연결한 주소입니다(3초마다 새로 읽음). 이 상자는 어디로든 연결하고, 프록시를 거치는 연결(대부분의 프로그램)을 여기에 주소 이름으로 남깁니다."}
+            {blocked > 0 && ` 막힌 주소 ${blocked}곳.`}
+          </p>
+          {list && list.length === 0 && <p className="empty">아직 연결한 곳이 없습니다.</p>}
+          {list && list.length > 0 && (
+            <table className="grid" data-testid="agent-connections">
+              <thead>
+                <tr>
+                  <th>주소</th>
+                  <th>결과</th>
+                  <th>횟수</th>
+                  <th>마지막</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((c) => (
+                  <tr key={`${c.host}:${c.port}:${c.ok}`} className={c.ok ? "" : "blocked"}>
+                    <td className="mono">
+                      {c.host}:{c.port}
+                    </td>
+                    <td>{c.ok ? "허용" : "막힘"}</td>
+                    <td>{c.count}</td>
+                    <td>{fmtTime(c.last)}</td>
+                    <td>
+                      {!c.ok &&
+                        (allowed.includes(c.host) || allowed.includes(`${c.host}:${c.port}`) ? (
+                          <span className="muted">허용함</span>
+                        ) : (
+                          <button type="button" onClick={() => allow(c)}>
+                            허용
+                          </button>
+                        ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      ) : (
+        <p className="note-box">
+          이 상자는 "인터넷 전체"라 연결을 프록시로 기록하지 않습니다. 아래 "지금 열린 연결"로 지금 연결된 곳을 볼 수 있고, 연결한 곳을 모두 남기려면 "설정 바꾸기"에서 네트워크를 "인터넷 전체 · 기록"으로 바꾸세요.
+        </p>
+      )}
+      <h3>지금 열린 연결</h3>
       <p className="muted">
-        에이전트가 연결하려 한 주소입니다(3초마다 새로 읽음). 막힌 주소가 꼭 필요한 것이면 "허용"을 누르면 바로 열립니다. 모르는 주소는 열지 마세요.
-        {blocked > 0 && ` 막힌 주소 ${blocked}곳.`}
+        상자 안의 프로그램이 지금 연결해 있는 곳입니다(프록시를 거치지 않는 것도). 주소는 숫자로 보이고, 그 주소가 이름을 알려 주면 이름도 보입니다. 연결이 끝난 곳은 보이지 않습니다.{" "}
+        <button type="button" onClick={readSocks}>
+          {socks ? "새로 읽기" : "보기"}
+        </button>
       </p>
-      {list && list.length === 0 && <p className="empty">아직 연결한 곳이 없습니다.</p>}
-      {list && list.length > 0 && (
-        <table className="grid" data-testid="agent-connections">
+      {sockError && <p className="warn">{sockError}</p>}
+      {socks && socks.length === 0 && <p className="empty">지금 열린 연결이 없습니다.</p>}
+      {socks && socks.length > 0 && (
+        <table className="grid" data-testid="agent-sockets">
           <thead>
             <tr>
               <th>주소</th>
-              <th>결과</th>
-              <th>횟수</th>
-              <th>마지막</th>
-              <th />
+              <th>이름</th>
+              <th>프로그램</th>
+              <th>개수</th>
             </tr>
           </thead>
           <tbody>
-            {list.map((c) => (
-              <tr key={`${c.host}:${c.port}:${c.ok}`} className={c.ok ? "" : "blocked"}>
-                <td className="mono">
-                  {c.host}:{c.port}
-                </td>
-                <td>{c.ok ? "허용" : "막힘"}</td>
+            {socks.map((c) => (
+              <tr key={`${c.ip}:${c.port}:${c.program}`}>
+                <td className="mono">{c.ip.includes(":") ? `[${c.ip}]:${c.port}` : `${c.ip}:${c.port}`}</td>
+                <td className="mono">{c.name ?? ""}</td>
+                <td>{c.program ?? ""}</td>
                 <td>{c.count}</td>
-                <td>{fmtTime(c.last)}</td>
-                <td>
-                  {!c.ok &&
-                    (allowed.includes(c.host) || allowed.includes(`${c.host}:${c.port}`) ? (
-                      <span className="muted">허용함</span>
-                    ) : (
-                      <button type="button" onClick={() => allow(c)}>
-                        허용
-                      </button>
-                    ))}
-                </td>
               </tr>
             ))}
           </tbody>

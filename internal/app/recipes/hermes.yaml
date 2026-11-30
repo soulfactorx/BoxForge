@@ -44,4 +44,4 @@ update: hermes update
 version: hermes --version
 memory: 4
 pids: 1024
-network: full
+network: watch

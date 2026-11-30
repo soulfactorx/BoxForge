@@ -134,9 +134,9 @@ func parseRecipe(data []byte, source string) (AgentKind, error) {
 		return k, fmt.Errorf("%s: group is ready, hot or guide, not %q", k.ID, k.Group)
 	}
 	switch k.Network {
-	case "", "ai", "full", "none":
+	case "", "ai", "watch", "full", "none":
 	default:
-		return k, fmt.Errorf("%s: network is ai, full or none, not %q", k.ID, k.Network)
+		return k, fmt.Errorf("%s: network is ai, watch, full or none, not %q", k.ID, k.Network)
 	}
 	if k.Port < 0 || k.Port > 65535 || k.Memory < 0 || k.Pids < 0 {
 		return k, fmt.Errorf("%s: port, memory or pids out of range", k.ID)

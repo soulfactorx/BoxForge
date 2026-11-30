@@ -53,7 +53,7 @@ version: hermes --version  # 버전을 묻는 명령 (기본: command --version)
 
 memory: 4                  # 고르면 메모리 한도를 이만큼 이상으로 (GB)
 pids: 1024                 # 고르면 프로세스 한도를 이만큼 이상으로
-network: full              # 고르면 네트워크를 이것으로 (ai | full | none)
+network: watch             # 고르면 네트워크를 이것으로 (ai: AI 서비스만 | watch: 인터넷 전체 · 기록 | full: 인터넷 전체 | none)
 ```
 
 - `hosts`의 `@anthropic` · `@openai` · `@google` · `@copilot` · `@packages`(npm · PyPI · Debian) · `@github`는 정해진 주소 묶음입니다.

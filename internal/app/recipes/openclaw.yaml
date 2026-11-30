@@ -23,4 +23,4 @@ update: npm install -g openclaw@latest --allow-scripts=openclaw
 version: openclaw --version
 memory: 8
 pids: 1024
-network: full
+network: watch

@@ -153,7 +153,7 @@ func (s *AgentSpec) check() error {
 		}
 	}
 	switch s.Network {
-	case "ai", "full", "none":
+	case "ai", "watch", "full", "none":
 	default:
 		return fmt.Errorf("unknown network choice %q", s.Network)
 	}
@@ -284,7 +284,7 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		if image != "" {
 			w("      HOME: /tmp\n")
 		}
-		if s.Network == "ai" {
+		if s.logged() {
 			for _, k := range []string{"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"} {
 				w("      %s: http://egress:8888\n", k)
 			}
@@ -319,7 +319,7 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 	if s.Service != "" {
 		agent("service", "exec sh "+agentServicePath)
 	}
-	if s.Network == "ai" {
+	if s.logged() {
 		w("  egress:\n    image: %s\n    container_name: %s-egress\n    init: true\n", y(agentBase()), project)
 		w("    user: node\n    command: [\"node\", \"/egress/proxy.js\"]\n")
 		w("    restart: unless-stopped\n")
@@ -327,7 +327,9 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		w("    volumes:\n      - ./egress:/egress:ro\n")
 		w("    extra_hosts: [\"host.docker.internal:host-gateway\"]\n")
 		w("    cap_drop: [ALL]\n    security_opt: [\"no-new-privileges:true\"]\n    read_only: true\n    mem_limit: 256m\n    pids_limit: 256\n")
-		w("    networks: [inside, outside]\n")
+		if s.Network == "ai" {
+			w("    networks: [inside, outside]\n")
+		}
 	}
 	if s.Browser {
 		// A browser of its own, beside the box: it shares the network of the
@@ -404,9 +406,15 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		files["Dockerfile"] = d.String()
 		files[".dockerignore"] = "*\n"
 	}
-	if s.Network == "ai" {
+	if s.logged() {
 		files["egress/proxy.js"] = egressProxy
-		files["egress/allow.txt"] = "# Where this box may connect, one a line. *.example.com is everything under it,\n# host:port that port only; with no port, 443 and 80.\n" + strings.Join(s.Allow, "\n") + "\n"
+		head := "# Where this box may connect, one a line. *.example.com is everything under it,\n# host:port that port only; with no port, 443 and 80. * alone: anywhere.\n"
+		if s.Network == "watch" {
+			// The whole internet, each connection written down.
+			files["egress/allow.txt"] = head + "*\n"
+		} else {
+			files["egress/allow.txt"] = head + strings.Join(s.Allow, "\n") + "\n"
+		}
 	}
 	return files
 }
@@ -460,7 +468,7 @@ function load() {
 function allowed(host, port) {
   load();
   host = host.toLowerCase().replace(/\.$/, "");
-  return rules.some((r) => (r.port ? r.port === port : port === 443 || port === 80) &&
+  return rules.some((r) => r.host === "*" || (r.port ? r.port === port : port === 443 || port === 80) &&
     (host === r.host || (r.wild && host.endsWith("." + r.host))));
 }
 function log(host, port, ok, how) {
@@ -508,6 +516,13 @@ server.on("connect", (req, sock, head) => {
 });
 server.listen(8888);
 `
+
+// logged is whether the box's connections go through its proxy, which
+// writes each down: "AI services only" (the only way out, and only to the
+// listed addresses) and "the whole internet, recorded" (to anywhere; a
+// program that doesn't take the proxy goes its own way, unrecorded but not
+// stopped, and is seen among the box's open connections).
+func (s AgentSpec) logged() bool { return s.Network == "ai" || s.Network == "watch" }
 
 // agentServicePath is where the service's script is in the box.
 const agentServicePath = "/opt/boxforge/service"

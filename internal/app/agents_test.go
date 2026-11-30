@@ -174,3 +174,45 @@ func TestUserRecipes(t *testing.T) {
 		t.Fatal("the user's own come last")
 	}
 }
+
+// What /proc/net/tcp says, read: established connections out, by program;
+// the box itself, its proxy and listening sockets left out.
+func TestParseSockets(t *testing.T) {
+	text := `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:4965 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 111 1
+   1: 0200A8C0:D2F0 D8D83AC1:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 222 1
+   2: 0200A8C0:D2F2 D8D83AC1:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 333 1
+   3: 0200A8C0:D2F4 0300A8C0:22B8 01 00000000:00000000 00:00000000 00000000  1000        0 444 1
+   4: 0100007F:D2F6 0100007F:4965 01 00000000:00000000 00:00000000 00000000  1000        0 555 1
+  sl  local_address                         remote_address                        st
+   0: 00000000000000000000000001000000:4965 B80D0120000000000000000001000000:01BB 01 00000000:00000000 00:00000000 00000000  1000        0 666 1
+---
+node socket:[222]
+node socket:[333]
+python3 socket:[666]
+node pipe:[999]`
+	s := parseSockets(text)
+	if len(s) != 2 || s[0] != (AgentSocket{IP: "193.58.216.216", Port: 443, Program: "node", Count: 2}) || s[1].IP != "2001:db8::1" || s[1].Program != "python3" {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// "The whole internet, recorded": out by any road, the proxy given and
+// letting anything through (its list is *), so the tries are written down.
+func TestAgentWatchNetwork(t *testing.T) {
+	s := AgentSpec{Name: "w", Agents: []string{"openclaw"}, Workspace: t.TempDir(), Network: "watch"}
+	if err := s.check(); err != nil {
+		t.Fatal(err)
+	}
+	f := agentFiles(s, func(p string) string { return p })
+	c := f["compose.yaml"]
+	if !strings.Contains(c, "HTTPS_PROXY: http://egress:8888") || !strings.Contains(c, "container_name: bfa-w-egress") || strings.Contains(c, "internal: true") || strings.Contains(c, "networks:") {
+		t.Fatalf("%s", c)
+	}
+	if !strings.HasSuffix(f["egress/allow.txt"], "\n*\n") || !strings.Contains(f["egress/proxy.js"], `r.host === "*"`) {
+		t.Fatalf("%q", f["egress/allow.txt"])
+	}
+	if k, _ := agentKind("hermes"); k.Network != "watch" {
+		t.Fatal("hermes starts recorded")
+	}
+}

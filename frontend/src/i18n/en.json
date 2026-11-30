@@ -1846,5 +1846,15 @@
  "휴대폰 입력: 단어마다 보내기로 (키보드가 잘 안 맞을 때)": "Phone typing: send a word at a time (if the keyboard doesn't get on)",
  "휴대폰 입력: 치는 대로 바로 보내기로": "Phone typing: send each letter as typed",
  "[ $(( $(date +{0}) - started )) -gt 120 ] && wait=5 echo \"BoxForge: 끝났습니다(코드 $code), ${wait}초 뒤 다시 켭니다: $1\" sleep \"$wait\" [ \"$wait\" -lt 60 ] && wait=$((wait * 2)) done }": "[ $(( $(date +{0}) - started )) -gt 120 ] && wait=5 echo \"BoxForge: ended (code $code); starting it again in ${wait}s: $1\" sleep \"$wait\" [ \"$wait\" -lt 60 ] && wait=$((wait * 2)) done }",
- "keep() { wait=5 while :; do echo \"BoxForge: 켭니다: $1\" started=$(date +{0}) sh -c \"$1\" code=$?": "keep() { wait=5 while :; do echo \"BoxForge: starting: $1\" started=$(date +{0}) sh -c \"$1\" code=$?"
+ "keep() { wait=5 while :; do echo \"BoxForge: 켭니다: $1\" started=$(date +{0}) sh -c \"$1\" code=$?": "keep() { wait=5 while :; do echo \"BoxForge: starting: $1\" started=$(date +{0}) sh -c \"$1\" code=$?",
+ "— 어디로든 연결하고, 어디에 연결했는지 \"연결 기록\"에 남깁니다(프록시를 거치는 연결은 주소 이름으로, 거치지 않는 연결도 \"지금 열린 연결\"에 보임). 다용도 에이전트에 권장.": "— connects anywhere, and keeps where it connected in \"Connections\" (by name for what goes through the proxy; what doesn't shows under \"Open now\"). Advised for many-sided agents.",
+ "개수": "Count",
+ "상자 안의 프로그램이 지금 연결해 있는 곳입니다(프록시를 거치지 않는 것도). 주소는 숫자로 보이고, 그 주소가 이름을 알려 주면 이름도 보입니다. 연결이 끝난 곳은 보이지 않습니다.": "Where the box's programs are connected now (also those not through the proxy). Addresses are numbers, with the name an address gives back. Connections that ended don't show.",
+ "에이전트가 연결한 주소입니다(3초마다 새로 읽음). 이 상자는 어디로든 연결하고, 프록시를 거치는 연결(대부분의 프로그램)을 여기에 주소 이름으로 남깁니다.": "Addresses the agent connected to (read every 3 seconds). This box connects anywhere and records here, by name, what goes through its proxy (most programs).",
+ "이 상자는 \"인터넷 전체\"라 연결을 프록시로 기록하지 않습니다. 아래 \"지금 열린 연결\"로 지금 연결된 곳을 볼 수 있고, 연결한 곳을 모두 남기려면 \"설정 바꾸기\"에서 네트워크를 \"인터넷 전체 · 기록\"으로 바꾸세요.": "This box is on \"The whole internet\", so its connections aren't recorded by a proxy. \"Open now\" below shows where it is connected now; to keep everywhere it connects, set its network to \"The whole internet, recorded\" in \"Change settings\".",
+ "인터넷 전체 · 기록": "The whole internet, recorded",
+ "지금 열린 연결": "Open now",
+ "지금 열린 연결이 없습니다.": "No connection open now.",
+ "프로그램": "Program",
+ "프록시를 거친 연결": "Through the proxy"
 }

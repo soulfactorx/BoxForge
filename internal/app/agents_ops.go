@@ -4,10 +4,12 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path"
 	"path/filepath"
@@ -496,7 +498,7 @@ func (a *App) AgentConnections(name string) ([]AgentConnection, error) {
 		return nil, err
 	}
 	out := []AgentConnection{}
-	if s.Network != "ai" {
+	if !s.logged() {
 		return out, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -866,4 +868,135 @@ func (a *App) AgentVersions(name string) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// AgentSocket is a connection open from the box now: where to, by which
+// program, how many.
+type AgentSocket struct {
+	IP      string `json:"ip"`
+	Port    int    `json:"port"`
+	Name    string `json:"name,omitempty"` // the address's own name, where it says one
+	Program string `json:"program,omitempty"`
+	Count   int    `json:"count"`
+}
+
+// boxSockets lists the box's TCP connections from the inside (its network
+// is shared by what is kept running), and the program holding each, as the
+// box's user sees its own.
+const boxSockets = `cat /proc/net/tcp /proc/net/tcp6 2>/dev/null; echo ---; for p in /proc/[0-9]*; do c=$(cat "$p/comm" 2>/dev/null) || continue; for f in "$p"/fd/*; do l=$(readlink "$f" 2>/dev/null) || continue; case "$l" in socket:*) echo "$c $l";; esac; done; done`
+
+// AgentSockets is what the box is connected to now: every program, also
+// one that doesn't go through the box's proxy (its addresses as numbers,
+// named where they say a name back).
+func (a *App) AgentSockets(name string) ([]AgentSocket, error) {
+	if _, _, err := readAgent(name); err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, _, _, err := a.eng().Containers().Output(ctx, agentProject(name)+"-agent", []string{"timeout", "-s", "KILL", "10", "sh", "-c", boxSockets}, nil)
+	if err != nil {
+		return nil, err
+	}
+	socks := parseSockets(string(out))
+	var wg sync.WaitGroup
+	for i := range socks {
+		wg.Add(1)
+		go func(s *AgentSocket) {
+			defer wg.Done()
+			s.Name = reverseName(s.IP)
+		}(&socks[i])
+	}
+	wg.Wait()
+	return socks, nil
+}
+
+var (
+	reverseMu    sync.Mutex
+	reverseNames = map[string]string{}
+)
+
+// reverseName is what an address says its name is, asked once, briefly.
+func reverseName(ip string) string {
+	reverseMu.Lock()
+	n, ok := reverseNames[ip]
+	reverseMu.Unlock()
+	if ok {
+		return n
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 800*time.Millisecond)
+	defer cancel()
+	if names, err := net.DefaultResolver.LookupAddr(ctx, ip); err == nil && len(names) > 0 {
+		n = strings.TrimSuffix(names[0], ".")
+	}
+	reverseMu.Lock()
+	reverseNames[ip] = n
+	reverseMu.Unlock()
+	return n
+}
+
+// parseSockets reads /proc/net/tcp(6) and the programs' sockets: the
+// connections made (ESTABLISHED) to elsewhere than the box itself and its
+// proxy, by address, port and program.
+func parseSockets(text string) []AgentSocket {
+	tables, owners, _ := strings.Cut(text, "\n---\n")
+	program := map[string]string{} // socket inode → program
+	for _, l := range strings.Split(owners, "\n") {
+		comm, link, ok := strings.Cut(strings.TrimSpace(l), " socket:[")
+		if ok {
+			program[strings.TrimSuffix(link, "]")] = comm
+		}
+	}
+	type key struct {
+		ip      string
+		port    int
+		program string
+	}
+	count := map[key]int{}
+	var order []key
+	for _, l := range strings.Split(tables, "\n") {
+		f := strings.Fields(l)
+		if len(f) < 10 || f[3] != "01" { // 01: established
+			continue
+		}
+		ip, port, ok := hexAddr(f[2])
+		if !ok || ip.IsLoopback() || port == 8888 { // 8888: the box's own proxy
+			continue
+		}
+		k := key{ip.String(), port, program[f[9]]}
+		if count[k] == 0 {
+			order = append(order, k)
+		}
+		count[k]++
+	}
+	out := []AgentSocket{}
+	for _, k := range order {
+		out = append(out, AgentSocket{IP: k.ip, Port: k.port, Program: k.program, Count: count[k]})
+	}
+	return out
+}
+
+// hexAddr reads an address of /proc/net/tcp ("0100007F:1F90"): its 32-bit
+// words are in the machine's order (little-endian on the PCs BoxForge runs on).
+func hexAddr(s string) (net.IP, int, bool) {
+	h, p, ok := strings.Cut(s, ":")
+	if !ok {
+		return nil, 0, false
+	}
+	port, err := strconv.ParseUint(p, 16, 16)
+	if err != nil {
+		return nil, 0, false
+	}
+	raw, err := hex.DecodeString(h)
+	if err != nil || (len(raw) != 4 && len(raw) != 16) {
+		return nil, 0, false
+	}
+	ip := make(net.IP, len(raw))
+	for i := 0; i < len(raw); i += 4 {
+		ip[i], ip[i+1], ip[i+2], ip[i+3] = raw[i+3], raw[i+2], raw[i+1], raw[i]
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	return ip, int(port), true
 }
