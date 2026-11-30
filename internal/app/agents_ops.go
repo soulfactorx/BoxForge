@@ -62,6 +62,13 @@ func readAgent(name string) (AgentSpec, string, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return AgentSpec{}, "", err
 	}
+	// Saved before lists were always written as lists.
+	if s.Agents == nil {
+		s.Agents = []string{}
+	}
+	if s.Allow == nil {
+		s.Allow = []string{}
+	}
 	return s, dir, nil
 }
 

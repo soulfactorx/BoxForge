@@ -51,6 +51,18 @@ type Options struct {
 	// Denied names methods that make no sense from a browser on another
 	// machine (opening a terminal window on the server, say).
 	Denied []string
+	// Owned pairs a method that opens something a page holds (a terminal:
+	// it answers the session's name) with the method that ends it. What a
+	// page opened is ended when the page is gone (its event stream closed
+	// and not opened again within PageGrace): a page closed or reloaded
+	// asks for that itself, but its last request doesn't always arrive,
+	// and what it left would go on in the container (a setup wizard
+	// holding its lock).
+	Owned map[string]string
+	// PageGrace is how long a page may be away (a phone that put the
+	// browser aside, a connection cut) before what it opened is ended.
+	// Zero: five minutes.
+	PageGrace time.Duration
 }
 
 var errorType = reflect.TypeOf((*error)(nil)).Elem()
@@ -66,6 +78,15 @@ type Server struct {
 	sessions map[string]session // by the cookie's value
 	viewer   map[string]bool
 	failures map[string]*failure // by client address
+	pages    map[string]*page    // by the id each page gives itself
+}
+
+// page is one open page (a browser tab): its event streams now, and what
+// it opened, to end when it is gone.
+type page struct {
+	streams int
+	owned   map[string]string // a session → the method that ends it
+	gone    *time.Timer
 }
 
 // session is one sign-in: until when, and whether it may only look.
@@ -94,6 +115,10 @@ func New(target any, o Options) *Server {
 	s := &Server{
 		o: o, target: reflect.ValueOf(target), denied: map[string]bool{},
 		subs: map[chan []byte]struct{}{}, sessions: map[string]session{}, failures: map[string]*failure{}, viewer: map[string]bool{},
+		pages: map[string]*page{},
+	}
+	if s.o.PageGrace == 0 {
+		s.o.PageGrace = 5 * time.Minute
 	}
 	for _, m := range o.ViewerMethods {
 		s.viewer[m] = true
@@ -309,12 +334,27 @@ func SameSecret(a, b []byte) bool { return subtle.ConstantTimeCompare(a, b) == 1
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	ch := make(chan []byte, 64)
+	id := pageID(r.URL.Query().Get("page"))
 	s.mu.Lock()
 	s.subs[ch] = struct{}{}
+	if id != "" {
+		p := s.pageLocked(id)
+		p.streams++
+		if p.gone != nil {
+			p.gone.Stop()
+			p.gone = nil
+		}
+	}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
 		delete(s.subs, ch)
+		if p := s.pages[id]; p != nil {
+			p.streams--
+			if p.streams == 0 && p.gone == nil {
+				p.gone = time.AfterFunc(s.o.PageGrace, func() { s.pageGone(id) })
+			}
+		}
 		s.mu.Unlock()
 	}()
 	fl, _ := w.(http.Flusher)
@@ -388,6 +428,7 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 		}
 		result = out.Interface()
 	}
+	s.track(pageID(r.Header.Get("X-BoxForge-Page")), name, raw, result)
 	reply(w, http.StatusOK, map[string]any{"result": result})
 }
 
@@ -456,4 +497,78 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, map[string]any{"result": file})
+}
+
+// pageID is a page's own id as it gives it, or "" for one that isn't one.
+func pageID(id string) string {
+	if len(id) < 8 || len(id) > 64 {
+		return ""
+	}
+	for _, c := range id {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-') {
+			return ""
+		}
+	}
+	return id
+}
+
+func (s *Server) pageLocked(id string) *page {
+	p := s.pages[id]
+	if p == nil {
+		p = &page{owned: map[string]string{}}
+		s.pages[id] = p
+	}
+	return p
+}
+
+// track writes down what a page opened (a terminal's session), and
+// forgets what was ended.
+func (s *Server) track(id, method string, args []json.RawMessage, result any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if end, ok := s.o.Owned[method]; ok && id != "" {
+		if session, ok := result.(string); ok && session != "" {
+			p := s.pageLocked(id)
+			p.owned[session] = end
+			// Opened with no stream (the page's first request beat it): it
+			// is given its grace from now.
+			if p.streams == 0 && p.gone == nil {
+				p.gone = time.AfterFunc(s.o.PageGrace, func() { s.pageGone(id) })
+			}
+		}
+		return
+	}
+	for _, end := range s.o.Owned {
+		if end != method || len(args) == 0 {
+			continue
+		}
+		var session string
+		if json.Unmarshal(args[0], &session) == nil {
+			for _, p := range s.pages {
+				delete(p.owned, session)
+			}
+		}
+		return
+	}
+}
+
+// pageGone ends what a page opened, the page gone and not back.
+func (s *Server) pageGone(id string) {
+	s.mu.Lock()
+	p := s.pages[id]
+	if p == nil || p.streams > 0 {
+		s.mu.Unlock()
+		return
+	}
+	delete(s.pages, id)
+	owned := p.owned
+	s.mu.Unlock()
+	for session, end := range owned {
+		m := s.target.MethodByName(end)
+		if !m.IsValid() || m.Type().NumIn() != 1 || m.Type().In(0).Kind() != reflect.String {
+			continue
+		}
+		log.Printf("a page closed without saying so: ending %s %s", end, session)
+		m.Call([]reflect.Value{reflect.ValueOf(session).Convert(m.Type().In(0))})
+	}
 }

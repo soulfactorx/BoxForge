@@ -309,6 +309,22 @@ test("an agent box: keys kept out of the container's settings, only listed addre
   await ask.getByRole("button", { name: "되돌리기" }).click();
   await expect.poll(() => inBox("cat /workspace/notes.txt; ls /workspace")).toBe("first\nnotes.txt");
 
+  // A page gone without its last request arriving (its terminals' close
+  // lost on the way): the server ends what it opened, once it isn't back.
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await go(other, "agents");
+  await other.getByTestId("agent-bfe2e-box").getByRole("button", { name: "제어판 열기" }).click();
+  await other.locator(".agent-term").getByRole("button", { name: "+ 셸" }).click();
+  const opane = other.locator('[data-testid="term-pane"]:not([hidden])');
+  await expect(opane.locator(".xterm-rows")).toContainText("/workspace", { timeout: 30_000 });
+  await opane.locator(".xterm").click();
+  await other.keyboard.type("sleep 778\n");
+  await expect.poll(() => inBox("ps -o args"), { timeout: 15_000 }).toContain("sleep 778");
+  await other.route("**/api/call/TermClose", (r) => r.abort());
+  await other.close();
+  await expect.poll(() => inBox("ps -o args"), { timeout: 30_000 }).not.toContain("sleep 778");
+
   // Deleting says what goes, and takes the box and its copies away; the folder stays.
   await page.getByRole("button", { name: "상자 삭제" }).click();
   const del = page.getByRole("dialog");
@@ -402,6 +418,11 @@ test("the whole internet, recorded: where the box connects is written down, and 
   const open = page.getByTestId("agent-sockets");
   await expect(open.getByRole("row", { name: new RegExp(`${ip.replace(/\./g, "\\.")}:9001`) })).toContainText("nc", { timeout: 15_000 });
   await expect(page.getByTestId("cli")).toContainText(`docker exec ${w}-agent cat /proc/net/tcp`);
+  // Its settings open (a box not on "AI services only" has no list of addresses).
+  await page.getByRole("button", { name: "설정 바꾸기" }).click();
+  await expect(page.getByRole("dialog")).toContainText("bfe2e-watch 설정 바꾸기");
+  await expect(page.getByRole("dialog").getByRole("radio", { name: /인터넷 전체 · 기록/ })).toBeChecked();
+  await page.getByRole("dialog").getByRole("button", { name: "닫기" }).first().click();
   sh(`docker rm -f bfe2e-target`, true);
   sh(`docker compose -p ${w} down --volumes --remove-orphans`, true);
 });

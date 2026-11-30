@@ -140,6 +140,13 @@ func (s *AgentSpec) check() error {
 	}
 	// What is kept running: a program a line.
 	s.Service = strings.TrimSpace(strings.ReplaceAll(s.Service, "\r", ""))
+	// Lists saved as lists, never as null: the screen reads them as lists.
+	if s.Agents == nil {
+		s.Agents = []string{}
+	}
+	if s.Allow == nil {
+		s.Allow = []string{}
+	}
 	s.Workspace = strings.TrimSpace(s.Workspace)
 	if !filepath.IsAbs(s.Workspace) && !strings.HasPrefix(s.Workspace, "/") {
 		return fmt.Errorf("write the work folder's whole path (like /home/me/project or C:\\work\\project)")
@@ -157,7 +164,7 @@ func (s *AgentSpec) check() error {
 	default:
 		return fmt.Errorf("unknown network choice %q", s.Network)
 	}
-	var allow []string
+	allow := []string{}
 	for _, h := range s.Allow {
 		h = strings.ToLower(strings.TrimSpace(h))
 		if h == "" || strings.HasPrefix(h, "#") {

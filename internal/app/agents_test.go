@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -215,5 +216,18 @@ func TestAgentWatchNetwork(t *testing.T) {
 	}
 	if k, _ := agentKind("hermes"); k.Network != "watch" {
 		t.Fatal("hermes starts recorded")
+	}
+}
+
+// A box's lists are saved as lists (null broke the settings dialog of a box
+// not on "AI services only").
+func TestAgentSpecListsNotNull(t *testing.T) {
+	s := AgentSpec{Name: "n", Image: "me/x", Command: "x", Workspace: t.TempDir(), Network: "full"}
+	if err := s.check(); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(s)
+	if strings.Contains(string(b), "null") {
+		t.Fatalf("%s", b)
 	}
 }

@@ -477,7 +477,10 @@ function MakeDialog(props: {
   onSave: (s: Spec) => Promise<boolean>;
   showCli: (cmd: string) => void;
 }) {
-  const { kinds, presets, initial, editing } = props;
+  const { kinds, presets, editing } = props;
+  // A box's saved settings may lack a list (a box not on "AI services only"
+  // was saved with no list of addresses at all): an empty one.
+  const initial: Spec = { ...props.initial, agents: props.initial.agents ?? [], allow: props.initial.allow ?? [], ports: props.initial.ports ?? [], readOnly: props.initial.readOnly ?? [] };
   const [spec, setSpec] = useState<Spec>(initial);
   const [own, setOwn] = useState(!!initial.image);
   const [defaults, setDefaults] = useState<string[]>([]);

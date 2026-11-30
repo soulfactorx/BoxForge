@@ -121,7 +121,7 @@ const bound = () => w.go?.app?.App;
 export function callOnLeave(method: string, ...args: unknown[]) {
   const b = bound();
   if (b) return void Promise.resolve(b[method](...args)).catch(() => {});
-  fetch(`/api/call/${method}`, { method: "POST", body: JSON.stringify(args), keepalive: true }).catch(() => {});
+  fetch(`/api/call/${method}`, { method: "POST", body: JSON.stringify(args), keepalive: true, headers: pageHeaders }).catch(() => {});
 }
 
 /** Calls a method of the Go App. Rejects with an Error carrying the engine's message. */
@@ -134,7 +134,7 @@ export async function call<T>(method: string, ...args: unknown[]): Promise<T> {
       throw new Error(e?.message ?? String(e));
     }
   }
-  const res = await fetch(`/api/call/${method}`, { method: "POST", body: JSON.stringify(args) });
+  const res = await fetch(`/api/call/${method}`, { method: "POST", body: JSON.stringify(args), headers: pageHeaders });
   if (res.status === 401) {
     window.dispatchEvent(new Event("boxforge-signed-out"));
     throw new Error("로그인이 필요합니다.");
@@ -147,6 +147,20 @@ export async function call<T>(method: string, ...args: unknown[]): Promise<T> {
   if (method.endsWith("Save") && typeof body.result === "string" && fetchable(body.result)) return download(body.result) as T;
   return body.result as T;
 }
+
+/**
+ * This page's own id, given with its requests and its event stream: what it
+ * opens (a terminal) is ended by the server when the page is gone, if the
+ * page's own last request to end it doesn't arrive.
+ */
+export const pageId: string = (() => {
+  try {
+    return crypto.randomUUID();
+  } catch {
+    return Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
+})();
+const pageHeaders = { "X-BoxForge-Page": pageId };
 
 const listeners = new Map<string, Set<Listener>>();
 let source: EventSource | null = null;
@@ -164,7 +178,7 @@ export function on(event: string, cb: Listener): () => void {
   if (!listeners.has(event)) listeners.set(event, new Set());
   listeners.get(event)!.add(cb);
   if (!source) {
-    source = new EventSource("/api/events");
+    source = new EventSource(`/api/events?page=${encodeURIComponent(pageId)}`);
     source.onopen = () => dispatch(STREAM_OPEN, null);
     source.onmessage = (m) => {
       const { event, data } = JSON.parse(m.data);

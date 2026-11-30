@@ -37,6 +37,9 @@ import (
 	"github.com/soulfactorx/boxforge/internal/webserver"
 )
 
+// pageOwned: what a page opens that ends when the page is gone.
+var pageOwned = map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose"}
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8088", "address to listen on; \":8088\" for every network of this machine")
 	useTLS := flag.Bool("tls", false, "serve over TLS with a certificate of the server's own making")
@@ -212,6 +215,8 @@ func main() {
 		CheckViewer: viewerCheck(dir), ViewerMethods: lookOnly,
 		// A window on the server's own screen is not for a browser elsewhere.
 		Denied: []string{"OpenTerminal", "CloseTo", "SetupStart", "SetSignIn"},
+		// A terminal a page opened ends with the page.
+		Owned: pageOwned,
 	})
 	app.Start(a, srv.Emit)
 	defer app.Stop(a)

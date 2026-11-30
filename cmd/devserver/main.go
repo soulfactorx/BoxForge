@@ -14,6 +14,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"time"
 
 	"github.com/soulfactorx/boxforge/internal/app"
 	"github.com/soulfactorx/boxforge/internal/webserver"
@@ -34,11 +36,21 @@ func main() {
 		log.Fatal(err)
 	}
 	os.Setenv("BOXFORGE_INBOX", inbox)
-	srv := webserver.New(a, webserver.Options{UI: os.DirFS(*dist), Open: true, Inbox: inbox})
+	srv := webserver.New(a, webserver.Options{UI: os.DirFS(*dist), Open: true, Inbox: inbox,
+		Owned: map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose"}, PageGrace: grace()})
 	app.Start(a, srv.Emit)
 	defer app.Stop(a)
 
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	log.Printf("BoxForge dev server on http://%s", addr)
 	log.Fatal(http.ListenAndServe(addr, srv.Handler()))
+}
+
+// grace is how long a page may be gone before its terminals end: the
+// server's five minutes, or BOXFORGE_PAGE_GRACE (the tests, in seconds).
+func grace() time.Duration {
+	if v, err := strconv.Atoi(os.Getenv("BOXFORGE_PAGE_GRACE")); err == nil && v > 0 {
+		return time.Duration(v) * time.Second
+	}
+	return 0
 }

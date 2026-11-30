@@ -50,6 +50,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/`,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "" },
+    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "", BOXFORGE_PAGE_GRACE: "3" },
   },
 });
