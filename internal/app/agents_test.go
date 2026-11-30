@@ -32,7 +32,8 @@ func TestAgentFiles(t *testing.T) {
 	// The gateway waits for its setup, then starts: in a script of its own.
 	sv := f["service.sh"]
 	if !strings.Contains(c, "./service.sh:"+agentServicePath+":ro") || !strings.Contains(c, "exec sh "+agentServicePath) ||
-		!strings.Contains(sv, "until ready") || !strings.Contains(sv, "exec openclaw gateway --port 18789 --bind loopback") {
+		!strings.Contains(sv, "until ready") || !strings.Contains(sv, "exec openclaw gateway --port 18789 --bind loopback") ||
+		!strings.Contains(sv, "connect(18789,'127.0.0.1')") || strings.Index(sv, "while busy") > strings.Index(sv, "exec openclaw") {
 		t.Fatalf("service:\n%s\n%s", c, sv)
 	}
 	if cmd, err := agentCommand(s, "setup:openclaw", true); err != nil || strings.Join(cmd, " ") != "sh "+agentRunPath+" openclaw onboard --mode local --no-install-daemon" {

@@ -1856,5 +1856,7 @@
  "지금 열린 연결": "Open now",
  "지금 열린 연결이 없습니다.": "No connection open now.",
  "프로그램": "Program",
- "프록시를 거친 연결": "Through the proxy"
+ "프록시를 거친 연결": "Through the proxy",
+ "BoxForge: 그 게이트웨이가 끝나서 늘 켜 두는 {0} 게이트웨이를 켭니다.": "BoxForge: that gateway ended; starting the kept-running {0} gateway.",
+ "BoxForge: 포트 {0}에서 다른 {1} 게이트웨이(터미널에서 켠 것 등)가 이미 돌고 있어 그것을 씁니다. 그것이 끝나면 이어서 켭니다.": "BoxForge: another {1} gateway (one started in a terminal, say) is running on port {0}: it is used, and this one starts when it ends."
 }

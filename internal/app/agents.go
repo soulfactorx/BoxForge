@@ -548,6 +548,16 @@ func serviceScript(s AgentSpec) string {
 		}
 	}
 	if len(lines) == 1 {
+		// Its gateway already running (OpenClaw's setup starts one in the
+		// terminal and goes on into its chat): that one is used, and this one
+		// starts when it ends. Started beside it, this one finds the state
+		// and the port taken, ends, and is started again and again.
+		if k, ok := serviceKind(s); ok && k.Port > 0 {
+			fmt.Fprintf(&b, "busy() {\n  node -e \"require('net').connect(%d,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))\" 2>/dev/null\n}\n", k.Port)
+			fmt.Fprintf(&b, "if busy; then\n  echo %s\n  while busy; do sleep 10; done\n  echo %s\nfi\n",
+				shQuote(fmt.Sprintf("BoxForge: 포트 %d에서 다른 %s 게이트웨이(터미널에서 켠 것 등)가 이미 돌고 있어 그것을 씁니다. 그것이 끝나면 이어서 켭니다.", k.Port, k.Name)),
+				shQuote(fmt.Sprintf("BoxForge: 그 게이트웨이가 끝나서 늘 켜 두는 %s 게이트웨이를 켭니다.", k.Name)))
+		}
 		b.WriteString("exec " + lines[0] + "\n")
 		return b.String()
 	}
