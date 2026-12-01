@@ -361,7 +361,15 @@ cat > /usr/local/bin/boxforge-start <<'EOS'
 # time; 2: it exited as it started. /var/log/dockerd.log says why.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 sock=/var/run/docker.sock
-pgrep -x dockerd >/dev/null 2>&1 && [ -S "$sock" ] && exit 0
+# Whether an engine runs: one that ended and wasn't reaped yet (a zombie,
+# after it was made to stop) doesn't, though pgrep finds it.
+running() {
+  for p in $(pgrep -x dockerd 2>/dev/null); do
+    [ "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" = Z ] || return 0
+  done
+  return 1
+}
+running && [ -S "$sock" ] && exit 0
 # The proxy the engine pulls images through, when one was set in BoxForge.
 if [ -f /etc/boxforge/proxy.env ]; then set -a; . /etc/boxforge/proxy.env; set +a; fi
 # dockerd wants the cgroup controllers mounted; systemd or OpenRC would have.
@@ -373,13 +381,16 @@ if [ ! -e /sys/fs/cgroup/cgroup.controllers ]; then
   done
 fi
 start() {
+  # The containerd an engine made to stop left behind: the new engine
+  # starts its own, which wouldn't get its socket.
+  if pkill -f /var/run/docker/containerd/containerd.toml 2>/dev/null; then sleep 2; fi
   rm -f /var/run/docker.pid "$sock"
   echo "--- $(date) starting dockerd" >>/var/log/dockerd.log
   nohup /usr/bin/dockerd >>/var/log/dockerd.log 2>&1 </dev/null &
   pid=$!
 }
 pid=
-pgrep -x dockerd >/dev/null 2>&1 || start
+running || start
 i=0
 while [ "$i" -lt 600 ]; do
   [ -S "$sock" ] && docker info >/dev/null 2>&1 && exit 0
@@ -387,7 +398,7 @@ while [ "$i" -lt 600 ]; do
     # Its own process is asked, not a search by name: a moment after the
     # start the name is not there to find yet.
     kill -0 "$pid" 2>/dev/null || exit 2
-  elif ! pgrep -x dockerd >/dev/null 2>&1; then
+  elif ! running; then
     # The one that was running was on its way out: start a new one.
     start
   fi
@@ -445,10 +456,16 @@ else
   # agent's box stops in seconds) that is well past 15 seconds, and a new
   # engine started beside the old one ends at once. Up to a minute, then
   # it is made to stop.
+  running() {
+    for p in $(pgrep -x dockerd 2>/dev/null); do
+      [ "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" = Z ] || return 0
+    done
+    return 1
+  }
   pkill -x dockerd 2>/dev/null
   i=0
-  while pgrep -x dockerd >/dev/null 2>&1 && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
-  if pgrep -x dockerd >/dev/null 2>&1; then
+  while running && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
+  if running; then
     pkill -9 -x dockerd 2>/dev/null
     sleep 2
   fi

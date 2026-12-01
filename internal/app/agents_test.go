@@ -264,6 +264,14 @@ func TestAgentImageTrustsCompanyCertificates(t *testing.T) {
 	if f["ca/boxforge-2.crt"] == "" || f[".dockerignore"] != "*\n!ca\n" {
 		t.Fatalf("%q", f[".dockerignore"])
 	}
+	// Written into a box's folder: its ca/ folder is made (it wasn't, on Windows).
+	dir := t.TempDir()
+	if err := writeBoxFiles(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "ca", "boxforge-1.crt")); err != nil || !strings.Contains(string(b), "BEGIN CERTIFICATE") {
+		t.Fatal(err)
+	}
 	// None added: nothing of it.
 	boxCertificates = func() []string { return nil }
 	if df := agentFiles(AgentSpec{Name: "c", Agents: []string{"pi"}, Workspace: t.TempDir()}, func(p string) string { return p })["Dockerfile"]; strings.Contains(df, "ca-certificates/boxforge") {

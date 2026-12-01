@@ -441,7 +441,7 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
         <Dialog title="사내 인증서 추가" onClose={() => setCert(null)}>
           <p>
             엔진, Kubernetes 클러스터, AI 에이전트 상자가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 엔진이 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다(컨테이너가
-            많으면 1분쯤 걸립니다).
+            많으면 몇 분 걸릴 수 있습니다).
           </p>
           {certError && <p className="warn" role="alert">{certError}</p>}
           <form

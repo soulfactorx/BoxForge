@@ -700,6 +700,11 @@ func (a *App) listNow(ctx context.Context) []engine.Container {
 // Measuring disk use walks every container's files.
 const sizeTimeout = 2 * time.Minute
 
+// restartTimeout is how long a change that restarts the engine may take:
+// the engine stops its containers first (up to a minute), may be made to
+// stop, and is started again, twice if need be.
+const restartTimeout = 5 * time.Minute
+
 // ContainerSizes measures every container's disk use, by container ID.
 func (a *App) ContainerSizes() (map[string]engine.Size, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
@@ -1608,7 +1613,7 @@ func (a *App) SetProxy(proxy, noProxy string) error {
 	}
 	setProxyEnv(proxy, noProxy)
 	if distro := a.wslTarget(); distro != "" {
-		ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
 		defer cancel()
 		return provision.SetProxy(ctx, distro, proxy, noProxy)
 	}
@@ -1641,7 +1646,7 @@ func (a *App) TrustCertificate(file string) error {
 			return err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), restartTimeout)
 	defer cancel()
 	if distro := a.wslTarget(); distro != "" {
 		if err := provision.TrustCA(ctx, distro, file); err != nil {

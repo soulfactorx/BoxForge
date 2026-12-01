@@ -137,10 +137,8 @@ func (a *App) AgentSave(s AgentSpec, fresh bool) (AgentBox, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "egress"), 0o755); err != nil {
 		return AgentBox{}, err
 	}
-	for name, text := range agentFiles(s, a.hostPath) {
-		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(text), 0o644); err != nil {
-			return AgentBox{}, err
-		}
+	if err := writeBoxFiles(dir, agentFiles(s, a.hostPath)); err != nil {
+		return AgentBox{}, err
 	}
 	keys := filepath.Join(dir, "secrets.env")
 	if _, err := os.Stat(keys); err != nil {
@@ -1006,4 +1004,19 @@ func hexAddr(s string) (net.IP, int, bool) {
 		ip = v4
 	}
 	return ip, int(port), true
+}
+
+// writeBoxFiles writes a box's files into its folder, each one's folder
+// made first (egress/, ca/ for the company's certificates).
+func writeBoxFiles(dir string, files map[string]string) error {
+	for name, text := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
