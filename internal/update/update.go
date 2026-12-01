@@ -90,6 +90,10 @@ func Latest(ctx context.Context) (Release, error) {
 	if err == nil || errors.Is(err, errNoRelease) || ctx.Err() != nil {
 		return rel, err
 	}
+	// A stand-in API (the tests) is not followed to the real pages.
+	if os.Getenv("BOXFORGE_UPDATE_API") != "" && os.Getenv("BOXFORGE_UPDATE_WEB") == "" {
+		return rel, err
+	}
 	if rel, werr := latestWeb(ctx); werr == nil {
 		return rel, nil
 	} else {
