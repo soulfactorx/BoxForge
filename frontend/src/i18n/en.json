@@ -1858,5 +1858,7 @@
  "프로그램": "Program",
  "프록시를 거친 연결": "Through the proxy",
  "BoxForge: 그 게이트웨이가 끝나서 늘 켜 두는 {0} 게이트웨이를 켭니다.": "BoxForge: that gateway ended; starting the kept-running {0} gateway.",
- "BoxForge: 포트 {0}에서 다른 {1} 게이트웨이(터미널에서 켠 것 등)가 이미 돌고 있어 그것을 씁니다. 그것이 끝나면 이어서 켭니다.": "BoxForge: another {1} gateway (one started in a terminal, say) is running on port {0}: it is used, and this one starts when it ends."
+ "BoxForge: 포트 {0}에서 다른 {1} 게이트웨이(터미널에서 켠 것 등)가 이미 돌고 있어 그것을 씁니다. 그것이 끝나면 이어서 켭니다.": "BoxForge: another {1} gateway (one started in a terminal, say) is running on port {0}: it is used, and this one starts when it ends.",
+ "인증서 오류로 무언가를 받지 못했습니다. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. IT 부서에서 받은 회사 루트 인증서(.crt, .pem)를 \"설정 → 회사 네트워크 → 사내 인증서\"에 추가한 뒤, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 추가한 인증서는 상자 이미지에 들어가 설치 프로그램과 에이전트가 믿게 됩니다.": "Something couldn't be fetched because of a certificate error: a company network that looks into HTTPS with its own certificate. Add the company's root certificate (.crt, .pem) from your IT department in \"Settings → Company network → Company certificates\", then make the box again or press ▶ (bring it up as set). Certificates added go into the box's image, trusted by installers and agents.",
+ "이미지를 받을 때 \"certificate signed by unknown authority\" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진, BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.": "If pulling images fails with \"certificate signed by unknown authority\", add the root certificate (.crt, .pem) from your IT department. It applies to the WSL engine BoxForge installed, BoxForge's Kubernetes cluster, and AI agent boxes (put into their image when one is made or brought up again with ▶)."
 }

@@ -462,6 +462,12 @@ function Output({ output, busy, onClose }: { output: { title: string; lines: str
       <pre ref={box} className="log-box">
         {output.lines.length ? output.lines.join("\n") : "…"}
       </pre>
+      {/* A company network that looks into HTTPS with its own certificate. */}
+      {!busy && output.lines.some((l) => /self[- ]signed certificate|unable to get local issuer certificate|CERTIFICATE_VERIFY_FAILED|certificate signed by unknown authority|SSL certificate problem/i.test(l)) && (
+        <p className="note-box" data-testid="agent-cert-hint">
+          인증서 오류로 무언가를 받지 못했습니다. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. IT 부서에서 받은 회사 루트 인증서(.crt, .pem)를 "설정 → 회사 네트워크 → 사내 인증서"에 추가한 뒤, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 추가한 인증서는 상자 이미지에 들어가 설치 프로그램과 에이전트가 믿게 됩니다.
+        </p>
+      )}
     </div>
   );
 }

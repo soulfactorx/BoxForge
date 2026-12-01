@@ -353,8 +353,8 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
           <span>
             <strong>사내 인증서</strong>
             <span className="sub">
-              이미지를 받을 때 "certificate signed by unknown authority" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진과
-              BoxForge의 Kubernetes 클러스터에 적용됩니다.{net && !net.canEngine && " 지금 엔진은 WSL 안의 엔진이 아니어서 Kubernetes 클러스터에만 적용됩니다."}
+              이미지를 받을 때 "certificate signed by unknown authority" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진,
+              BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.{net && !net.canEngine && " 지금 엔진은 WSL 안의 엔진이 아니어서 Kubernetes 클러스터에만 적용됩니다."}
             </span>
           </span>
           <button onClick={() => setCert("")}>

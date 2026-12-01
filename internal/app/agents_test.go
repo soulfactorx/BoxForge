@@ -1,13 +1,21 @@
 package app
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestAgentFiles(t *testing.T) {
@@ -229,5 +237,36 @@ func TestAgentSpecListsNotNull(t *testing.T) {
 	b, _ := json.Marshal(s)
 	if strings.Contains(string(b), "null") {
 		t.Fatalf("%s", b)
+	}
+}
+
+// The company's certificates go into the agent's image before anything is
+// installed (a company network looking into HTTPS), one a file, trusted by
+// node, Python and uv too.
+func TestAgentImageTrustsCompanyCertificates(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Company CA"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	one := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	cas := splitCertificates(append(append(append([]byte{}, one...), '\n'), one...))
+	if len(cas) != 2 {
+		t.Fatalf("%d", len(cas))
+	}
+	was := boxCertificates
+	boxCertificates = func() []string { return cas }
+	defer func() { boxCertificates = was }()
+	f := agentFiles(AgentSpec{Name: "c", Agents: []string{"hermes"}, Workspace: t.TempDir()}, func(p string) string { return p })
+	df := f["Dockerfile"]
+	copyAt, home := strings.Index(df, "COPY ca/ /usr/local/share/ca-certificates/boxforge/"), strings.Index(df, "install.sh")
+	if copyAt < 0 || home < copyAt || !strings.Contains(df, "UV_NATIVE_TLS=1") || !strings.Contains(df, "NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt") {
+		t.Fatalf("%s", df)
+	}
+	if f["ca/boxforge-2.crt"] == "" || f[".dockerignore"] != "*\n!ca\n" {
+		t.Fatalf("%q", f[".dockerignore"])
+	}
+	// None added: nothing of it.
+	boxCertificates = func() []string { return nil }
+	if df := agentFiles(AgentSpec{Name: "c", Agents: []string{"pi"}, Workspace: t.TempDir()}, func(p string) string { return p })["Dockerfile"]; strings.Contains(df, "ca-certificates/boxforge") {
+		t.Fatalf("%s", df)
 	}
 }

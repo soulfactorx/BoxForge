@@ -16,6 +16,7 @@ package app
 
 import (
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -389,6 +390,15 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 			}
 		}
 		d.WriteString("RUN apt-get update && apt-get install -y --no-install-recommends \\\n    " + strings.Join(pkgs, " ") + " \\\n && rm -rf /var/lib/apt/lists/*\n")
+		// The company's certificates (Settings → company network), where
+		// a company network looks into HTTPS with its own: trusted by the
+		// system (curl, git), node, Python and uv, while the image is built
+		// (installers fetch from everywhere) and in the box.
+		cas := boxCertificates()
+		if len(cas) > 0 {
+			d.WriteString("COPY ca/ /usr/local/share/ca-certificates/boxforge/\nRUN update-ca-certificates\n")
+			d.WriteString("ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt UV_NATIVE_TLS=1\n")
+		}
 		d.WriteString("RUN userdel -r node 2>/dev/null; (getent group $GID >/dev/null || groupadd -g $GID agent) \\\n && useradd -m -o -u $UID -g $GID -s /bin/bash agent\n")
 		for _, k := range kinds {
 			if k.Install != "" {
@@ -412,6 +422,12 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		d.WriteString("WORKDIR /workspace\n")
 		files["Dockerfile"] = d.String()
 		files[".dockerignore"] = "*\n"
+		if len(cas) > 0 {
+			files[".dockerignore"] = "*\n!ca\n"
+			for i, c := range cas {
+				files[fmt.Sprintf("ca/boxforge-%d.crt", i+1)] = c
+			}
+		}
 	}
 	if s.logged() {
 		files["egress/proxy.js"] = egressProxy
@@ -601,4 +617,24 @@ func serviceKind(s AgentSpec) (AgentKind, bool) {
 		}
 	}
 	return AgentKind{}, false
+}
+
+// boxCertificates is the certificates the user added (Settings → company
+// network), one PEM text each; a variable for the tests.
+var boxCertificates = func() []string { return splitCertificates(trustedCAs()) }
+
+// splitCertificates cuts PEM text into its certificates, one each (the
+// system's update-ca-certificates takes one a file).
+func splitCertificates(all []byte) []string {
+	var out []string
+	for {
+		var b *pem.Block
+		b, all = pem.Decode(all)
+		if b == nil {
+			return out
+		}
+		if b.Type == "CERTIFICATE" {
+			out = append(out, string(pem.EncodeToMemory(b)))
+		}
+	}
 }
