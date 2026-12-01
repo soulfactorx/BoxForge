@@ -1860,5 +1860,15 @@
  "BoxForge: 그 게이트웨이가 끝나서 늘 켜 두는 {0} 게이트웨이를 켭니다.": "BoxForge: that gateway ended; starting the kept-running {0} gateway.",
  "BoxForge: 포트 {0}에서 다른 {1} 게이트웨이(터미널에서 켠 것 등)가 이미 돌고 있어 그것을 씁니다. 그것이 끝나면 이어서 켭니다.": "BoxForge: another {1} gateway (one started in a terminal, say) is running on port {0}: it is used, and this one starts when it ends.",
  "인증서 오류로 무언가를 받지 못했습니다. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. IT 부서에서 받은 회사 루트 인증서(.crt, .pem)를 \"설정 → 회사 네트워크 → 사내 인증서\"에 추가한 뒤, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 추가한 인증서는 상자 이미지에 들어가 설치 프로그램과 에이전트가 믿게 됩니다.": "Something couldn't be fetched because of a certificate error: a company network that looks into HTTPS with its own certificate. Add the company's root certificate (.crt, .pem) from your IT department in \"Settings → Company network → Company certificates\", then make the box again or press ▶ (bring it up as set). Certificates added go into the box's image, trusted by installers and agents.",
- "이미지를 받을 때 \"certificate signed by unknown authority\" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진, BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.": "If pulling images fails with \"certificate signed by unknown authority\", add the root certificate (.crt, .pem) from your IT department. It applies to the WSL engine BoxForge installed, BoxForge's Kubernetes cluster, and AI agent boxes (put into their image when one is made or brought up again with ▶)."
+ "이미지를 받을 때 \"certificate signed by unknown authority\" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진, BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.": "If pulling images fails with \"certificate signed by unknown authority\", add the root certificate (.crt, .pem) from your IT department. It applies to the WSL engine BoxForge installed, BoxForge's Kubernetes cluster, and AI agent boxes (put into their image when one is made or brought up again with ▶).",
+ "만료": "Expires",
+ "발급한 곳": "Issued by",
+ "엔진, Kubernetes 클러스터, AI 에이전트 상자가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 엔진이 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다(컨테이너가 많으면 1분쯤 걸립니다).": "The engine, the Kubernetes cluster and AI agent boxes will trust servers signed with this certificate. The engine restarts after it is added, so running containers and pods may stop for a moment (about a minute with many containers).",
+ "인증서는 저장했습니다": "The certificate was saved",
+ "인증서는 저장했습니다(AI 에이전트 상자 · Kubernetes 클러스터에 들어갑니다). 엔진(WSL)에 넣고 엔진을 다시 켜는 중에 실패했습니다: {0}": "The certificate was saved (it goes into AI agent boxes and the Kubernetes cluster). Putting it into the engine (WSL) and restarting the engine failed: {0}",
+ "인증서를 추가했습니다. 아래 목록에 보입니다. AI 에이전트 상자에는 새로 만들거나 ▶(설정대로 다시 올리기)를 누를 때 들어갑니다.": "The certificate was added and shows in the list below. It goes into an AI agent box when the box is made or brought up again with ▶.",
+ "지금 엔진은 WSL 안의 엔진이 아니어서 Kubernetes 클러스터와 AI 에이전트 상자에만 적용됩니다.": "The engine now isn't one inside WSL, so this applies only to the Kubernetes cluster and AI agent boxes.",
+ "추가하지 못했습니다. 아래 상태 표시줄에 이유가 있습니다.": "It couldn't be added. The status bar below says why.",
+ "추가한 사내 인증서가 없습니다.": "No company certificates added.",
+ "추가한 인증서": "Certificate added"
 }

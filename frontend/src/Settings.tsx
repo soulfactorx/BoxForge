@@ -73,6 +73,11 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
   const [proxy, setProxy] = useState("");
   const [noProxy, setNoProxy] = useState("");
   const [cert, setCert] = useState<string | null>(null);
+  const [certError, setCertError] = useState("");
+  // The certificates added: what is trusted, seen.
+  const [certs, setCerts] = useState<{ id: string; name: string; issuer: string; expires: string }[]>([]);
+  const loadCerts = () => call<typeof certs>("TrustedCertificates").then((c) => setCerts(c ?? []), () => {});
+  useEffect(() => void loadCerts(), []);
   const [working, setWorking] = useState("");
 
   const loadNet = () =>
@@ -95,9 +100,24 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
     const file = (cert ?? "").trim();
     if (!file) return;
     setWorking("cert");
-    if (await run(`# 인증서 ${file} 를 엔진이 믿는 목록에 추가, 엔진 재시작`, () => call("TrustCertificate", file))) {
+    setCertError("");
+    let failed = "";
+    const ok = await run(`# 인증서 ${file} 를 엔진이 믿는 목록에 추가, 엔진 재시작`, () =>
+      call("TrustCertificate", file).catch((e: Error) => {
+        failed = e.message;
+        throw e;
+      }),
+    );
+    await loadCerts();
+    if (ok) {
       setCert(null);
-      setNote("인증서를 추가했습니다.");
+      setNote("인증서를 추가했습니다. 아래 목록에 보입니다. AI 에이전트 상자에는 새로 만들거나 ▶(설정대로 다시 올리기)를 누를 때 들어갑니다.");
+    } else if (failed.startsWith("인증서는 저장했습니다")) {
+      // Kept, and where it applies said; only the engine's part failed.
+      setCert(null);
+      setNote(failed);
+    } else {
+      setCertError(failed || "추가하지 못했습니다. 아래 상태 표시줄에 이유가 있습니다.");
     }
     setWorking("");
   };
@@ -354,13 +374,35 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
             <strong>사내 인증서</strong>
             <span className="sub">
               이미지를 받을 때 "certificate signed by unknown authority" 오류가 나면, IT 부서에서 받은 루트 인증서(.crt, .pem)를 추가합니다. BoxForge가 설치한 WSL 엔진,
-              BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.{net && !net.canEngine && " 지금 엔진은 WSL 안의 엔진이 아니어서 Kubernetes 클러스터에만 적용됩니다."}
+              BoxForge의 Kubernetes 클러스터, AI 에이전트 상자(만들거나 ▶로 다시 올릴 때 이미지에 넣음)에 적용됩니다.{net && !net.canEngine && " 지금 엔진은 WSL 안의 엔진이 아니어서 Kubernetes 클러스터와 AI 에이전트 상자에만 적용됩니다."}
             </span>
           </span>
-          <button onClick={() => setCert("")}>
+          <button onClick={() => (setCertError(""), setCert(""))}>
             인증서 추가
           </button>
         </div>
+        {certs.length > 0 ? (
+          <table className="grid" data-testid="trusted-certs">
+            <thead>
+              <tr>
+                <th>추가한 인증서</th>
+                <th>발급한 곳</th>
+                <th>만료</th>
+              </tr>
+            </thead>
+            <tbody>
+              {certs.map((c) => (
+                <tr key={c.id}>
+                  <td>{c.name}</td>
+                  <td className="muted">{c.issuer}</td>
+                  <td className={new Date(c.expires) < new Date() ? "warn" : "muted"}>{new Date(c.expires).toLocaleDateString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted">추가한 사내 인증서가 없습니다.</p>
+        )}
       </div>
 
       <div className="panel" data-testid="registries">
@@ -397,7 +439,11 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
 
       {cert !== null && (
         <Dialog title="사내 인증서 추가" onClose={() => setCert(null)}>
-          <p>엔진과 Kubernetes 클러스터가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다.</p>
+          <p>
+            엔진, Kubernetes 클러스터, AI 에이전트 상자가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 엔진이 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다(컨테이너가
+            많으면 1분쯤 걸립니다).
+          </p>
+          {certError && <p className="warn" role="alert">{certError}</p>}
           <form
             onSubmit={(e) => {
               e.preventDefault();

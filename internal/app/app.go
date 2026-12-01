@@ -1645,7 +1645,8 @@ func (a *App) TrustCertificate(file string) error {
 	defer cancel()
 	if distro := a.wslTarget(); distro != "" {
 		if err := provision.TrustCA(ctx, distro, file); err != nil {
-			return err
+			// Kept already: say what it applies to all the same.
+			return fmt.Errorf("인증서는 저장했습니다(AI 에이전트 상자 · Kubernetes 클러스터에 들어갑니다). 엔진(WSL)에 넣고 엔진을 다시 켜는 중에 실패했습니다: %w", err)
 		}
 	}
 	if c := a.kubeContainer(); c != nil && c.State == "running" {
@@ -1654,6 +1655,43 @@ func (a *App) TrustCertificate(file string) error {
 		}
 	}
 	return nil
+}
+
+// TrustedCertificate is a certificate the user added, as the settings show it.
+type TrustedCertificate struct {
+	ID      string    `json:"id"`
+	Name    string    `json:"name"`   // whom it is for (its subject)
+	Issuer  string    `json:"issuer"` // who signed it
+	Expires time.Time `json:"expires"`
+}
+
+// TrustedCertificates lists the certificates the user added (Settings →
+// company network): what BoxForge puts into the engine, the cluster and
+// the AI agents' boxes.
+func (a *App) TrustedCertificates() []TrustedCertificate {
+	out := []TrustedCertificate{}
+	files, _ := filepath.Glob(filepath.Join(caDir(), "*.crt"))
+	sort.Strings(files)
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		block, _ := pem.Decode(b)
+		if block == nil {
+			continue
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			continue
+		}
+		name := c.Subject.CommonName
+		if name == "" {
+			name = c.Subject.String()
+		}
+		out = append(out, TrustedCertificate{ID: strings.TrimSuffix(filepath.Base(f), ".crt"), Name: name, Issuer: c.Issuer.CommonName, Expires: c.NotAfter})
+	}
+	return out
 }
 
 // caDir is where the certificates the user added are kept.

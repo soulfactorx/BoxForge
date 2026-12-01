@@ -441,10 +441,25 @@ const restartEngine = `if [ -d /run/systemd/system ]; then
   systemctl daemon-reload
   systemctl restart docker
 else
+  # The engine stops its containers first: with many running (an AI
+  # agent's box stops in seconds) that is well past 15 seconds, and a new
+  # engine started beside the old one ends at once. Up to a minute, then
+  # it is made to stop.
   pkill -x dockerd 2>/dev/null
   i=0
-  while pgrep -x dockerd >/dev/null 2>&1 && [ "$i" -lt 150 ]; do sleep 0.1; i=$((i + 1)); done
-  /usr/local/bin/boxforge-start
+  while pgrep -x dockerd >/dev/null 2>&1 && [ "$i" -lt 600 ]; do sleep 0.1; i=$((i + 1)); done
+  if pgrep -x dockerd >/dev/null 2>&1; then
+    pkill -9 -x dockerd 2>/dev/null
+    sleep 2
+  fi
+  if ! /usr/local/bin/boxforge-start; then
+    sleep 3
+    if ! /usr/local/bin/boxforge-start; then
+      echo "the engine did not start again; the end of /var/log/dockerd.log:" >&2
+      tail -n 5 /var/log/dockerd.log >&2
+      exit 2
+    fi
+  fi
 fi
 `
 

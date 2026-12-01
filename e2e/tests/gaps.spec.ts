@@ -73,3 +73,38 @@ test("images BoxForge left behind can be cleared from home", async ({ page }) =>
   await expect(box).toHaveCount(0, { timeout: 30_000 });
   expect(sh(`docker image inspect boxforge-copy/bfe2e:left --format ok`, true)).toContain("ERR");
 });
+
+test("company certificates: the ones added are listed; one saved though the engine's restart failed says so", async ({ page }) => {
+  let added = false;
+  await page.route("**/api/call/TrustedCertificates", (r) =>
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ result: added ? [{ id: "ab12", name: "Company Root CA", issuer: "Company Root CA", expires: "2030-01-01T00:00:00Z" }] : [] }),
+    }),
+  );
+  // Saved, and its engine's part failed (an engine that didn't start again in time).
+  await page.route("**/api/call/TrustCertificate", (r) => {
+    added = true;
+    r.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify({ error: "인증서는 저장했습니다(AI 에이전트 상자 · Kubernetes 클러스터에 들어갑니다). 엔진(WSL)에 넣고 엔진을 다시 켜는 중에 실패했습니다: exit status 2" }),
+    });
+  });
+  await open(page);
+  await go(page, "settings");
+  await expect(page.getByText("추가한 사내 인증서가 없습니다.")).toBeVisible();
+  await page.getByRole("button", { name: "인증서 추가" }).click();
+  const d = page.getByRole("dialog");
+  await d.getByLabel("인증서 파일 경로").fill("/tmp/company-root.crt");
+  await d.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByText(/인증서는 저장했습니다\(AI 에이전트 상자/).first()).toBeVisible();
+  await expect(page.getByTestId("trusted-certs")).toContainText("Company Root CA");
+  // A failure that saved nothing stays in the dialog, said there.
+  await page.unroute("**/api/call/TrustCertificate");
+  await page.route("**/api/call/TrustCertificate", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ error: "this is not a certificate in PEM form" }) }));
+  await page.getByRole("button", { name: "인증서 추가" }).click();
+  await page.getByRole("dialog").getByLabel("인증서 파일 경로").fill("/tmp/not-a-cert.txt");
+  await page.getByRole("dialog").getByRole("button", { name: "추가", exact: true }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText("not a certificate");
+});
