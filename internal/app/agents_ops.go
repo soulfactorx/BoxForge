@@ -508,7 +508,7 @@ func (a *App) AgentConnections(name string) ([]AgentConnection, error) {
 	if !s.logged() {
 		return out, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var buf bytes.Buffer
 	err = a.eng().Containers().Logs(ctx, agentProject(name)+"-egress", 5000, &buf)

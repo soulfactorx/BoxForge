@@ -319,6 +319,11 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		case s.Network == "ai":
 			w("    networks: [inside]\n")
 		}
+		if service == "agent" && s.logged() {
+			// Its way out (and what writes down its tries) up first: a try
+			// made before it would go unrecorded, and fail.
+			w("    depends_on: [egress]\n")
+		}
 		// No published ports: they are opened on this PC by BoxForge
 		// (agents_ports.go), at once and on any network.
 	}
