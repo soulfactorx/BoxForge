@@ -1870,5 +1870,16 @@
  "추가하지 못했습니다. 아래 상태 표시줄에 이유가 있습니다.": "It couldn't be added. The status bar below says why.",
  "추가한 사내 인증서가 없습니다.": "No company certificates added.",
  "추가한 인증서": "Certificate added",
- "엔진, Kubernetes 클러스터, AI 에이전트 상자가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 엔진이 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다(컨테이너가 많으면 몇 분 걸릴 수 있습니다).": "The engine, the Kubernetes cluster and AI agent boxes will trust servers signed with this certificate. The engine restarts after it is added, so running containers and pods may stop for a moment (a few minutes with many containers)."
+ "엔진, Kubernetes 클러스터, AI 에이전트 상자가 이 인증서로 서명된 서버를 믿게 됩니다. 추가한 뒤 엔진이 다시 시작되므로, 실행 중인 컨테이너와 파드는 잠시 멈췄다 켜질 수 있습니다(컨테이너가 많으면 몇 분 걸릴 수 있습니다).": "The engine, the Kubernetes cluster and AI agent boxes will trust servers signed with this certificate. The engine restarts after it is added, so running containers and pods may stop for a moment (a few minutes with many containers).",
+ "BoxForge v{0} 받는 중": "Downloading BoxForge v{0}",
+ "BoxForge v{0} 설치됨": "BoxForge v{0} installed",
+ "BoxForge 새 버전 v{0}": "New BoxForge version v{0}",
+ "BoxForge 업데이트를 확인하지 못했습니다": "Couldn't check for a BoxForge update",
+ "BoxForge는 최신 버전입니다": "BoxForge is up to date",
+ "BoxForge를 다시 시작하지 못했습니다": "Couldn't restart BoxForge",
+ "BoxForge를 업데이트하지 못했습니다": "Couldn't update BoxForge",
+ "다 받으면 다시 알려 드립니다. 창은 닫아 두어도 됩니다.": "You'll be told when it's done. The window may stay closed.",
+ "지금 쓰는 v{0}가 가장 새 버전입니다.": "v{0}, the one you use, is the newest.",
+ "트레이 메뉴에서 \"다시 시작\"을 누르면 새 버전으로 켜집니다.": "Choose \"Restart\" in the tray menu to start the new version.",
+ "트레이 아이콘의 메뉴에서 \"새 버전 설치하기\"를 누르면 받아서 설치합니다.": "Choose \"Install the new version\" in the tray icon's menu to download and install it."
 }
