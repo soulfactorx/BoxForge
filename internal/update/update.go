@@ -63,8 +63,93 @@ func AssetName() string {
 	return "BoxForge-" + runtime.GOOS + "-" + runtime.GOARCH
 }
 
-// Latest asks GitHub for the newest release.
+// The project's own pages, and its files as they are at a version: asked
+// when the API isn't (BOXFORGE_UPDATE_WEB and BOXFORGE_UPDATE_RAW for tests).
+func web() string {
+	if u := os.Getenv("BOXFORGE_UPDATE_WEB"); u != "" {
+		return u
+	}
+	return "https://github.com/soulfactorx/BoxForge"
+}
+
+func raw() string {
+	if u := os.Getenv("BOXFORGE_UPDATE_RAW"); u != "" {
+		return u
+	}
+	return "https://raw.githubusercontent.com/soulfactorx/BoxForge"
+}
+
+var errNoRelease = errors.New("no release has been published yet")
+
+// Latest finds the newest release: asked of GitHub's API, and when that
+// refuses (it answers each address 60 times an hour without signing in,
+// and on a company's network many people share one address: 403), of the
+// project's own release pages, which have no such limit.
 func Latest(ctx context.Context) (Release, error) {
+	rel, err := latestAPI(ctx)
+	if err == nil || errors.Is(err, errNoRelease) || ctx.Err() != nil {
+		return rel, err
+	}
+	if rel, werr := latestWeb(ctx); werr == nil {
+		return rel, nil
+	} else {
+		return Release{}, fmt.Errorf("%v; the release page didn't answer either: %v", err, werr)
+	}
+}
+
+// latestWeb reads the newest release off the project's pages: where
+// releases/latest leads (…/releases/tag/v1.2.3), its files at their fixed
+// addresses, and what changed from the changelog at that version.
+func latestWeb(ctx context.Context) (Release, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", web()+"/releases/latest", nil)
+	if err != nil {
+		return Release{}, err
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Do(req)
+	if err != nil {
+		return Release{}, err
+	}
+	res.Body.Close()
+	tag := ""
+	if loc := res.Header.Get("Location"); loc != "" {
+		if i := strings.LastIndex(loc, "/releases/tag/"); i >= 0 {
+			tag = loc[i+len("/releases/tag/"):]
+		}
+	}
+	if _, ok := parts(tag); !ok {
+		return Release{}, fmt.Errorf("the release page answered %s", res.Status)
+	}
+	rel := Release{
+		Version: strings.TrimPrefix(tag, "v"),
+		Page:    web() + "/releases/tag/" + tag,
+		asset:   web() + "/releases/download/" + tag + "/" + AssetName(),
+		sums:    web() + "/releases/download/" + tag + "/checksums.txt",
+	}
+	if res, err := get(ctx, raw()+"/"+tag+"/CHANGELOG.md"); err == nil {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+		res.Body.Close()
+		rel.Notes = changelogSection(string(b), rel.Version)
+	}
+	return rel, nil
+}
+
+// changelogSection is what CHANGELOG.md says under "## version" (what a
+// release's notes are made of).
+func changelogSection(log, version string) string {
+	head := "## " + version + "\n"
+	i := strings.Index(log, head)
+	if i < 0 {
+		return ""
+	}
+	rest := log[i+len(head):]
+	if j := strings.Index(rest, "\n## "); j >= 0 {
+		rest = rest[:j]
+	}
+	return strings.TrimSpace(rest)
+}
+
+func latestAPI(ctx context.Context) (Release, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", api(), nil)
 	if err != nil {
 		return Release{}, err
@@ -76,9 +161,17 @@ func Latest(ctx context.Context) (Release, error) {
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusNotFound {
-		return Release{}, errors.New("no release has been published yet")
+		return Release{}, errNoRelease
 	}
 	if res.StatusCode != http.StatusOK {
+		// GitHub says why (its limit for the address, say).
+		var why struct {
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(io.LimitReader(res.Body, 64<<10)).Decode(&why)
+		if why.Message != "" {
+			return Release{}, fmt.Errorf("the release server answered %s (%s)", res.Status, why.Message)
+		}
 		return Release{}, fmt.Errorf("the release server answered %s", res.Status)
 	}
 	var body struct {

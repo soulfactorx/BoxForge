@@ -5,8 +5,10 @@ package main
 import (
 	"context"
 	_ "embed"
+	"fmt"
 	"log"
 	"os"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -55,7 +57,32 @@ func main() {
 		}
 	}
 	app.SetQuit(quit)
-	tray := startTray(show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart})
+	// A notification of the desktop (Windows' toast, Linux's notifier): what
+	// an update from the tray came to, seen with the window closed.
+	var notifications sync.Once
+	tell := func(title, body string) {
+		var c context.Context
+		// At start the window (and so the notifier) may not be there yet.
+		for i := 0; i < 100; i++ {
+			if v, ok := ctx.Load().(context.Context); ok {
+				c = v
+				break
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		if c == nil {
+			return
+		}
+		notifications.Do(func() {
+			if err := runtime.InitializeNotifications(c); err != nil {
+				log.Printf("notifications: %v", err)
+			}
+		})
+		if err := runtime.SendNotification(c, runtime.NotificationOptions{ID: fmt.Sprintf("boxforge-%d", time.Now().UnixNano()), Title: title, Body: body}); err != nil {
+			log.Printf("notification: %v", err)
+		}
+	}
+	tray := startTray(show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart, tell: tell})
 	// Started at sign-in: to the tray, with no window, when there is a tray.
 	hidden := false
 	for _, a := range os.Args[1:] {

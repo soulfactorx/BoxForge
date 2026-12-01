@@ -8,7 +8,7 @@ import (
 )
 
 func TestTrayUpdate(t *testing.T) {
-	var titles []string
+	var titles, told []string
 	applied, restarted := 0, 0
 	info := app.UpdateInfo{Current: "0.34.3", Latest: "0.35.0", Available: true}
 	u := &trayUpdate{
@@ -16,6 +16,7 @@ func TestTrayUpdate(t *testing.T) {
 		apply:   func() error { applied++; return nil },
 		restart: func() error { restarted++; return nil },
 		set:     func(title string, _ bool) { titles = append(titles, title) },
+		tell:    func(title, _ string) { told = append(told, title) },
 	}
 	u.idle()
 	u.notice()
@@ -25,6 +26,10 @@ func TestTrayUpdate(t *testing.T) {
 	u.click() // checks, downloads, puts in place
 	if applied != 1 || restarted != 0 || titles[len(titles)-1] != "v0.35.0 설치됨 · 눌러서 다시 시작" {
 		t.Fatalf("after first click: applied %d restarted %d %q", applied, restarted, titles)
+	}
+	// Each step said by a notification of the desktop.
+	if want := []string{"BoxForge 새 버전 v0.35.0", "BoxForge v0.35.0 받는 중", "BoxForge v0.35.0 설치됨"}; len(told) != 3 || told[0] != want[0] || told[1] != want[1] || told[2] != want[2] {
+		t.Fatalf("told %q", told)
 	}
 	u.click() // starts the new one
 	if restarted != 1 || applied != 1 {
