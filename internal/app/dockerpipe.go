@@ -32,8 +32,11 @@ type DockerCLI struct {
 	// Serving: the pipe is open; Problem says why it isn't, when on.
 	Serving bool   `json:"serving"`
 	Problem string `json:"problem"`
-	Pipe    string `json:"pipe"`
-	Host    string `json:"host"`
+	// LastError: why the last docker command that came through the pipe
+	// couldn't reach the engine ("" when none did since it opened).
+	LastError string `json:"lastError"`
+	Pipe      string `json:"pipe"`
+	Host      string `json:"host"`
 	// Context: the context "boxforge" is there; Current is the one the
 	// docker command uses.
 	Context  bool                `json:"context"`
@@ -53,6 +56,7 @@ var dockerPipe struct {
 	mu      sync.Mutex
 	relay   *dockercli.Relay
 	problem string
+	lastErr string
 }
 
 // pipeSupported: only the desktop app (not the web server, whose users
@@ -96,8 +100,12 @@ func openPipe() error {
 		dockerPipe.problem = err.Error()
 		return fmt.Errorf("파이프를 열지 못했습니다: %w", err)
 	}
-	r := &dockercli.Relay{Dial: engineDial()}
-	dockerPipe.relay, dockerPipe.problem = r, ""
+	r := &dockercli.Relay{Dial: engineDial(), Failed: func(err error) {
+		dockerPipe.mu.Lock()
+		dockerPipe.lastErr = time.Now().Format("15:04:05") + " " + err.Error()
+		dockerPipe.mu.Unlock()
+	}}
+	dockerPipe.relay, dockerPipe.problem, dockerPipe.lastErr = r, "", ""
 	go func() {
 		if err := r.Serve(l); err != nil {
 			log.Printf("docker pipe: %v", err)
@@ -133,7 +141,7 @@ func (a *App) DockerCLIStatus() DockerCLI {
 		return DockerCLI{Contexts: []dockercli.Context{}, Files: []string{}}
 	}
 	dockerPipe.mu.Lock()
-	serving, problem := dockerPipe.relay != nil, dockerPipe.problem
+	serving, problem, lastErr := dockerPipe.relay != nil, dockerPipe.problem, dockerPipe.lastErr
 	dockerPipe.mu.Unlock()
 	cli := dockercli.FindCLI()
 	ours := dockercli.Ours()
@@ -143,6 +151,7 @@ func (a *App) DockerCLIStatus() DockerCLI {
 		On:        engines.Setting("dockercli.on") == "1",
 		Serving:   serving,
 		Problem:   problem,
+		LastError: lastErr,
 		Pipe:      dockercli.PipeName,
 		Host:      engines.OwnPipeHost(),
 		Context:   dockercli.HasContext(),

@@ -2,6 +2,11 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.46.1
+
+- 고침: 0.46.0에서도 회사망에서 Hermes 상자를 만들면 이번에는 "CA cert does not include key usage extension"으로 실패했습니다. 최신 Python의 엄격한 검사는 회사 루트 인증서에 여러 항목을 요구하는데, 0.46.0은 그중 첫 항목('중요' 표시)만 고쳤습니다. 이제 그 검사가 루트 인증서에 요구하는 항목을 모두 채운 사본을 넣습니다(빠진 Key Usage · Subject Key Identifier, '중요' 표시). 상자를 다시 만드세요. 그래도 실패하면 화면이 회사망이 보내는 인증서의 문제인지 알려 줍니다.
+- 고침: "docker 명령에 BoxForge 엔진 연결"을 켜고 `docker --context boxforge ps`를 하면 한참 기다리다 `EOF`만 나왔습니다. 이제 연결마다 엔진을 확인하지 않고 BoxForge 자신과 같은 방법으로 엔진에 잇습니다. 엔진에 닿지 못하면 docker 명령에 그 이유(엔진을 켜지 못한 까닭, 엔진 기록의 끝)가 나오고, 설정 화면에도 "최근 docker 명령이 엔진에 닿지 못했습니다"로 보입니다.
+
 ## 0.46.0
 
 - **Windows 터미널에서 docker 명령**(설정 → "Windows 터미널에서 docker 명령"): PowerShell · 명령 프롬프트의 `docker` 명령이 BoxForge 엔진을 씁니다. Kiri를 지워도 docker 명령을 쓸 수 있습니다.

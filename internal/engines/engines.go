@@ -146,15 +146,7 @@ func Distros() []string {
 	if err != nil {
 		return nil
 	}
-	// wsl.exe prints UTF-16 unless told otherwise.
-	text := string(raw)
-	if bytes.IndexByte(raw, 0) >= 0 {
-		u := make([]uint16, 0, len(raw)/2)
-		for i := 0; i+1 < len(raw); i += 2 {
-			u = append(u, uint16(raw[i])|uint16(raw[i+1])<<8)
-		}
-		text = string(utf16.Decode(u))
-	}
+	text := wslText(raw)
 	var out []string
 	for _, line := range strings.Split(text, "\n") {
 		name := strings.TrimSpace(strings.TrimPrefix(line, "\ufeff"))
@@ -330,13 +322,73 @@ var drive = regexp.MustCompile(`^([A-Za-z]):[\\/](.*)$`)
 var wslShare = regexp.MustCompile(`^\\\\(?:wsl\$|wsl\.localhost)\\[^\\]+(\\.*)?$`)
 
 // EngineDialer connects to the Docker engine inside a WSL distribution
-// that BoxForge installed, starting it first when it doesn't run
-// (boxforge-start ends at once when it does).
+// with `docker system dial-stdio`, as BoxForge reaches it. The engine is
+// started first when it isn't running (boxforge-start), once: a running
+// engine is remembered for a while rather than asked on every connection
+// (the docker command opens several for one command). When it can't be
+// started, the error says why, with the end of the engine's log.
 func EngineDialer(distro string) func(ctx context.Context) (net.Conn, error) {
+	var mu sync.Mutex
+	var upAt time.Time
+	dial := Target{Kind: "wsl", Distro: distro}.Dialer()
 	return func(ctx context.Context) (net.Conn, error) {
-		name, args := InWSL(distro, "sh", "-c", "/usr/local/bin/boxforge-start >/dev/null 2>&1; exec docker system dial-stdio")
-		return dialCommand(ctx, name, args...)
+		mu.Lock()
+		if time.Since(upAt) > 30*time.Second {
+			if err := startEngine(ctx, distro); err != nil {
+				mu.Unlock()
+				return nil, err
+			}
+			upAt = time.Now()
+		}
+		mu.Unlock()
+		return dial(ctx, "", "")
 	}
+}
+
+// wslText reads what wsl.exe printed: UTF-16 unless told otherwise (what
+// runs inside prints UTF-8).
+func wslText(raw []byte) string {
+	if bytes.IndexByte(raw, 0) < 0 {
+		return string(raw)
+	}
+	u := make([]uint16, 0, len(raw)/2)
+	for i := 0; i+1 < len(raw); i += 2 {
+		u = append(u, uint16(raw[i])|uint16(raw[i+1])<<8)
+	}
+	return string(utf16.Decode(u))
+}
+
+// startEngine runs boxforge-start in the distribution: at once when the
+// engine runs, else it starts it and waits for it (up to a minute).
+func startEngine(ctx context.Context, distro string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	name, args := InWSL(distro, "/usr/local/bin/boxforge-start")
+	cmd := exec.CommandContext(ctx, name, args...)
+	clirunner.HideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		return nil
+	}
+	why := strings.TrimSpace(wslText(out))
+	if ee, ok := err.(*exec.ExitError); ok {
+		switch ee.ExitCode() {
+		case 1:
+			why = "엔진이 켜졌지만 1분 안에 답하지 않았습니다"
+		case 2:
+			why = "엔진이 켜지다가 끝났습니다"
+		}
+	}
+	if why == "" {
+		why = err.Error()
+	}
+	name, args = InWSL(distro, "tail", "-n", "5", "/var/log/dockerd.log")
+	tail := exec.Command(name, args...)
+	clirunner.HideWindow(tail)
+	if log, _ := tail.Output(); len(strings.TrimSpace(string(log))) > 0 {
+		why += "; /var/log/dockerd.log: " + strings.Join(strings.Fields(strings.ReplaceAll(string(log), "\n", " | ")), " ")
+	}
+	return fmt.Errorf("WSL의 엔진(%s)을 켜지 못했습니다: %s", distro, why)
 }
 
 // WSLPath turns a Windows path into the same place as seen from inside WSL:

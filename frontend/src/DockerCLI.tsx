@@ -19,6 +19,7 @@ interface Status {
   on: boolean;
   serving: boolean;
   problem: string;
+  lastError: string;
   pipe: string;
   host: string;
   context: boolean;
@@ -40,7 +41,13 @@ export default function DockerCLI({ run }: { run: Run }) {
   const load = () => call<Status>("DockerCLIStatus").then(setS, () => {});
   useEffect(() => {
     load();
-    return on("docker-cli", (text: string) => setStep(text));
+    // A docker command run in a terminal may have failed meanwhile.
+    const t = setInterval(load, 5000);
+    const off = on("docker-cli", (text: string) => setStep(text));
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, []);
   if (!s?.supported) return null;
 
@@ -96,6 +103,11 @@ export default function DockerCLI({ run }: { run: Run }) {
                 : '이 PC의 사용자만 열 수 있는 파이프를 열고, 그것을 가리키는 context "boxforge"를 만듭니다. 네트워크 포트는 열지 않습니다.'}
             {!s.engine && " BoxForge 엔진을 먼저 설치해야 합니다."}
           </span>
+          {s.on && s.lastError && (
+            <span className="sub warn" data-testid="docker-cli-error">
+              최근 docker 명령이 엔진에 닿지 못했습니다: {s.lastError}
+            </span>
+          )}
         </span>
         <input type="checkbox" className="switch" aria-label="docker 명령에 BoxForge 엔진 연결" checked={s.on} disabled={!s.engine && !s.on} onChange={(e) => turn(e.target.checked)} />
       </label>

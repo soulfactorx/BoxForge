@@ -622,7 +622,7 @@ test("a certificate error while making a box: what to do, by the kind of error",
   mkdirSync(recipes, { recursive: true });
   writeFileSync(
     join(recipes, "bfe2e-cert.yaml"),
-    'id: bfe2e-cert\nname: BFE2E Cert\ncommand: sh\ninstall: |\n  RUN echo "urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Basic Constraints of CA cert not marked critical" && exit 1\n',
+    'id: bfe2e-cert\nname: BFE2E Cert\ncommand: sh\ninstall: |\n  RUN echo "urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: CA cert does not include key usage extension" && exit 1\n',
   );
   try {
     await make(page, "bfe2e-cert", async (d) => {

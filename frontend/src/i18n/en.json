@@ -1926,5 +1926,10 @@
  "켜짐 · 파이프 {0} · context \"boxforge\"{1}": "On · pipe {0} · context \"boxforge\"{1}",
  "켰습니다. docker 명령에서 BoxForge 엔진을 쓰려면 아래에서 \"기본으로 쓰기\"를 누르거나, 명령마다 --context boxforge 를 붙이세요.": "Turned on. To use BoxForge's engine from the docker command, press \"Use by default\" below, or add --context boxforge to each command.",
  "파이프를 열지 못했습니다: {0}": "Couldn't open the pipe: {0}",
- "회사 인증서가 최신 Python(3.13 이상)의 엄격한 검사를 통과하지 못했습니다(인증서의 한 항목이 '중요'로 표시돼 있지 않음). BoxForge 0.46.0부터는 상자에 넣는 회사 루트 인증서를 이 검사에 맞게 고쳐 넣으니, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 이 버전에서 그렇게 했는데도 같은 오류면, 회사 네트워크가 보내는 중간 인증서의 문제라 상자 안에서는 고칠 수 없습니다. IT 부서에 알려 주세요.": "The company certificate failed the strict check of newer Python (3.13 and later): one of its fields is not marked 'critical'. From BoxForge 0.46.0 the company root certificate is put into the box fixed for this check, so make the box again or press ▶ (bring it up as set). If this version still gives the same error, the problem is in an intermediate certificate the company network sends, which can't be fixed inside the box: tell your IT department."
+ "회사 인증서가 최신 Python(3.13 이상)의 엄격한 검사를 통과하지 못했습니다(그 검사가 요구하는 항목이 인증서에 없거나 '중요'로 표시돼 있지 않음). BoxForge 0.46.1부터는 상자에 넣는 회사 루트 인증서를 이 검사에 맞게 고쳐 넣으니, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 이 버전에서 그렇게 했는데도 이 오류면, 회사 네트워크가 사이트마다 보내는 인증서(또는 중간 인증서)의 문제라 상자 안에서는 고칠 수 없습니다. 오류 끝의 영어 문장과 함께 IT 부서에 알려 주세요.": "The company certificate failed the strict check of newer Python (3.13 and later): it lacks a field that check asks for, or one isn't marked 'critical'. From BoxForge 0.46.1 the company root certificate is put into the box fixed for this check, so make the box again or press ▶ (bring it up as set). If this version still gives this error, the problem is in the certificates the company network sends for each site (or an intermediate one), which can't be fixed inside the box: tell your IT department, with the English sentence at the end of the error.",
+ "BoxForge가 엔진에 연결하지 못했습니다:": "BoxForge could not reach its engine:",
+ "WSL의 엔진({0})을 켜지 못했습니다: {1}": "The engine in WSL ({0}) could not be started: {1}",
+ "엔진이 켜졌지만 1분 안에 답하지 않았습니다": "the engine started but did not answer within a minute",
+ "엔진이 켜지다가 끝났습니다": "the engine exited as it started",
+ "최근 docker 명령이 엔진에 닿지 못했습니다:": "A recent docker command could not reach the engine:"
 }

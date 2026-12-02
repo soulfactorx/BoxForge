@@ -32,6 +32,8 @@ import (
 type Relay struct {
 	// Dial opens a connection to the engine.
 	Dial func(ctx context.Context) (net.Conn, error)
+	// Failed, when set, hears why a client couldn't be served.
+	Failed func(error)
 
 	mu    sync.Mutex
 	l     net.Listener
@@ -89,36 +91,46 @@ func (r *Relay) track(c net.Conn, on bool) {
 // is; what the client asks is read request by request, to change the
 // folders of a container being made, until the connection is taken over
 // (attach, exec: a stream of their own follows the request).
+//
+// The engine is reached once the first request is in: a program that only
+// looks whether the pipe is there (opens and closes it) costs nothing. When
+// the engine can't be reached, or ends the connection before answering
+// anything, the client gets a 503 that says why (the docker command shows
+// it) rather than a connection closed without a word.
 func (r *Relay) handle(client net.Conn) {
 	defer client.Close()
-	up, err := r.Dial(context.Background())
+	r.track(client, true)
+	defer r.track(client, false)
+	in := bufio.NewReader(client)
+	req, err := http.ReadRequest(in)
 	if err != nil {
-		log.Printf("docker pipe: the engine can't be reached: %v", err)
-		// The client is told, as an engine would, rather than left with
-		// a closed connection.
-		body := "BoxForge could not reach its engine: " + err.Error() + "\n"
-		_, _ = io.WriteString(client, "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
 		return
 	}
-	r.track(client, true)
+	up, err := r.Dial(context.Background())
+	if err != nil {
+		r.refuse(client, err)
+		return
+	}
 	r.track(up, true)
 	defer func() {
-		r.track(client, false)
 		r.track(up, false)
 		up.Close()
 	}()
 	done := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(client, up)
+		n, err := io.Copy(client, up)
+		if n == 0 {
+			// Not a word from the engine: dial-stdio ended (it says why
+			// on its stderr, which the connection's error carries).
+			if err == nil {
+				err = errors.New("the engine ended the connection without answering")
+			}
+			r.refuse(client, err)
+		}
 		close(done)
 		client.Close()
 	}()
-	in := bufio.NewReader(client)
 	for {
-		req, err := http.ReadRequest(in)
-		if err != nil {
-			break
-		}
 		if req.Method == http.MethodPost && createPath.MatchString(req.URL.Path) && req.Body != nil {
 			body, err := io.ReadAll(io.LimitReader(req.Body, 16<<20))
 			req.Body.Close()
@@ -141,6 +153,9 @@ func (r *Relay) handle(client net.Conn) {
 			_, _ = io.Copy(up, in)
 			break
 		}
+		if req, err = http.ReadRequest(in); err != nil {
+			break
+		}
 	}
 	// The client has said all it will: the engine finishes its answer.
 	if cw, ok := up.(interface{ CloseWrite() error }); ok {
@@ -149,6 +164,17 @@ func (r *Relay) handle(client net.Conn) {
 		up.Close()
 	}
 	<-done
+}
+
+// refuse answers a client as an engine would that can't serve it, and
+// tells Failed.
+func (r *Relay) refuse(client net.Conn, err error) {
+	log.Printf("docker pipe: the engine can't be reached: %v", err)
+	if r.Failed != nil {
+		r.Failed(err)
+	}
+	body := "BoxForge가 엔진에 연결하지 못했습니다: " + err.Error() + "\n"
+	_, _ = io.WriteString(client, "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain\r\nContent-Length: "+strconv.Itoa(len(body))+"\r\nConnection: close\r\n\r\n"+body)
 }
 
 var createPath = regexp.MustCompile(`^(/v[0-9.]+)?/containers/create$`)

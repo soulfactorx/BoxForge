@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -136,6 +137,59 @@ func TestRelayEngineDown(t *testing.T) {
 	if res.StatusCode != 503 {
 		t.Fatalf("%d", res.StatusCode)
 	}
+}
+
+// An engine that ends the connection without a word (dial-stdio with no
+// engine behind it): the client is told why, not left with EOF; and one
+// that only opens and closes the pipe doesn't reach the engine at all.
+func TestRelayEngineSilent(t *testing.T) {
+	dials := 0
+	var failed error
+	sock := filepath.Join(t.TempDir(), "pipe.sock")
+	l, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Relay{Dial: func(ctx context.Context) (net.Conn, error) {
+		dials++
+		a, b := net.Pipe()
+		go func() { io.Copy(io.Discard, b) }()
+		go func() { time.Sleep(50 * time.Millisecond); a.Close(); b.Close() }()
+		return &silent{a}, nil
+	}, Failed: func(err error) { failed = err }}
+	go r.Serve(l)
+	defer r.Close()
+	probe, _ := net.Dial("unix", sock)
+	probe.Close()
+	time.Sleep(100 * time.Millisecond)
+	if dials != 0 {
+		t.Fatal("a probe reached the engine")
+	}
+	c, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	io.WriteString(c, "GET /_ping HTTP/1.1\r\nHost: docker\r\n\r\n")
+	res, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	if res.StatusCode != 503 || !strings.Contains(string(b), "Cannot connect to the Docker daemon") || failed == nil {
+		t.Fatalf("%d %s %v", res.StatusCode, b, failed)
+	}
+}
+
+// silent is a connection whose end comes with the reason dial-stdio gives.
+type silent struct{ net.Conn }
+
+func (s *silent) Read(p []byte) (int, error) {
+	n, err := s.Conn.Read(p)
+	if err != nil && n == 0 {
+		return 0, errors.New("Cannot connect to the Docker daemon at unix:///var/run/docker.sock")
+	}
+	return n, err
 }
 
 // The docker command through the relay to a real engine: lists, a
