@@ -402,7 +402,12 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		cas := boxCertificates()
 		if len(cas) > 0 {
 			d.WriteString("COPY ca/ /usr/local/share/ca-certificates/boxforge/\nRUN update-ca-certificates\n")
-			d.WriteString("ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt UV_NATIVE_TLS=1\n")
+			d.WriteString("ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt PIP_CERT=/etc/ssl/certs/ca-certificates.crt UV_NATIVE_TLS=1 UV_SYSTEM_CERTS=1\n")
+			// Python 3.13 and later check certificates strictly (a CA's
+			// basic constraints marked critical), which many companies'
+			// certificates are not: every Python of the box (an agent's
+			// own too, as Hermes's 3.14) checks them as Python 3.12 did.
+			d.WriteString("COPY ca-python/ /opt/boxforge/python/\nENV PYTHONPATH=/opt/boxforge/python\n")
 		}
 		d.WriteString("RUN userdel -r node 2>/dev/null; (getent group $GID >/dev/null || groupadd -g $GID agent) \\\n && useradd -m -o -u $UID -g $GID -s /bin/bash agent\n")
 		for _, k := range kinds {
@@ -428,7 +433,8 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		files["Dockerfile"] = d.String()
 		files[".dockerignore"] = "*\n"
 		if len(cas) > 0 {
-			files[".dockerignore"] = "*\n!ca\n"
+			files[".dockerignore"] = "*\n!ca\n!ca-python\n"
+			files["ca-python/sitecustomize.py"] = companySSL
 			for i, c := range cas {
 				files[fmt.Sprintf("ca/boxforge-%d.crt", i+1)] = c
 			}
@@ -643,3 +649,23 @@ func splitCertificates(all []byte) []string {
 		}
 	}
 }
+
+// companySSL is the sitecustomize of a box with the company's
+// certificates: X.509 strict checking (Python 3.13's default) is left
+// out, wherever it is asked for.
+const companySSL = `# BoxForge: the company's certificates (Settings -> company network).
+# Python 3.13+ checks certificates strictly (VERIFY_X509_STRICT), and many
+# company certificates fail it ("Basic Constraints of CA cert not marked
+# critical"); they are checked here as Python 3.12 did.
+try:
+    import ssl as _ssl
+    _flags = _ssl.SSLContext.verify_flags
+    _strict = getattr(_ssl, "VERIFY_X509_STRICT", 0)
+
+    def _set(self, value, _flags=_flags, _strict=_strict):
+        _flags.__set__(self, value & ~_strict)
+
+    _ssl.SSLContext.verify_flags = property(_flags.fget, _set)
+except Exception:
+    pass
+`

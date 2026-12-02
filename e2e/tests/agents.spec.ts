@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from "@playwright/test";
-import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ALPINE, go, open, sh, sweep } from "./helpers";
@@ -613,4 +613,26 @@ test("an agent of a guide: an empty box, installed from its terminal by the step
   await expect(guide).toHaveCount(0);
   await expect(page.getByRole("button", { name: "+ Gemini CLI", exact: true })).toBeVisible();
   expect(sh(`docker exec bfa-bfe2e-guide-agent sh -c 'command -v gemini'`)).toMatch(/^\/home\/agent\//);
+});
+
+test("a certificate error while making a box: what to do, by the kind of error", async ({ page }) => {
+  test.skip(!!process.env.E2E_NO_AGENT_BUILD, "builds can't reach the internet here");
+  // A recipe of the user's whose install fails as Python 3.13+ does on a company certificate.
+  const recipes = join(tmpdir(), "bfe2e-recipes");
+  mkdirSync(recipes, { recursive: true });
+  writeFileSync(
+    join(recipes, "bfe2e-cert.yaml"),
+    'id: bfe2e-cert\nname: BFE2E Cert\ncommand: sh\ninstall: RUN echo "urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Basic Constraints of CA cert not marked critical" && exit 1\n',
+  );
+  try {
+    await make(page, "bfe2e-cert", async (d) => {
+      await d.getByLabel(/Pi Coding Agent/).uncheck();
+      await d.getByLabel(/^BFE2E Cert \(/).check();
+    });
+    const hint = page.getByTestId("agent-cert-hint");
+    await expect(hint).toContainText("최신 Python(3.13 이상)의 엄격한 검사", { timeout: 300_000 });
+    await expect(hint).not.toContainText("IT 부서에서 받은 회사 루트 인증서");
+  } finally {
+    rmSync(join(recipes, "bfe2e-cert.yaml"), { force: true });
+  }
 });

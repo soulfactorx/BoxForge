@@ -463,11 +463,18 @@ function Output({ output, busy, onClose }: { output: { title: string; lines: str
         {output.lines.length ? output.lines.join("\n") : "…"}
       </pre>
       {/* A company network that looks into HTTPS with its own certificate. */}
-      {!busy && output.lines.some((l) => /self[- ]signed certificate|unable to get local issuer certificate|CERTIFICATE_VERIFY_FAILED|certificate signed by unknown authority|SSL certificate problem/i.test(l)) && (
-        <p className="note-box" data-testid="agent-cert-hint">
-          인증서 오류로 무언가를 받지 못했습니다. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. IT 부서에서 받은 회사 루트 인증서(.crt, .pem)를 "설정 → 회사 네트워크 → 사내 인증서"에 추가한 뒤, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 추가한 인증서는 상자 이미지에 들어가 설치 프로그램과 에이전트가 믿게 됩니다.
-        </p>
-      )}
+      {!busy &&
+        output.lines.some((l) =>
+          /self[- ]signed certificate|unable to get local issuer certificate|CERTIFICATE_VERIFY_FAILED|certificate signed by unknown authority|SSL certificate problem/i.test(l),
+        ) && (
+          <p className="note-box" data-testid="agent-cert-hint">
+            {output.lines.some((l) => /not marked critical/i.test(l))
+              ? "회사 인증서가 최신 Python(3.13 이상)의 엄격한 검사를 통과하지 못했습니다(인증서의 한 항목이 '중요'로 표시돼 있지 않음). 이 버전의 BoxForge는 상자 안 Python이 이전처럼 검사하게 하니, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요."
+              : output.lines.some((l) => /update-ca-certificates/.test(l))
+                ? '회사 인증서를 상자에 넣었는데도 인증서 오류가 났습니다. 넣은 인증서가 회사 루트 인증서가 아니거나(중간 인증서 등), 그 프로그램이 인증서를 따로 확인하는 경우입니다. IT 부서에 회사 루트 인증서가 맞는지 확인하고, "설정 → 회사 네트워크 → 사내 인증서"에서 바꾼 뒤 상자를 다시 만드세요.'
+                : '인증서 오류로 무언가를 받지 못했습니다. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. IT 부서에서 받은 회사 루트 인증서(.crt, .pem)를 "설정 → 회사 네트워크 → 사내 인증서"에 추가한 뒤, 상자를 다시 만들거나 ▶(설정대로 다시 올리기)를 누르세요. 추가한 인증서는 상자 이미지에 들어가 설치 프로그램과 에이전트가 믿게 됩니다.'}
+          </p>
+        )}
     </div>
   );
 }
@@ -681,7 +688,8 @@ function MakeDialog(props: {
                 {networkLabel[n]}
                 <span className="muted">
                   {n === "ai" && " (권장) — 아래 목록의 주소에만 연결합니다. 다른 곳으로의 연결은 막고 기록합니다."}
-                  {n === "watch" && " — 어디로든 연결하고, 어디에 연결했는지 \"연결 기록\"에 남깁니다(프록시를 거치는 연결은 주소 이름으로, 거치지 않는 연결도 \"지금 열린 연결\"에 보임). 다용도 에이전트에 권장."}
+                  {n === "watch" &&
+                    ' — 어디로든 연결하고, 어디에 연결했는지 "연결 기록"에 남깁니다(프록시를 거치는 연결은 주소 이름으로, 거치지 않는 연결도 "지금 열린 연결"에 보임). 다용도 에이전트에 권장.'}
                   {n === "full" && " — 어디로든 연결합니다. 내 PC의 다른 서비스와 공유기 안의 기기에도 닿을 수 있습니다."}
                   {n === "none" && " — 아무 데도 연결하지 않습니다. 내 PC의 로컬 AI도 쓸 수 없습니다."}
                 </span>
@@ -982,7 +990,9 @@ function Control(props: {
         <Dialog title={`${s.name} 상자 삭제`} onClose={() => setRemoving(false)}>
           <p>다음이 지워지고 되돌릴 수 없습니다:</p>
           <ul>
-            <li>컨테이너 {[box.project + "-agent", s.service ? box.project + "-service" : "", s.network === "ai" || s.network === "watch" ? box.project + "-egress" : ""].filter(Boolean).join(", ")}</li>
+            <li>
+              컨테이너 {[box.project + "-agent", s.service ? box.project + "-service" : "", s.network === "ai" || s.network === "watch" ? box.project + "-egress" : ""].filter(Boolean).join(", ")}
+            </li>
             {!s.image && <li>{`에이전트 이미지 boxforge-agent/${s.name}`}</li>}
             {!s.image && <li>상자의 홈 볼륨 (에이전트의 로그인 정보 · 설정 · 대화 기록)</li>}
             {s.browser && <li>브라우저 상자와 그 볼륨 (브라우저에 남은 로그인 · 기록)</li>}
@@ -1866,7 +1876,7 @@ function NetworkTab({ box, run, showCli, reload }: { box: Box; run: Run; showCli
           <h3>프록시를 거친 연결</h3>
           <p className="muted">
             {box.spec.network === "ai"
-              ? "에이전트가 연결하려 한 주소입니다(3초마다 새로 읽음). 막힌 주소가 꼭 필요한 것이면 \"허용\"을 누르면 바로 열립니다. 모르는 주소는 열지 마세요."
+              ? '에이전트가 연결하려 한 주소입니다(3초마다 새로 읽음). 막힌 주소가 꼭 필요한 것이면 "허용"을 누르면 바로 열립니다. 모르는 주소는 열지 마세요.'
               : "에이전트가 연결한 주소입니다(3초마다 새로 읽음). 이 상자는 어디로든 연결하고, 프록시를 거치는 연결(대부분의 프로그램)을 여기에 주소 이름으로 남깁니다."}
             {blocked > 0 && ` 막힌 주소 ${blocked}곳.`}
           </p>
@@ -1909,7 +1919,8 @@ function NetworkTab({ box, run, showCli, reload }: { box: Box; run: Run; showCli
         </>
       ) : (
         <p className="note-box">
-          이 상자는 "인터넷 전체"라 연결을 프록시로 기록하지 않습니다. 아래 "지금 열린 연결"로 지금 연결된 곳을 볼 수 있고, 연결한 곳을 모두 남기려면 "설정 바꾸기"에서 네트워크를 "인터넷 전체 · 기록"으로 바꾸세요.
+          이 상자는 "인터넷 전체"라 연결을 프록시로 기록하지 않습니다. 아래 "지금 열린 연결"로 지금 연결된 곳을 볼 수 있고, 연결한 곳을 모두 남기려면 "설정 바꾸기"에서 네트워크를 "인터넷 전체 ·
+          기록"으로 바꾸세요.
         </p>
       )}
       <h3>지금 열린 연결</h3>

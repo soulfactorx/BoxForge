@@ -261,7 +261,11 @@ func TestAgentImageTrustsCompanyCertificates(t *testing.T) {
 	if copyAt < 0 || home < copyAt || !strings.Contains(df, "UV_NATIVE_TLS=1") || !strings.Contains(df, "NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt") {
 		t.Fatalf("%s", df)
 	}
-	if f["ca/boxforge-2.crt"] == "" || f[".dockerignore"] != "*\n!ca\n" {
+	// Python 3.13+'s strict check is left out (company certificates fail it).
+	if !strings.Contains(df, "COPY ca-python/ /opt/boxforge/python/") || !strings.Contains(df, "PYTHONPATH=/opt/boxforge/python") || !strings.Contains(f["ca-python/sitecustomize.py"], "VERIFY_X509_STRICT") {
+		t.Fatalf("%s", df)
+	}
+	if f["ca/boxforge-2.crt"] == "" || f[".dockerignore"] != "*\n!ca\n!ca-python\n" {
 		t.Fatalf("%q", f[".dockerignore"])
 	}
 	// Written into a box's folder: its ca/ folder is made (it wasn't, on Windows).

@@ -26,6 +26,9 @@ const port = 34190;
 // A configuration of its own: the developer's chosen engine and settings
 // are not touched, and every run starts from nothing.
 const config = mkdtempSync(join(tmpdir(), "bfe2e-config-"));
+// The user's agent recipes: a fixed folder, which the tests write into
+// (this file is read again in each worker, so a made-up name wouldn't do).
+export const recipes = join(tmpdir(), "bfe2e-recipes");
 
 export default defineConfig({
   testDir: "./tests",
@@ -50,6 +53,6 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/`,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "", BOXFORGE_PAGE_GRACE: "3" },
+    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "", BOXFORGE_PAGE_GRACE: "3", BOXFORGE_AGENT_RECIPES: recipes },
   },
 });
