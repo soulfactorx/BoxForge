@@ -112,7 +112,9 @@ Windows에는 Linux 컨테이너를 직접 돌릴 방법이 없으므로 WSL 2 �
 - **회사 네트워크**: 프록시 주소와 사내 루트 인증서를 엔진에 넣는다. 프록시는 BoxForge 자신의 내려받기와 새로 만드는 Kubernetes 클러스터에도 쓴다. 인증서는 BoxForge가 사본을 보관했다가 클러스터에도 넣는다(7절).
 - **경로 변환**: 폴더를 연결하거나 빌드할 때 `C:\…`를 `/mnt/c/…`로 바꾼다.
 
-계획과 달라진 것: 명명된 파이프와 `boxforge` Docker context, `daemon.json` 편집, Windows용 Docker CLI 내려받기는 만들지 않았다.
+- **Windows 터미널의 docker 명령**(`internal/dockercli`, `app/dockerpipe.go`): 설정에서 켜면 명명된 파이프 `\\.\pipe\boxforge`를 연다. 보안 설명자는 `D:P(A;;GA;;;<지금 사용자 SID>)`라 이 사용자만 열 수 있고, 네트워크 포트는 열지 않는다. 파이프로 들어온 연결마다 `wsl.exe -d BoxForge -u root -- sh -c '/usr/local/bin/boxforge-start; exec docker system dial-stdio'`로 엔진에 잇는다(엔진이 꺼져 있으면 켠다; 닿지 않으면 503). 요청은 HTTP로 읽어 `POST …/containers/create`만 고친다: `HostConfig.Binds`와 bind 형식 `Mounts`의 `C:\…` · `\\wsl$\…` 경로를 엔진 안 경로(`/mnt/c/…`)로 바꾼다(그래야 `docker run -v C:\work:/w`, Compose의 상대 경로가 그대로 됨). 나머지 요청과 응답, attach · exec처럼 연결을 넘겨받는 요청은 바이트 그대로 나른다. 켜면 Docker context `boxforge`(`npipe:////./pipe/boxforge`)를 `~/.docker/contexts/meta/<sha256(이름)>/meta.json`에 `docker context create`와 같은 형식으로 쓴다. Kiri · Docker Desktop의 context는 건드리지 않아 함께 쓰고, 어느 것을 쓸지는 화면의 "기본으로 쓰기"(`config.json`의 `currentContext`만 바꾸고 나머지는 그대로) · `--context` · `DOCKER_CONTEXT`로 고른다. 끄면 파이프를 닫고 context를 지운다(쓰던 중이면 default로). 엔진이 사라진 다른 context(파이프가 답하지 않음)는 지울 수 있다. 파이프는 BoxForge가 켜져 있는(트레이 포함) 동안 열려 있고, 켜 둔 채 끝냈으면 다음 시작 때 다시 연다. 이 PC에 docker 명령이 없으면 Docker CLI 29.10.1(download.docker.com의 zip에서 docker.exe) · Compose 5.8.1 · Buildx 0.39.1을 버전과 SHA-256을 고정해 받아 `%LOCALAPPDATA%\BoxForge\bin`에 넣고 사용자 PATH(`HKCU\Environment`, 관리자 권한 없음)에 더하고 `WM_SETTINGCHANGE`를 알린다. 플러그인 폴더는 `config.json`의 `cliPluginsExtraDirs`로 알린다. "제거"는 그 폴더와 PATH 항목을 지운다. BoxForge의 기본 엔진이 이 파이프를 가리키면(context `boxforge`를 기본으로 쓸 때) BoxForge 자신은 파이프를 거치지 않고 WSL 엔진에 바로 붙는다. 웹 서버에서는 없다(그 사용자는 다른 PC에 있다). 시험에서는 `BOXFORGE_DOCKER_PIPE`(파이프 대신 Unix 소켓), `BOXFORGE_DOCKER_PIPE_UPSTREAM`(엔진 소켓), `DOCKER_CONFIG`, `BOXFORGE_DOCKER_BIN`, `BOXFORGE_USER_PATH_FILE`이 대신한다. 실제 명명된 파이프 · PATH · 내려받기는 Windows에서만 확인할 수 있다.
+
+계획과 달라진 것: `daemon.json` 편집은 만들지 않았다.
 
 ### 4.2.1 Linux · macOS에 엔진 설치 (`provision/native.go`)
 

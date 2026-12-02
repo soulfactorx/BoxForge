@@ -33,6 +33,17 @@ type Target struct {
 	Distro string `json:"distro"` // the WSL distribution, for wsl
 }
 
+// OwnPipeHost is the address of BoxForge's own engine for the docker
+// command on Windows: the named pipe BoxForge serves (internal/dockercli),
+// which leads to the engine in its WSL distribution. BOXFORGE_DOCKER_PIPE
+// names a Unix socket that stands in for it (tests).
+func OwnPipeHost() string {
+	if p := os.Getenv("BOXFORGE_DOCKER_PIPE"); p != "" {
+		return "unix://" + p
+	}
+	return "npipe:////./pipe/boxforge"
+}
+
 // Default follows the docker command's own choice: DOCKER_HOST, else the
 // current Docker context, else the standard socket.
 var Default = Target{ID: "default", Kind: "default", Label: "docker 명령과 같은 엔진"}
@@ -47,6 +58,9 @@ func wslExe() string {
 	}
 	return ""
 }
+
+// DockerDir is the docker command's own folder (contexts, config.json).
+func DockerDir() string { return dockerDir() }
 
 func dockerDir() string {
 	if d := os.Getenv("DOCKER_CONFIG"); d != "" {
@@ -169,6 +183,11 @@ func Discover() []Target {
 		// Docker Desktop is left out on purpose: BoxForge is for the
 		// engines that are free to use.
 		if strings.HasPrefix(n, "desktop-") {
+			continue
+		}
+		// BoxForge's own pipe: the engine in its WSL distribution, listed
+		// as that (reached directly, not through BoxForge itself).
+		if ctxs[n] == OwnPipeHost() {
 			continue
 		}
 		out = append(out, Target{ID: "context:" + n, Kind: "context", Label: "Docker context: " + n, Host: ctxs[n]})
@@ -309,6 +328,16 @@ func (t Target) Dialer() func(ctx context.Context, network, addr string) (net.Co
 
 var drive = regexp.MustCompile(`^([A-Za-z]):[\\/](.*)$`)
 var wslShare = regexp.MustCompile(`^\\\\(?:wsl\$|wsl\.localhost)\\[^\\]+(\\.*)?$`)
+
+// EngineDialer connects to the Docker engine inside a WSL distribution
+// that BoxForge installed, starting it first when it doesn't run
+// (boxforge-start ends at once when it does).
+func EngineDialer(distro string) func(ctx context.Context) (net.Conn, error) {
+	return func(ctx context.Context) (net.Conn, error) {
+		name, args := InWSL(distro, "sh", "-c", "/usr/local/bin/boxforge-start >/dev/null 2>&1; exec docker system dial-stdio")
+		return dialCommand(ctx, name, args...)
+	}
+}
 
 // WSLPath turns a Windows path into the same place as seen from inside WSL:
 // C:\a\b is /mnt/c/a/b, and \\wsl$\Ubuntu\home\me is /home/me. Anything

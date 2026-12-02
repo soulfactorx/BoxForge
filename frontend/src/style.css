@@ -1411,3 +1411,5 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
  * and a box of no size makes Android keyboards stop typing into it.
  */
 .term-box.live-input .composition-view { opacity: 0 !important; }
+.ctx-list { margin-top: 6px; }
+.ctx-list li > * + * { margin-left: 8px; }

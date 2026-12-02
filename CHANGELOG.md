@@ -2,6 +2,14 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.46.0
+
+- **Windows 터미널에서 docker 명령**(설정 → "Windows 터미널에서 docker 명령"): PowerShell · 명령 프롬프트의 `docker` 명령이 BoxForge 엔진을 씁니다. Kiri를 지워도 docker 명령을 쓸 수 있습니다.
+  - "docker 명령에 BoxForge 엔진 연결"을 켜면 이 PC 사용자만 열 수 있는 파이프(`\\.\pipe\boxforge`)를 열고 Docker context `boxforge`를 만듭니다. 네트워크 포트는 열지 않습니다. BoxForge가 켜져 있는(트레이 포함) 동안 쓸 수 있습니다.
+  - Kiri · Docker Desktop처럼 context로 연결하므로 그것들과 함께 씁니다. 화면의 "기본으로 쓰기"(`docker context use boxforge`)로 고르거나, 한 명령만 `docker --context boxforge ps`, 한 터미널만 `$env:DOCKER_CONTEXT="boxforge"`로 씁니다. 엔진이 사라진 context는 지울 수 있습니다.
+  - `docker run -v C:\work:/work`, Compose의 `./data:/data`처럼 Windows 폴더를 연결하면 엔진 안 경로로 바꿔 줍니다.
+  - 이 PC에 docker 명령이 없으면 "docker 명령 설치"로 Docker CLI · Compose · Buildx(모두 무료)를 받아 사용자 폴더에 넣고 PATH에 더합니다(관리자 권한 필요 없음, 받은 파일은 체크섬으로 확인). 새로 연 터미널부터 찾습니다.
+
 ## 0.45.6
 
 - 고침: 사내 인증서를 넣었는데도 회사망에서 Hermes 상자를 만들면 "certificate verify failed: Basic Constraints of CA cert not marked critical"로 실패했습니다. Hermes 설치기가 쓰는 최신 Python(3.13 이상)은 인증서를 더 엄격하게 검사하는데, 많은 회사 인증서가 그 검사의 한 항목을 지키지 않습니다. 이제 사내 인증서를 넣은 상자의 Python은 모두 이전(3.12)처럼 검사해, 설치와 에이전트가 회사 인증서를 믿습니다. 상자를 다시 만드세요.

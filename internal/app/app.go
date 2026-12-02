@@ -21,6 +21,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -96,6 +97,11 @@ func connect(t engines.Target) (engine.Runtime, error) {
 	case "context":
 		return docker.Connect(t.Host)
 	}
+	if runtime.GOOS == "windows" && engines.DefaultHost() == engines.OwnPipeHost() {
+		// The docker command uses BoxForge's own pipe: the engine behind
+		// it is reached directly (BoxForge serves the pipe, after this).
+		return connect(engines.Target{ID: provision.EngineID, Kind: "wsl", Distro: provision.Distro})
+	}
 	return docker.Connect(engines.DefaultHost())
 }
 
@@ -131,6 +137,7 @@ func Start(a *App, emit hub.Emit) {
 	if p := engines.Setting("proxy.url"); p != "" {
 		setProxyEnv(p, engines.Setting("proxy.no"))
 	}
+	startDockerPipe()
 }
 
 // follow starts a hub on a.rt. Callers hold emu for writing.
@@ -162,6 +169,7 @@ func (a *App) hangUp() {
 
 // Stop ends the mirroring and closes the engine connection.
 func Stop(a *App) {
+	closePipe()
 	a.hangUp()
 	engines.StopPodman()
 	a.emu.Lock()

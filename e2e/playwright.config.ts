@@ -29,6 +29,12 @@ const config = mkdtempSync(join(tmpdir(), "bfe2e-config-"));
 // The user's agent recipes: a fixed folder, which the tests write into
 // (this file is read again in each worker, so a made-up name wouldn't do).
 export const recipes = join(tmpdir(), "bfe2e-recipes");
+// The docker command on BoxForge's engine (a Windows named pipe there): a
+// Unix socket stands in for the pipe, relayed to this engine, and the
+// docker command's settings are a folder of the tests' own (the
+// developer's contexts are not touched).
+export const dockerPipe = join(tmpdir(), "bfe2e-docker.sock");
+export const dockerConfig = join(tmpdir(), "bfe2e-docker-config");
 
 export default defineConfig({
   testDir: "./tests",
@@ -53,6 +59,12 @@ export default defineConfig({
     url: `http://127.0.0.1:${port}/`,
     timeout: 180_000,
     reuseExistingServer: false,
-    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "", BOXFORGE_PAGE_GRACE: "3", BOXFORGE_AGENT_RECIPES: recipes },
+    env: { XDG_CONFIG_HOME: config, HOME: process.env.HOME ?? config, BOXFORGE_K3S_IMAGE: process.env.E2E_K3S ?? "", BOXFORGE_AGENT_BASE: process.env.E2E_NODE ?? "", BOXFORGE_BROWSER_IMAGE: process.env.E2E_BROWSER ?? "", BOXFORGE_PAGE_GRACE: "3", BOXFORGE_AGENT_RECIPES: recipes,
+      BOXFORGE_DOCKER_PIPE: dockerPipe,
+      BOXFORGE_DOCKER_PIPE_UPSTREAM: "/var/run/docker.sock",
+      DOCKER_CONFIG: dockerConfig,
+      BOXFORGE_DOCKER_BIN: join(tmpdir(), "bfe2e-docker-bin"),
+      BOXFORGE_USER_PATH_FILE: join(tmpdir(), "bfe2e-user-path"),
+    },
   },
 });
