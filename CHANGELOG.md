@@ -9,6 +9,7 @@ BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 
   - Kiri · Docker Desktop처럼 context로 연결하므로 그것들과 함께 씁니다. 화면의 "기본으로 쓰기"(`docker context use boxforge`)로 고르거나, 한 명령만 `docker --context boxforge ps`, 한 터미널만 `$env:DOCKER_CONTEXT="boxforge"`로 씁니다. 엔진이 사라진 context는 지울 수 있습니다.
   - `docker run -v C:\work:/work`, Compose의 `./data:/data`처럼 Windows 폴더를 연결하면 엔진 안 경로로 바꿔 줍니다.
   - 이 PC에 docker 명령이 없으면 "docker 명령 설치"로 Docker CLI · Compose · Buildx(모두 무료)를 받아 사용자 폴더에 넣고 PATH에 더합니다(관리자 권한 필요 없음, 받은 파일은 체크섬으로 확인). 새로 연 터미널부터 찾습니다.
+- 고침: 0.45.6에서도 회사망에서 Hermes 상자를 만들면 "Basic Constraints of CA cert not marked critical"로 실패했습니다. Hermes 설치기는 Python을 다른 설정이 닿지 않는 방식으로 띄워서 0.45.6의 방법이 듣지 않았습니다. 이제 상자에 넣는 회사 루트 인증서를 이 엄격한 검사에 맞게 고쳐(같은 인증서에서 그 항목만 '중요'로 표시) 넣으므로, 어떤 Python이든 받아들입니다. curl · git · node도 그대로 믿습니다. 상자를 다시 만드세요.
 
 ## 0.45.6
 

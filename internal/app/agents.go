@@ -436,6 +436,12 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 			files[".dockerignore"] = "*\n!ca\n!ca-python\n"
 			files["ca-python/sitecustomize.py"] = companySSL
 			for i, c := range cas {
+				// A root strict checking refuses goes in as its strict
+				// copy (strictca.go): Hermes's installer runs Python in
+				// a way no setting above reaches.
+				if strict := strictRoot(c); strict != "" {
+					c = strict
+				}
 				files[fmt.Sprintf("ca/boxforge-%d.crt", i+1)] = c
 			}
 		}
