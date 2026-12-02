@@ -2,6 +2,14 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.46.2
+
+- 고침: `docker --context boxforge ps`가 "엔진이 켜지다가 끝났습니다 … containerd is still running … timeout waiting for containerd to start"로 실패했고, 그 뒤 앱의 엔진도 잠시 죽었습니다. 꺼져 있던 BoxForge 배포판을 docker 명령이 깨우면, WSL이 켜면서 돌리는 엔진 시작과 BoxForge의 엔진 시작이 동시에 돌아 서로의 엔진을 망가뜨렸고, 그 뒤에는 끝난 엔진이 남긴 containerd 때문에 새 엔진이 계속 15초 기다리다 끝났습니다.
+  - 이제 엔진 시작은 한 번에 하나만 돕니다.
+  - 켜기 전에 남은 containerd와 그 기록을 정리합니다.
+  - 이 고친 시작 스크립트는 docker 명령이 엔진을 켤 때 배포판에 다시 써 넣으므로, 엔진을 다시 설치하지 않아도 됩니다.
+- Hermes 상자: Anthropic 모델을 쓸 때 "ImportError: The 'anthropic' package is required … lazy installs are disabled"가 났습니다. Anthropic용 패키지는 Hermes가 처음 쓸 때 설치하는데, 상황에 따라 그 설치를 거부합니다. 이제 상자를 만들 때 미리 넣습니다. 이미 있는 상자는 상자의 셸에서 `hermes pm install --extra anthropic`을 한 번 실행하세요(상자의 홈은 다시 만들어도 남아 새 이미지가 닿지 않습니다).
+
 ## 0.46.1
 
 - 고침: 0.46.0에서도 회사망에서 Hermes 상자를 만들면 이번에는 "CA cert does not include key usage extension"으로 실패했습니다. 최신 Python의 엄격한 검사는 회사 루트 인증서에 여러 항목을 요구하는데, 0.46.0은 그중 첫 항목('중요' 표시)만 고쳤습니다. 이제 그 검사가 루트 인증서에 요구하는 항목을 모두 채운 사본을 넣습니다(빠진 Key Usage · Subject Key Identifier, '중요' 표시). 상자를 다시 만드세요. 그래도 실패하면 화면이 회사망이 보내는 인증서의 문제인지 알려 줍니다.

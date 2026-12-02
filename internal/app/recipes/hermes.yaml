@@ -18,6 +18,12 @@ apt: [xz-utils, libatomic1, ffmpeg]
 # (exited 139) on an ARM VM. Then the page is built once more on the box's
 # own node; failing that too, Hermes is there all the same (its terminal,
 # its gateway), its page not.
+# The Anthropic provider's package is not in its default set: Hermes adds it
+# the first time it is used, and refuses to where the process doesn't run
+# from its install's own environment ("lazy installs are disabled ... not
+# running from the install's dependency environment"). Put in at build
+# time, it is there, and fetched while the company's certificates and proxy
+# are set for the build.
 homeInstall: |
   RUN curl -fsSL https://raw.githubusercontent.com/NousResearch/hermes-agent/main/scripts/install.sh \
       | bash -s -- --non-interactive --skip-browser --skip-computer-use \
@@ -26,7 +32,9 @@ homeInstall: |
         H="$HOME/.hermes/hermes-agent"; \
         node "$H/scripts/build/web.mjs" --source "$H" --icons "$H" --out "$H/hermes_cli/web_dist" \
         || echo "BoxForge: 웹 화면은 빌드하지 못했습니다. 터미널의 hermes 와 메신저 게이트웨이는 쓸 수 있습니다."; } \
-   && hermes --version
+   && hermes --version \
+   && { hermes pm install --extra anthropic \
+        || echo "BoxForge: Anthropic 모델용 패키지를 미리 넣지 못했습니다. 상자 셸에서 hermes pm install --extra anthropic 을 실행하세요."; }
 keys: [OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, NOUS_API_KEY, TELEGRAM_BOT_TOKEN, DISCORD_BOT_TOKEN]
 hosts: [openrouter.ai, "*.nousresearch.com", "@anthropic", "@openai", "@google", "@packages", "@github"]
 note: 처음 열면 설정 마법사(hermes setup)가 뜹니다. 웹 화면(대시보드)은 설정 전에도 열리고, 그곳에서도 키와 설정을 바꿀 수 있습니다. 메신저로 쓰려면 hermes gateway setup 을 실행합니다.

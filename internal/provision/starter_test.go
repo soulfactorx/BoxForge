@@ -1,0 +1,103 @@
+package provision
+
+import (
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// The engine's starter (boxforge-start) run for real, in a container, with
+// a dockerd and containerd that stand in for the real ones the way that
+// matters here: dockerd finds the containerd an earlier one left by its pid
+// file, and when that process is still there (running, or a zombie) waits
+// for it and gives up, as the real one did on a user's PC ("containerd is
+// still running ... timeout waiting for containerd to start").
+const starterImage = "mirror.gcr.io/library/python:3.11-bookworm"
+
+const standIns = `set -e
+mkdir -p /usr/bin /usr/local/bin /var/run/docker/containerd
+cat > /usr/bin/containerd <<'EOS'
+#!/bin/sh
+while :; do sleep 1; done
+EOS
+cat > /usr/bin/dockerd <<'EOS'
+#!/bin/sh
+p=/var/run/docker/containerd/containerd.pid
+if [ -f "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null; then
+  echo "containerd is still running"; sleep 1
+  echo "failed to start containerd: timeout waiting for containerd to start"; exit 1
+fi
+/usr/bin/containerd --config /var/run/docker/containerd/containerd.toml &
+echo $! > "$p"
+python3 -c "import socket,time; s=socket.socket(socket.AF_UNIX); s.bind('/var/run/docker.sock'); s.listen(); time.sleep(99999)" &
+wait
+EOS
+cat > /usr/local/bin/docker <<'EOS'
+#!/bin/sh
+[ -S /var/run/docker.sock ]
+EOS
+chmod 755 /usr/bin/containerd /usr/bin/dockerd /usr/local/bin/docker
+set +e
+`
+
+func runStarter(t *testing.T, scenario string) string {
+	t.Helper()
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("no docker")
+	}
+	if exec.Command("docker", "image", "inspect", starterImage).Run() != nil {
+		t.Skip(starterImage + " is not here")
+	}
+	cmd := exec.Command("docker", "run", "--rm", "-i", starterImage, "sh", "-s")
+	cmd.Stdin = strings.NewReader(standIns + starterFiles + scenario)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return string(out)
+}
+
+const report = `
+echo "dockerd: $(pgrep -cx dockerd)"
+echo "containerd: $(for p in $(pgrep -x containerd); do [ "$(awk '{print $3}' /proc/$p/stat)" = Z ] || echo $p; done | wc -l)"
+`
+
+func TestStarterLeftContainerd(t *testing.T) {
+	// An engine ended and left its containerd running, and its pid file.
+	out := runStarter(t, `/usr/bin/containerd --config /var/run/docker/containerd/containerd.toml &
+echo $! > /var/run/docker/containerd/containerd.pid
+/usr/local/bin/boxforge-start; echo "exit $?"
+`+report)
+	if !strings.Contains(out, "exit 0") || !strings.Contains(out, "dockerd: 1") || !strings.Contains(out, "containerd: 1") {
+		t.Fatal(out)
+	}
+}
+
+func TestStarterZombieContainerd(t *testing.T) {
+	// The pid file names a containerd that ended but wasn't reaped: a
+	// zombie, which kill -0 still finds.
+	out := runStarter(t, `sh -c '/usr/bin/containerd & echo $! > /var/run/docker/containerd/containerd.pid; exec sleep 600' &
+sleep 0.5
+kill "$(cat /var/run/docker/containerd/containerd.pid)"
+sleep 0.5
+echo "state $(awk '{print $3}' /proc/$(cat /var/run/docker/containerd/containerd.pid)/stat)"
+/usr/local/bin/boxforge-start; echo "exit $?"
+`+report)
+	if !strings.Contains(out, "state Z") || !strings.Contains(out, "exit 0") || !strings.Contains(out, "dockerd: 1") {
+		t.Fatal(out)
+	}
+}
+
+func TestStarterTwoAtOnce(t *testing.T) {
+	// WSL's boot command and BoxForge start it at the same moment: one
+	// engine, and it keeps its containerd.
+	out := runStarter(t, `/usr/local/bin/boxforge-start & a=$!
+/usr/local/bin/boxforge-start & b=$!
+wait $a; echo "a $?"
+wait $b; echo "b $?"
+sleep 0.5
+`+report)
+	if !strings.Contains(out, "a 0") || !strings.Contains(out, "b 0") || !strings.Contains(out, "dockerd: 1") || !strings.Contains(out, "containerd: 1") {
+		t.Fatal(out)
+	}
+}

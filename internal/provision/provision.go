@@ -353,7 +353,7 @@ echo "[5/5] 설치 완료"
 // that depends on them begins with this, so that a fix to them reaches a
 // distribution set up by an earlier version.
 const starterFiles = `mkdir -p /usr/local/bin /var/log
-cat > /usr/local/bin/boxforge-start <<'EOS'
+cat > /usr/local/bin/boxforge-start.new <<'EOS'
 #!/bin/sh
 # Starts the Docker engine where there is no systemd to do it: when WSL
 # boots the distribution (wsl.conf) and when BoxForge asks.
@@ -361,6 +361,14 @@ cat > /usr/local/bin/boxforge-start <<'EOS'
 # time; 2: it exited as it started. /var/log/dockerd.log says why.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 sock=/var/run/docker.sock
+# One at a time: WSL's boot command and BoxForge (the app, the docker
+# command's pipe) may start the engine at the same moment, and a second
+# engine started beside the first takes its containerd away. The engine
+# itself doesn't keep the lock (9>&- below).
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/boxforge-start.lock
+  flock -w 120 9 || exit 1
+fi
 # Whether an engine runs: one that ended and wasn't reaped yet (a zombie,
 # after it was made to stop) doesn't, though pgrep finds it.
 running() {
@@ -380,13 +388,34 @@ if [ ! -e /sys/fs/cgroup/cgroup.controllers ]; then
     mountpoint -q "/sys/fs/cgroup/$sys" || mount -n -t cgroup -o "$sys" cgroup "/sys/fs/cgroup/$sys" 2>/dev/null || true
   done
 fi
+# A process that is there and not a zombie.
+live() { [ -e "/proc/$1" ] && [ "$(awk '{print $3}' "/proc/$1/stat" 2>/dev/null)" != Z ]; }
 start() {
-  # The containerd an engine made to stop left behind: the new engine
-  # starts its own, which wouldn't get its socket.
-  if pkill -f /var/run/docker/containerd/containerd.toml 2>/dev/null; then sleep 2; fi
-  rm -f /var/run/docker.pid "$sock"
+  # What an engine that ended left behind: its containerd, and that
+  # containerd's pid file. A new engine that finds the file waits for the
+  # containerd it names, 15 seconds, then gives up ("containerd is still
+  # running ... timeout waiting for containerd to start"), even when that
+  # one is a zombie. No engine runs here, so none of them is in use.
+  cpid=/var/run/docker/containerd/containerd.pid
+  left=
+  for p in $(pgrep -f /var/run/docker/containerd/containerd.toml 2>/dev/null) $(cat "$cpid" 2>/dev/null); do
+    [ "$(cat "/proc/$p/comm" 2>/dev/null)" = containerd ] && left="$left $p"
+  done
+  if [ -n "$left" ]; then
+    kill $left 2>/dev/null
+    i=0
+    while [ "$i" -lt 50 ]; do
+      up=
+      for p in $left; do live "$p" && up=1; done
+      [ -z "$up" ] && break
+      sleep 0.1
+      i=$((i + 1))
+    done
+    [ -n "$up" ] && kill -9 $left 2>/dev/null
+  fi
+  rm -f "$cpid" /var/run/docker.pid "$sock"
   echo "--- $(date) starting dockerd" >>/var/log/dockerd.log
-  nohup /usr/bin/dockerd >>/var/log/dockerd.log 2>&1 </dev/null &
+  nohup /usr/bin/dockerd >>/var/log/dockerd.log 2>&1 </dev/null 9>&- &
   pid=$!
 }
 pid=
@@ -407,8 +436,10 @@ while [ "$i" -lt 600 ]; do
 done
 exit 1
 EOS
-chmod 755 /usr/local/bin/boxforge-start
-cat > /usr/local/bin/boxforge-keepalive <<'EOS'
+# Put in place whole: a copy running now (WSL's boot command) reads on
+# from the file it started with.
+chmod 755 /usr/local/bin/boxforge-start.new && mv -f /usr/local/bin/boxforge-start.new /usr/local/bin/boxforge-start
+cat > /usr/local/bin/boxforge-keepalive.new <<'EOS'
 #!/bin/sh
 # Does nothing, for as long as it is left to: a process WSL sees running
 # keeps the distribution, and so the engine and its containers, alive
@@ -423,7 +454,7 @@ fi
 echo $$ > "$pidfile"
 while :; do sleep 3600; done
 EOS
-chmod 755 /usr/local/bin/boxforge-keepalive
+chmod 755 /usr/local/bin/boxforge-keepalive.new && mv -f /usr/local/bin/boxforge-keepalive.new /usr/local/bin/boxforge-keepalive
 `
 
 // The script that starts the engine, run as root inside the distribution
@@ -445,6 +476,35 @@ if [ "$code" = 2 ]; then echo "--- 엔진이 시작하자마자 끝났습니다.
 if [ -s /var/log/dockerd.log ]; then tail -n 25 /var/log/dockerd.log >&2; else echo "(엔진이 로그를 한 줄도 남기지 않았습니다)" >&2; fi
 exit 1
 `
+
+// engineScript starts the engine of a distribution when it isn't running,
+// with the starter as this version of BoxForge writes it (an install made
+// by an older one has its own). When the engine doesn't come up, its last
+// line says why.
+const engineScript = `if [ -d /run/systemd/system ]; then
+  systemctl start docker && exit 0
+  echo "systemctl start docker: $(journalctl -u docker -n 3 --no-pager 2>/dev/null | tr '\n' ' ')"
+  exit 1
+fi
+` + starterFiles + `/usr/local/bin/boxforge-start
+code=$?
+[ "$code" = 0 ] && exit 0
+if [ "$code" = 2 ]; then why="엔진이 켜지다가 끝났습니다"; else why="엔진이 켜졌지만 1분 안에 답하지 않았습니다"; fi
+echo "$why; /var/log/dockerd.log: $(tail -n 4 /var/log/dockerd.log 2>/dev/null | tr '\n' ' ')"
+exit 1
+`
+
+// StartEngine starts the engine in a distribution when it isn't running
+// (at once when it is): for the docker command's pipe, which reaches the
+// engine on its own.
+func StartEngine(ctx context.Context, distro string) error {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	if err := runScript(ctx, distro, engineScript, nil); err != nil {
+		return fmt.Errorf("WSL의 엔진(%s)을 켜지 못했습니다: %w", distro, err)
+	}
+	return nil
+}
 
 // restartEngine stops the engine and starts it again, so that settings
 // written for it take effect.

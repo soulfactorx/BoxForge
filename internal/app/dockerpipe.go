@@ -85,7 +85,9 @@ func engineDial() func(ctx context.Context) (net.Conn, error) {
 			return d.DialContext(ctx, "unix", s)
 		}
 	}
-	return engines.EngineDialer(provision.Distro)
+	return engines.EngineDialer(provision.Distro, func(ctx context.Context) error {
+		return provision.StartEngine(ctx, provision.Distro)
+	})
 }
 
 // openPipe opens the pipe when it is on and not open yet.
