@@ -310,7 +310,7 @@ func viewerCheck(dir string) func(string) bool {
 // of containers and volumes, terminals and the cluster's credentials are
 // left out on purpose.
 var lookOnly = []string{
-	"Engine", "Engines", "EngineLabel", "MemoryUsed", "Version", "CheckUpdate", "Setting", "Network", "Tray", "SetupStatus", "DockerCLI",
+	"Engine", "Engines", "EngineLabel", "MemoryUsed", "Version", "IssueInfo", "CheckUpdate", "Setting", "Network", "Tray", "SetupStatus", "DockerCLI",
 	"Containers", "InspectContainer", "StartLogs", "StopLogs", "StartStats", "StopStats", "ContainerSizes",
 	"Images", "ImageDefaults", "ImageHistory", "SearchImages", "Volumes", "VolumeSizes", "Networks", "DiskUsage", "Registries",
 	"ComposeVersion", "ComposeLogs", "ComposeHints", "ComposeJobs",

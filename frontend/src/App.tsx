@@ -16,6 +16,7 @@ import Kubernetes, { type KubeMove } from "./Kubernetes";
 import type { Deploy } from "./KubeExtras";
 import Agents from "./Agents";
 import Alerts from "./Alerts";
+import IssueReport from "./IssueReport";
 import PathPicker from "./PathPicker";
 import RunDialog from "./RunDialog";
 import Topology from "./Topology";
@@ -568,6 +569,15 @@ export default function App() {
           }}
         />
       )}
+
+      <IssueReport
+        page={page}
+        pageName={page === "settings" ? "설정" : (menu.find((m) => m?.id === page)?.label ?? page)}
+        history={history.map((h) => h.cmd)}
+        error={error}
+        engine={engine.connected && engine.info ? engine.info : null}
+        showCli={showCli}
+      />
 
       <footer className="statusbar">
         {error ? (

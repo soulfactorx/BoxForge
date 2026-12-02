@@ -1413,3 +1413,12 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .term-box.live-input .composition-view { opacity: 0 !important; }
 .ctx-list { margin-top: 6px; }
 .ctx-list li > * + * { margin-left: 8px; }
+
+/* Issue report: the right-click menu and its window. */
+.issue-menu { display: flex; flex-direction: column; }
+.issue-kind { display: flex; gap: 16px; margin-bottom: 6px; }
+.issue-kind label { display: flex; gap: 6px; align-items: center; }
+.issue-field { display: grid; gap: 4px; margin-top: 12px; }
+.issue-field > span { font-weight: 600; font-size: 13px; }
+.issue-field textarea { resize: vertical; }
+.issue-field textarea.mono { font-size: 12px; }
