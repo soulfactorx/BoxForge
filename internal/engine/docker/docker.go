@@ -401,11 +401,25 @@ func (c containers) Output(ctx context.Context, id string, cmd []string, stdin [
 	case <-ctx.Done():
 		return "", "", 0, ctx.Err()
 	}
-	res, err := c.cli.ContainerExecInspect(ctx, created.ID)
-	if err != nil {
-		return "", "", 0, err
+	// The output ending is not the command ending: the engine may close it
+	// first (a connection cut, a cluster's container restarting), and the
+	// command still running has exit code 0. Taken for a success with
+	// nothing said, a deploy that never reached the cluster was reported
+	// done. Its code is read once it has ended.
+	for {
+		res, err := c.cli.ContainerExecInspect(ctx, created.ID)
+		if err != nil {
+			return "", "", 0, err
+		}
+		if !res.Running {
+			return stdout.String(), stderr.String(), res.ExitCode, nil
+		}
+		select {
+		case <-ctx.Done():
+			return "", "", 0, fmt.Errorf("the command's output ended but the command did not: %w", ctx.Err())
+		case <-time.After(100 * time.Millisecond):
+		}
 	}
-	return stdout.String(), stderr.String(), res.ExitCode, nil
 }
 
 // pipe is a command's input and output. The engine sends output framed

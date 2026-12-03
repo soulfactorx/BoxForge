@@ -375,8 +375,11 @@ running() {
 answers() {
   if command -v timeout >/dev/null 2>&1; then timeout 10 docker info >/dev/null 2>&1; else docker info >/dev/null 2>&1; fi
 }
-# Running already: nothing to start, and nothing to wait for.
-running && [ -S "$sock" ] && exit 0
+# It answers: nothing to start, and nothing to wait for. Asked of the
+# engine itself, not of the processes seen here: on a user's PC the
+# engine (and the start holding the lock) ran where this one could not
+# see them, and the start waited for the lock while the engine answered.
+[ -S "$sock" ] && answers && exit 0
 # One at a time: WSL's boot command and BoxForge (the app, the docker
 # command's pipe) may start the engine at the same moment, and a second
 # engine started beside the first takes its containerd away. The engine
@@ -385,11 +388,12 @@ if command -v flock >/dev/null 2>&1; then
   exec 9>/run/boxforge-start.lock
   if ! flock -w 120 9; then
     # Another start that doesn't end: what it waits for may be up by now.
-    running && [ -S "$sock" ] && answers && exit 0
+    [ -S "$sock" ] && answers && exit 0
     exit 3
   fi
 fi
 running && [ -S "$sock" ] && exit 0
+[ -S "$sock" ] && answers && exit 0
 # The proxy the engine pulls images through, when one was set in BoxForge.
 if [ -f /etc/boxforge/proxy.env ]; then set -a; . /etc/boxforge/proxy.env; set +a; fi
 # dockerd wants the cgroup controllers mounted; systemd or OpenRC would have.
@@ -507,7 +511,10 @@ code=$?
 [ "$code" = 0 ] && exit 0
 case "$code" in
 2) why="엔진이 켜지다가 끝났습니다" ;;
-3) why="엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다($(pgrep -f boxforge-start 2>/dev/null | tr '\n' ' '))" ;;
+3)
+  # Who holds the lock: the processes that have it open, as seen here.
+  held=$(for f in /proc/[0-9]*/fd/*; do [ "$(readlink "$f" 2>/dev/null)" = /run/boxforge-start.lock ] && { p=${f#/proc/}; p=${p%%/*}; echo "$p:$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | cut -c1-60)"; }; done 2>/dev/null | sort -u | tr '\n' ',')
+  why="엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다(잠금을 쥔 것: ${held:-여기서 보이지 않음}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr '\n' ' '))" ;;
 *) why="엔진이 켜졌지만 1분 안에 답하지 않았습니다" ;;
 esac
 # What the engine says when asked, and whether its socket is there.

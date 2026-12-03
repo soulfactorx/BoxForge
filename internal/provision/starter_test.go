@@ -115,6 +115,20 @@ s=$(date +%s); /usr/local/bin/boxforge-start; echo "second $? in $(($(date +%s) 
 	}
 }
 
+func TestStarterEngineNotSeen(t *testing.T) {
+	// As on a user's PC: the engine answers on its socket, but neither it
+	// nor the start holding the lock is a process seen here. Nothing is
+	// started, and nothing waited for.
+	out := runStarter(t, `python3 -c "import socket,time; s=socket.socket(socket.AF_UNIX); s.bind('/var/run/docker.sock'); s.listen(); time.sleep(99999)" &
+sh -c 'exec 9>/run/boxforge-start.lock; flock 9; exec sleep 600' &
+sleep 0.5
+s=$(date +%s); /usr/local/bin/boxforge-start; echo "exit $? in $(($(date +%s) - s))s"
+`+report)
+	if !strings.Contains(out, "exit 0 in 0s") || !strings.Contains(out, "dockerd: 0") {
+		t.Fatal(out)
+	}
+}
+
 func TestStarterSilentEngine(t *testing.T) {
 	// An engine that takes the connection and never answers: the start
 	// gives up in about a minute instead of waiting for ever.

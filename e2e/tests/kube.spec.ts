@@ -17,6 +17,11 @@ const had = !sh("docker ps -aq --filter name=^boxforge-k3s$", true).startsWith("
 const kubectl = (rest: string) => sh(`docker exec boxforge-k3s kubectl ${rest}`, true);
 
 test.setTimeout(420_000);
+// An action that can't be done says so in a minute and a half, at the
+// step it is (with no limit, one waited out the whole test, unnamed).
+test.use({ actionTimeout: 90_000 });
+// When each step began, for a failure seen only in CI.
+const mark = (what: string) => console.log(`[kube ${new Date().toISOString().slice(11, 19)}] ${what}`);
 
 test.afterAll(() => {
   for (const what of ["deployment/bfe2e-web", "deployment/bfe2e-broken", "service/bfe2e-web", "ingress/bfe2e-web", "pvc/bfe2e-web-data", "secret/bfe2e-secret", "pvc/bfe2e-disk"]) kubectl(`delete ${what} --wait=false`);
@@ -135,9 +140,12 @@ test("deploy with the helper: address, storage, settings, and the picture", asyn
   // The test before remakes the cluster: on a slow runner it takes most of
   // the usual time to come up again before this one can begin.
   test.setTimeout(900_000);
+  mark("deploy: to the cluster's page");
   await kube(page);
+  mark("deploy: cluster ready; the form");
   await page.getByRole("button", { name: "앱 배포" }).click();
   const d = page.getByRole("dialog");
+  mark("deploy: form open");
   await d.getByLabel("이미지").fill(WEB);
   await d.getByLabel("이름").fill("bfe2e-web");
   await d.getByLabel("컨테이너 포트").fill("80");
@@ -148,9 +156,11 @@ test("deploy with the helper: address, storage, settings, and the picture", asyn
   await d.getByRole("button", { name: "만들어질 YAML 보기" }).click();
   const yaml = await d.getByTestId("deploy-yaml").innerText();
   for (const want of ["kind: Deployment", "kind: Service", "kind: Ingress", "kind: PersistentVolumeClaim", "secretRef: { name: bfe2e-secret }", 'host: "bfe2e-web.localhost"']) expect(yaml).toContain(want);
+  mark("deploy: sent");
   await d.getByRole("button", { name: "배포" }).click();
   try {
     await expect(page.getByTestId("applied")).toContainText("deployment.apps/bfe2e-web created", { timeout: 120_000 });
+    mark("deploy: applied");
   } catch (e) {
     // What the apply said instead, for a failure seen only in CI.
     console.log("status:", await page.getByTestId("error").innerText().catch(() => "(none)"));
