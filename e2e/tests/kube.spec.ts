@@ -150,7 +150,16 @@ test("deploy with the helper: address, storage, settings, and the picture", asyn
   await d.getByLabel("이름").fill("bfe2e-web");
   await d.getByLabel("컨테이너 포트").fill("80");
   await d.getByText("주소로 (Ingress)").click();
-  await d.getByLabel("설정값 모두 넣기").selectOption("secret:bfe2e-secret");
+  try {
+    await d.getByLabel("설정값 모두 넣기").selectOption("secret:bfe2e-secret");
+  } catch (e) {
+    // What the form was offered, and what the cluster has, for a failure seen only in CI.
+    console.log("offered:", await d.getByLabel("설정값 모두 넣기").innerText().catch(() => "(none)"));
+    console.log(kubectl("get secrets,configmaps -n default"));
+    console.log(sh("docker exec boxforge-k3s kubectl get secrets -A -o name 2>&1", true));
+    throw e;
+  }
+  mark("deploy: secret chosen");
   await d.getByLabel("저장소 (GB)").fill("1");
   await d.getByLabel("붙일 경로").fill("/usr/share/nginx/html/data");
   await d.getByRole("button", { name: "만들어질 YAML 보기" }).click();
