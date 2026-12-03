@@ -358,17 +358,10 @@ cat > /usr/local/bin/boxforge-start.new <<'EOS'
 # Starts the Docker engine where there is no systemd to do it: when WSL
 # boots the distribution (wsl.conf) and when BoxForge asks.
 # Exit 0: it runs and answers; 1: it runs but its socket did not come in
-# time; 2: it exited as it started. /var/log/dockerd.log says why.
+# time; 2: it exited as it started; 3: another start held it up for two
+# minutes. /var/log/dockerd.log says why.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 sock=/var/run/docker.sock
-# One at a time: WSL's boot command and BoxForge (the app, the docker
-# command's pipe) may start the engine at the same moment, and a second
-# engine started beside the first takes its containerd away. The engine
-# itself doesn't keep the lock (9>&- below).
-if command -v flock >/dev/null 2>&1; then
-  exec 9>/run/boxforge-start.lock
-  flock -w 120 9 || exit 1
-fi
 # Whether an engine runs: one that ended and wasn't reaped yet (a zombie,
 # after it was made to stop) doesn't, though pgrep finds it.
 running() {
@@ -377,6 +370,25 @@ running() {
   done
   return 1
 }
+# Whether it answers, in a few seconds: an engine that takes the
+# connection and says nothing would hold up everything after it.
+answers() {
+  if command -v timeout >/dev/null 2>&1; then timeout 10 docker info >/dev/null 2>&1; else docker info >/dev/null 2>&1; fi
+}
+# Running already: nothing to start, and nothing to wait for.
+running && [ -S "$sock" ] && exit 0
+# One at a time: WSL's boot command and BoxForge (the app, the docker
+# command's pipe) may start the engine at the same moment, and a second
+# engine started beside the first takes its containerd away. The engine
+# itself doesn't keep the lock (9>&- below).
+if command -v flock >/dev/null 2>&1; then
+  exec 9>/run/boxforge-start.lock
+  if ! flock -w 120 9; then
+    # Another start that doesn't end: what it waits for may be up by now.
+    running && [ -S "$sock" ] && answers && exit 0
+    exit 3
+  fi
+fi
 running && [ -S "$sock" ] && exit 0
 # The proxy the engine pulls images through, when one was set in BoxForge.
 if [ -f /etc/boxforge/proxy.env ]; then set -a; . /etc/boxforge/proxy.env; set +a; fi
@@ -420,9 +432,10 @@ start() {
 }
 pid=
 running || start
-i=0
-while [ "$i" -lt 600 ]; do
-  [ -S "$sock" ] && docker info >/dev/null 2>&1 && exit 0
+# A minute by the clock (an answer that takes long counts too).
+end=$(($(date +%s) + 60))
+while [ "$(date +%s)" -lt "$end" ]; do
+  [ -S "$sock" ] && answers && exit 0
   if [ -n "$pid" ]; then
     # Its own process is asked, not a search by name: a moment after the
     # start the name is not there to find yet.
@@ -432,7 +445,6 @@ while [ "$i" -lt 600 ]; do
     start
   fi
   sleep 0.1
-  i=$((i + 1))
 done
 exit 1
 EOS
@@ -472,7 +484,11 @@ if ! grep -q 'boxforge-start' /etc/wsl.conf 2>/dev/null; then printf '\n[boot]\n
 /usr/local/bin/boxforge-start
 code=$?
 [ "$code" = 0 ] && exit 0
-if [ "$code" = 2 ]; then echo "--- 엔진이 시작하자마자 끝났습니다. 엔진의 로그:" >&2; else echo "--- 엔진이 60초 안에 준비되지 않았습니다. 엔진의 로그:" >&2; fi
+case "$code" in
+2) echo "--- 엔진이 시작하자마자 끝났습니다. 엔진의 로그:" >&2 ;;
+3) echo "--- 엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다. 엔진의 로그:" >&2 ;;
+*) echo "--- 엔진이 60초 안에 준비되지 않았습니다. 엔진의 로그:" >&2 ;;
+esac
 if [ -s /var/log/dockerd.log ]; then tail -n 25 /var/log/dockerd.log >&2; else echo "(엔진이 로그를 한 줄도 남기지 않았습니다)" >&2; fi
 exit 1
 `
@@ -489,7 +505,13 @@ fi
 ` + starterFiles + `/usr/local/bin/boxforge-start
 code=$?
 [ "$code" = 0 ] && exit 0
-if [ "$code" = 2 ]; then why="엔진이 켜지다가 끝났습니다"; else why="엔진이 켜졌지만 1분 안에 답하지 않았습니다"; fi
+case "$code" in
+2) why="엔진이 켜지다가 끝났습니다" ;;
+3) why="엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다($(pgrep -f boxforge-start 2>/dev/null | tr '\n' ' '))" ;;
+*) why="엔진이 켜졌지만 1분 안에 답하지 않았습니다" ;;
+esac
+# What the engine says when asked, and whether its socket is there.
+if [ -S /var/run/docker.sock ]; then ask=$( (timeout 10 docker info >/dev/null) 2>&1 | tail -n 1); why="$why; docker info: ${ask:-응답 없음(10초)}"; else why="$why; 소켓(/var/run/docker.sock) 없음"; fi
 echo "$why; /var/log/dockerd.log: $(tail -n 4 /var/log/dockerd.log 2>/dev/null | tr '\n' ' ')"
 exit 1
 `

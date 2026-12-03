@@ -101,3 +101,30 @@ sleep 0.5
 		t.Fatal(out)
 	}
 }
+
+func TestStarterRunningSkipsTheLock(t *testing.T) {
+	// The engine runs; another start holds the lock and never ends (its
+	// docker info had no answer): the docker command's start returns at once.
+	out := runStarter(t, `/usr/local/bin/boxforge-start; echo "first $?"
+sh -c 'exec 9>/run/boxforge-start.lock; flock 9; exec sleep 600' &
+sleep 0.5
+s=$(date +%s); /usr/local/bin/boxforge-start; echo "second $? in $(($(date +%s) - s))s"
+`)
+	if !strings.Contains(out, "first 0") || !strings.Contains(out, "second 0 in 0s") {
+		t.Fatal(out)
+	}
+}
+
+func TestStarterSilentEngine(t *testing.T) {
+	// An engine that takes the connection and never answers: the start
+	// gives up in about a minute instead of waiting for ever.
+	out := runStarter(t, `cat > /usr/local/bin/docker <<'EOS'
+#!/bin/sh
+sleep 600
+EOS
+s=$(date +%s); timeout 150 /usr/local/bin/boxforge-start; c=$?; t=$(($(date +%s) - s)); echo "exit $c"; [ "$t" -lt 90 ] && echo "in time"
+`)
+	if !strings.Contains(out, "exit 1") || !strings.Contains(out, "in time") {
+		t.Fatal(out)
+	}
+}
