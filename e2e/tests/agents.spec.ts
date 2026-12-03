@@ -527,6 +527,20 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   await panel();
   await expect(page.getByRole("tab", { name: "셸" })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("setup-needed")).toHaveCount(0);
+
+  // OpenClaw knows BoxForge keeps its gateway running: its own update says
+  // to update from here, instead of failing half-way.
+  expect(sh(`docker exec ${oc}-service printenv OPENCLAW_SUPERVISOR_MODE`)).toBe("external");
+  if (standin) return; // brought up again, the box is built: not where builds can't reach the internet
+  // Updated: its gateway stopped while the package is replaced, started again after.
+  await page.getByRole("button", { name: "에이전트 업데이트" }).click();
+  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 120_000 });
+  await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 180_000 }).toBe("false");
+  await expect(page.getByRole("tab", { name: "OpenClaw 업데이트" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 300_000 });
+  await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 300_000 }).toBe("true");
+  await page.getByRole("tab", { name: "웹 · 포트" }).click();
+  await expect(page.getByTestId("gateway-stage")).toContainText("게이트웨이: 준비됨", { timeout: 180_000 });
 });
 
 test("a Hermes box: installed as its maker has it, its page and its gateway kept running, its setup, its check-up", async ({ page, request }) => {

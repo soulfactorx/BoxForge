@@ -24,6 +24,8 @@ interface Kind {
   gate?: boolean;
   doctor?: string;
   update?: string;
+  /** What is kept running (its gateway) is stopped while it updates. */
+  updateStops?: boolean;
   memory?: number;
   pids?: number;
   network?: Spec["network"];
@@ -249,13 +251,14 @@ export default function Agents({ containers, run, showCli, onOpen }: Props) {
   }, [boxes.map((b) => b.project).join()]);
 
   /** Runs one compose command on a box, its output shown as it comes. */
-  const compose = async (b: Box, action: "upbuild" | "stop" | "build" | "purge", title: string) => {
+  const compose = async (b: Box, action: "upbuild" | "stop" | "start" | "build" | "purge", title: string, services: string[] = []) => {
     // Unique past this page: a page opened again later follows a job by it.
     const key = `a${Date.now().toString(36)}-${++serial.current}`;
     followed.current.add(key);
     const words: Record<string, string> = {
       upbuild: "up -d --build --remove-orphans",
       stop: "stop",
+      start: "start",
       build: "build --pull --no-cache",
       purge: "down --volumes --rmi local --remove-orphans",
     };
@@ -266,12 +269,13 @@ export default function Agents({ containers, run, showCli, onOpen }: Props) {
     const off = on("compose", (l: { key: string; line: string }) => {
       if (l.key === key) setOutput((o) => (o ? { ...o, lines: o.lines.concat(l.line).slice(-800) } : o));
     });
-    const ok = await run(`docker compose -p ${b.project} -f ${b.file} ${words[action]}`, () =>
+    const ok = await run(`docker compose -p ${b.project} -f ${b.file} ${words[action]}${services.map((x) => " " + x).join("")}`, () =>
       call("ComposeAction", {
         key,
         project: b.project,
         files: [b.file],
         action,
+        services,
       }),
     );
     off();
@@ -338,7 +342,7 @@ export default function Agents({ containers, run, showCli, onOpen }: Props) {
               showCli={showCli}
               onBack={() => setOpened("")}
               onOpen={onOpen}
-              compose={(action, title) => compose(b, action, title)}
+              compose={(action, title, services) => compose(b, action, title, services)}
               onEdit={() => {
                 setEditing(true);
                 setMaking({ ...b.spec });
@@ -833,7 +837,7 @@ function Control(props: {
   showCli: (cmd: string) => void;
   onBack: () => void;
   onOpen: (id: string) => void;
-  compose: (action: "upbuild" | "stop" | "build" | "purge", title: string) => Promise<boolean>;
+  compose: (action: "upbuild" | "stop" | "start" | "build" | "purge", title: string, services?: string[]) => Promise<boolean>;
   onEdit: () => void;
   onGone: () => void;
   reload: () => void;
@@ -852,7 +856,7 @@ function Control(props: {
   }, [up, s.name, (s.ports ?? []).join()]);
   const mine = s.image ? [] : kinds.filter((k) => s.agents.includes(k.id));
   const selfUpdating = mine.filter((k) => k.group !== "ready" && k.update);
-  const [ask, setAsk] = useState<{ which: string[]; n: number }>({
+  const [ask, setAsk] = useState<{ which: string[]; n: number; after?: () => void }>({
     which: [],
     n: 0,
   });
@@ -907,10 +911,20 @@ function Control(props: {
                 if (!(await props.compose("upbuild", `${s.name} · 새 버전으로 시작`))) return;
               }
               if (selfUpdating.length) {
+                // An agent whose files mustn't be replaced under its running
+                // gateway (OpenClaw): the box brought up as this BoxForge
+                // writes it, its gateway stopped, the update run, and the
+                // gateway started again when the update's terminal ends.
+                const stops = !!s.service && selfUpdating.some((k) => k.updateStops);
+                if (stops) {
+                  if (!(await props.compose("upbuild", `${s.name} · 업데이트 준비`))) return;
+                  if (!(await props.compose("stop", `${s.name} · 업데이트하는 동안 게이트웨이 멈추기`, ["service"]))) return;
+                }
                 setTab("terminal");
                 setAsk((a) => ({
                   which: selfUpdating.map((k) => `update:${k.id}`),
                   n: a.n + 1,
+                  after: stops ? () => void props.compose("start", `${s.name} · 게이트웨이 다시 켜기`, ["service"]) : undefined,
                 }));
               }
             }}
@@ -1045,7 +1059,9 @@ function TermTab({
   showCli: (cmd: string) => void;
   onCount: (n: number) => void;
   onWeb: () => void;
-  ask?: { which: string[]; n: number }; // terminals asked for from outside (the agents' update)
+  // Terminals asked for from outside (the agents' update), and what to do
+  // when they have all ended (start the gateway again).
+  ask?: { which: string[]; n: number; after?: () => void };
 }) {
   // An agent that is a gateway with a setup (OpenClaw, Hermes) isn't opened by
   // itself: its command starts that setup, every time. A shell, or another
@@ -1122,13 +1138,23 @@ function TermTab({
     setActive(t.key);
   };
   // Asked for from outside (the agents' update): opened here.
+  const waiting = useRef<{ keys: Set<number>; after: () => void } | null>(null);
   useEffect(() => {
     if (!ask?.which.length) return;
     const more = ask.which.map((w) => make(w, terms));
     setTerms([...terms, ...more]);
     setActive(more[more.length - 1].key);
+    waiting.current = ask.after ? { keys: new Set(more.map((t) => t.key)), after: ask.after } : null;
   }, [ask?.n]);
+  const ended = (key: number) => {
+    const w = waiting.current;
+    if (!w || !w.keys.delete(key) || w.keys.size) return;
+    waiting.current = null;
+    w.after();
+  };
   const close = (keys: number[]) => {
+    // An update's terminal closed before it ended: its gateway isn't left stopped.
+    keys.forEach(ended);
     const rest = terms.filter((t) => !keys.includes(t.key));
     setTerms(rest);
     if (!rest.some((t) => t.key === active)) {
@@ -1349,6 +1375,7 @@ function TermTab({
             command={cliOf(t.which)}
             onEnd={() => {
               setTerms((all) => all.map((x) => (x.key === t.key ? { ...x, ended: true } : x)));
+              ended(t.key);
               // Set up, put in, updated: seen at once.
               if (/^(setup|guide|update):/.test(t.which)) check();
             }}
@@ -1388,7 +1415,7 @@ function WebTab(props: {
   browser?: Container;
   run: Run;
   showCli: (cmd: string) => void;
-  compose: (action: "upbuild" | "stop" | "build" | "purge", title: string) => Promise<boolean>;
+  compose: (action: "upbuild" | "stop" | "start" | "build" | "purge", title: string, services?: string[]) => Promise<boolean>;
   reload: () => void;
 }) {
   const { box, mine, run, showCli } = props;

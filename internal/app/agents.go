@@ -289,6 +289,16 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		}
 		w("    secrets:\n      - agent_env\n")
 		w("    environment:\n      NO_BROWSER: \"true\"\n      DISABLE_AUTOUPDATER: \"1\"\n")
+		for _, k := range kinds {
+			names := make([]string, 0, len(k.Env))
+			for n := range k.Env {
+				names = append(names, n)
+			}
+			slices.Sort(names)
+			for _, n := range names {
+				w("      %s: %s\n", n, y(k.Env[n]))
+			}
+		}
 		if image != "" {
 			w("      HOME: /tmp\n")
 		}

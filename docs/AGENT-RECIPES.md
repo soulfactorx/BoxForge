@@ -49,6 +49,9 @@ ready: test -s "$HOME/.agent/config"   # 설정이 끝났으면 0, 아니면 1�
 gate: false                # true: 늘 켜 둘 것이 설정이 끝날 때까지 기다림
 doctor: hermes doctor      # 진단 명령 ("+ 이름 진단" 탭)
 update: hermes update      # hot · guide: 상자 안에서 업데이트하는 명령
+updateStops: false         # true: 업데이트하는 동안 늘 켜 둘 것을 멈추고, 끝나면 다시 켬
+env:                       # 상자의 모든 부분에 넣을 환경변수 (비밀이 아닌 설정만: 키는 keys로)
+  HERMES_SOMETHING: "1"
 version: hermes --version  # 버전을 묻는 명령 (기본: command --version)
 
 memory: 4                  # 고르면 메모리 한도를 이만큼 이상으로 (GB)

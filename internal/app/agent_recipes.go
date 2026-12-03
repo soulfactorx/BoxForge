@@ -66,6 +66,13 @@ type AgentKind struct {
 	Doctor  string `json:"doctor,omitempty" yaml:"doctor"`
 	Update  string `json:"update,omitempty" yaml:"update"`
 	Version string `json:"version,omitempty" yaml:"version"`
+	// UpdateStops: what is kept running (its gateway) is stopped while the
+	// update runs and started again after it, as an agent whose files must
+	// not be replaced under its running gateway asks (OpenClaw).
+	UpdateStops bool `json:"updateStops,omitempty" yaml:"updateStops"`
+	// Env is set in each part of a box made with it (OpenClaw is told that
+	// BoxForge keeps its gateway running).
+	Env map[string]string `json:"env,omitempty" yaml:"env"`
 	// What a box made for it starts with: the least memory (GB) and
 	// processes it runs well in, and its network.
 	Memory  float64 `json:"memory,omitempty" yaml:"memory"`
@@ -173,6 +180,11 @@ func parseRecipe(data []byte, source string) (AgentKind, error) {
 	}
 	k.Hosts = hosts
 	k.Service = strings.TrimSpace(k.Service)
+	for name, v := range k.Env {
+		if !envName.MatchString(name) || strings.ContainsAny(v, "\n\r") {
+			return AgentKind{}, fmt.Errorf("env: %q can't be set", name)
+		}
+	}
 	k.Install = strings.TrimRight(k.Install, "\n")
 	k.HomeInstall = strings.TrimRight(k.HomeInstall, "\n")
 	return k, nil
@@ -254,3 +266,6 @@ func agentKind(id string) (AgentKind, bool) {
 	}
 	return AgentKind{}, false
 }
+
+// envName is a name an environment variable can have.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

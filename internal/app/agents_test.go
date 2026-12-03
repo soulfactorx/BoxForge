@@ -282,3 +282,23 @@ func TestAgentImageTrustsCompanyCertificates(t *testing.T) {
 		t.Fatalf("%s", df)
 	}
 }
+
+// OpenClaw is told, in each part of its box, that BoxForge keeps its
+// gateway running; its update stops that gateway first. Hermes's isn't.
+func TestAgentRecipeEnv(t *testing.T) {
+	k, _ := agentKind("openclaw")
+	if !k.UpdateStops || k.Env["OPENCLAW_SUPERVISOR_MODE"] != "external" {
+		t.Fatalf("%+v", k)
+	}
+	c := agentFiles(AgentSpec{Name: "o", Agents: []string{"openclaw"}, Service: k.Service}, func(p string) string { return p })["compose.yaml"]
+	if strings.Count(c, `OPENCLAW_SUPERVISOR_MODE: "external"`) != 2 {
+		t.Fatalf("%s", c)
+	}
+	h, _ := agentKind("hermes")
+	if h.UpdateStops || strings.Contains(agentFiles(AgentSpec{Name: "h", Agents: []string{"hermes"}, Service: h.Service}, func(p string) string { return p })["compose.yaml"], "OPENCLAW_") {
+		t.Fatal("hermes")
+	}
+	if _, err := parseRecipe([]byte("id: x\nname: X\ngroup: hot\ncommand: x\nenv:\n  \"A B\": c\n"), ""); err == nil {
+		t.Fatal("a bad env name was taken")
+	}
+}
