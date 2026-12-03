@@ -1125,8 +1125,12 @@ function TermTab({
     check().then((need) => {
       const set = need.find((id) => kindOf(id)?.group !== "guide" && kindOf(id)?.setup);
       const t = make(set ? `setup:${set}` : first, []);
-      setTerms([t]);
-      setActive(t.key);
+      // Terminals asked for meanwhile (the agents' update, asked while the
+      // box was brought up again) are kept, and stay in front.
+      setTerms((cur) => {
+        if (!cur.length) setActive(t.key);
+        return [t, ...cur];
+      });
       setChecked(true);
     });
   }, []);
