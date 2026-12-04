@@ -434,9 +434,20 @@ volumes:
     await d.getByRole("button", { name: "만들어질 YAML 보기 · 고치기" }).click();
     await d.getByLabel("옮길 YAML").fill("apiVersion: v1\nkind: NoSuchKind\nmetadata:\n  name: bfe2e-nope\n");
     await d.getByRole("checkbox", { name: ALPINE }).uncheck();
+    await expect(d.getByLabel("옮길 YAML")).toHaveValue(/NoSuchKind/);
+    mark("move: a refused one sent");
     await d.getByRole("button", { name: "Kubernetes에 배포" }).click();
     const refused = page.getByTestId("kube-move");
-    await expect(refused).toContainText("bfe2e-kmove 프로젝트를 클러스터에 옮기지 못했습니다", { timeout: 120_000 });
+    try {
+      await expect(refused).toContainText("bfe2e-kmove 프로젝트를 클러스터에 옮기지 못했습니다", { timeout: 120_000 });
+    } catch (e) {
+      // What was sent, and what the cluster took, for a failure seen only in CI.
+      await page.getByTestId("history-toggle").click().catch(() => {});
+      console.log("commands:", await page.getByTestId("history").innerText().catch(() => "(none)"));
+      console.log(kubectl("get ns,deploy,svc,pvc -n bfe2e-kmove"));
+      console.log(kubectl("get ns bfe2e-kmove -o yaml"));
+      throw e;
+    }
     await expect(refused).toContainText("NoSuchKind");
     await go(page, "compose");
     await go(page, "kube");
