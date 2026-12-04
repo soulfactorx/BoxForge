@@ -86,3 +86,18 @@ func TestEditableYAML(t *testing.T) {
 		}
 	}
 }
+
+func TestKubectlError(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"error: something broke", "something broke"},
+		{"Warning: a warning\nError from server (Forbidden): no", "Error from server (Forbidden): no"},
+		{"error: resource mapping not found for name: \"x\" namespace: \"\" from \"STDIN\": no matches for kind \"NoSuchKind\" in version \"v1\"\nensure CRDs are installed first",
+			"resource mapping not found for name: \"x\" namespace: \"\" from \"STDIN\": no matches for kind \"NoSuchKind\" in version \"v1\" (ensure CRDs are installed first)"},
+		{"just one line", "just one line"},
+		{"first\nlast", "last"},
+	} {
+		if got := kubectlError(c.in); got != c.want {
+			t.Errorf("kubectlError(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

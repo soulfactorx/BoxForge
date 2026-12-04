@@ -164,12 +164,28 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 		if msg == "" {
 			msg = strings.TrimSpace(stdout)
 		}
-		if i := strings.LastIndex(msg, "\n"); i >= 0 {
-			msg = msg[i+1:]
-		}
-		return stdout, fmt.Errorf("%s", strings.TrimPrefix(msg, "error: "))
+		return stdout, fmt.Errorf("%s", kubectlError(msg))
 	}
 	return stdout, nil
+}
+
+// kubectlError is what kubectl said went wrong, in a line: its last error
+// line (the lines before are often warnings), with a hint after it (as
+// "ensure CRDs are installed first", which alone says nothing) kept too.
+func kubectlError(msg string) string {
+	lines := strings.Split(strings.TrimSpace(msg), "\n")
+	at := len(lines) - 1
+	for i := at; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); strings.HasPrefix(l, "error:") || strings.HasPrefix(l, "Error from server") {
+			at = i
+			break
+		}
+	}
+	text := strings.TrimPrefix(strings.TrimSpace(lines[at]), "error: ")
+	if rest := strings.TrimSpace(strings.Join(lines[at+1:], " ")); rest != "" {
+		text += " (" + rest + ")"
+	}
+	return text
 }
 
 // nodeReady asks the cluster whether its node is Ready, and its version.
@@ -772,7 +788,19 @@ func (a *App) KubeApply(yaml string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), kubeSlow)
 	defer cancel()
-	return a.kubectl(ctx, []byte(yaml), "apply", "-f", "-")
+	out, err := a.kubectl(ctx, []byte(yaml), "apply", "-f", "-")
+	if err != nil || strings.TrimSpace(out) != "" {
+		return out, err
+	}
+	// Applied, kubectl says one line for each object. Nothing said is an
+	// answer lost on the way (the output cut off), not "nothing done": the
+	// screen would show no result and follow nothing. Applying again
+	// changes nothing that is already there, and says what is.
+	out, err = a.kubectl(ctx, []byte(yaml), "apply", "-f", "-")
+	if err == nil && strings.TrimSpace(out) == "" {
+		return "", fmt.Errorf("the cluster did not say what it applied; look at the cluster's lists to see whether it did")
+	}
+	return out, err
 }
 
 // KubeConfig saves the cluster's kubeconfig under ~/.kube and returns the
