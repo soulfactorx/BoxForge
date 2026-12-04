@@ -358,14 +358,19 @@ cat > /usr/local/bin/boxforge-start.new <<'EOS'
 # Starts the Docker engine where there is no systemd to do it: when WSL
 # boots the distribution (wsl.conf) and when BoxForge asks.
 # Exit 0: it runs and answers; 1: it runs but its socket did not come in
-# time; 2: it exited as it started; 3: another start held it up for two
-# minutes. /var/log/dockerd.log says why.
+# time; 2: it exited as it started; 3: another start held it up for 90
+# seconds while starting an engine. /var/log/dockerd.log says why.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 sock=/var/run/docker.sock
 # Whether an engine runs: one that ended and wasn't reaped yet (a zombie,
 # after it was made to stop) doesn't, though pgrep finds it.
+# Only this distribution's: where processes of other distributions are
+# seen too (they share one Linux), another app's engine (another
+# distribution's dockerd) would count, and this one would wait for it.
+ours() { [ /proc/$1/root -ef / ]; }
 running() {
   for p in $(pgrep -x dockerd 2>/dev/null); do
+    ours "$p" || continue
     [ "$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)" = Z ] || return 0
   done
   return 1
@@ -384,12 +389,19 @@ answers() {
 # command's pipe) may start the engine at the same moment, and a second
 # engine started beside the first takes its containerd away. The engine
 # itself doesn't keep the lock (9>&- below).
+# A start that holds it ends in about 75 seconds. One that holds it longer
+# and has started no engine meanwhile is stuck: on a user's PC, after the
+# PC was turned on, a start no one here could see held it for good and
+# no engine was started at all. Then this one starts the engine itself.
+starts() { grep -c 'starting dockerd' /var/log/dockerd.log 2>/dev/null || echo 0; }
 if command -v flock >/dev/null 2>&1; then
   exec 9>/run/boxforge-start.lock
-  if ! flock -w 120 9; then
-    # Another start that doesn't end: what it waits for may be up by now.
+  before=$(starts)
+  if ! flock -w "${BOXFORGE_START_WAIT:-90}" 9; then
+    # What it waits for may be up by now.
     [ -S "$sock" ] && answers && exit 0
-    exit 3
+    if running || [ "$(starts)" != "$before" ]; then exit 3; fi
+    echo "--- $(date) the start holding /run/boxforge-start.lock started no engine in 90 seconds; starting without it" >>/var/log/dockerd.log
   fi
 fi
 running && [ -S "$sock" ] && exit 0
@@ -415,7 +427,7 @@ start() {
   cpid=/var/run/docker/containerd/containerd.pid
   left=
   for p in $(pgrep -f /var/run/docker/containerd/containerd.toml 2>/dev/null) $(cat "$cpid" 2>/dev/null); do
-    [ "$(cat "/proc/$p/comm" 2>/dev/null)" = containerd ] && left="$left $p"
+    ours "$p" && [ "$(cat "/proc/$p/comm" 2>/dev/null)" = containerd ] && left="$left $p"
   done
   if [ -n "$left" ]; then
     kill $left 2>/dev/null
@@ -490,7 +502,7 @@ code=$?
 [ "$code" = 0 ] && exit 0
 case "$code" in
 2) echo "--- 엔진이 시작하자마자 끝났습니다. 엔진의 로그:" >&2 ;;
-3) echo "--- 엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다. 엔진의 로그:" >&2 ;;
+3) echo "--- 엔진을 켜는 다른 작업이 90초 넘게 끝나지 않았습니다. 엔진의 로그:" >&2 ;;
 *) echo "--- 엔진이 60초 안에 준비되지 않았습니다. 엔진의 로그:" >&2 ;;
 esac
 if [ -s /var/log/dockerd.log ]; then tail -n 25 /var/log/dockerd.log >&2; else echo "(엔진이 로그를 한 줄도 남기지 않았습니다)" >&2; fi
@@ -514,7 +526,7 @@ case "$code" in
 3)
   # Who holds the lock: the processes that have it open, as seen here.
   held=$(for f in /proc/[0-9]*/fd/*; do [ "$(readlink "$f" 2>/dev/null)" = /run/boxforge-start.lock ] && { p=${f#/proc/}; p=${p%%/*}; echo "$p:$(tr '\0' ' ' <"/proc/$p/cmdline" 2>/dev/null | cut -c1-60)"; }; done 2>/dev/null | sort -u | tr '\n' ',')
-  why="엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다(잠금을 쥔 것: ${held:-여기서 보이지 않음}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr '\n' ' '))" ;;
+  why="엔진을 켜는 다른 작업이 90초 넘게 끝나지 않았습니다(잠금을 쥔 것: ${held:-여기서 보이지 않음}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr '\n' ' '))" ;;
 *) why="엔진이 켜졌지만 1분 안에 답하지 않았습니다" ;;
 esac
 # What the engine says when asked, and whether its socket is there.

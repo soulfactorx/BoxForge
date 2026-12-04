@@ -142,3 +142,30 @@ s=$(date +%s); timeout 150 /usr/local/bin/boxforge-start; c=$?; t=$(($(date +%s)
 		t.Fatal(out)
 	}
 }
+
+func TestStarterStuckHolder(t *testing.T) {
+	// As on a user's PC after it was turned on: a start holds the lock and
+	// never ends, and starts no engine. This one starts it after the wait.
+	out := runStarter(t, `sh -c 'exec 9>/run/boxforge-start.lock; flock 9; exec sleep 600' &
+sleep 0.5
+BOXFORGE_START_WAIT=2 /usr/local/bin/boxforge-start; echo "exit $?"
+`+report)
+	if !strings.Contains(out, "exit 0") || !strings.Contains(out, "dockerd: 1") {
+		t.Fatal(out)
+	}
+}
+
+func TestStarterOtherDistributionsEngine(t *testing.T) {
+	// Another distribution's engine (another app's, under another root) is
+	// a dockerd seen here: it isn't this one's, and this one is started.
+	out := runStarter(t, `mkdir -p /other
+for f in /bin/sleep $(ldd /bin/sleep | grep -o '/[^ ]*'); do mkdir -p "/other$(dirname "$f")"; cp "$f" "/other$f"; done
+cp /bin/sleep /other/dockerd
+chroot /other /dockerd 600 &
+sleep 0.5
+/usr/local/bin/boxforge-start; echo "exit $?"
+`+report)
+	if !strings.Contains(out, "exit 0") || !strings.Contains(out, "dockerd: 2") {
+		t.Fatal(out)
+	}
+}

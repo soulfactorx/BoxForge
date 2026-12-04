@@ -1984,9 +1984,9 @@
  "화면 크기": "Screen size",
  "$why; docker info: ${ask:-응답 없음(10초)}": "$why; docker info: ${ask:-no answer (10 seconds)}",
  "$why; 소켓(/var/run/docker.sock) 없음": "$why; no socket (/var/run/docker.sock)",
- "--- 엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다. 엔진의 로그:": "--- Another start of the engine did not end in 2 minutes. The engine's log:",
- "엔진을 켜는 다른 작업이 2분 넘게 끝나지 않았습니다(잠금을 쥔 것: ${held:-여기서 보이지 않음}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr ' ' ' '))": "Another start of the engine did not end in 2 minutes (holding the lock: ${held:-not seen here}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr ' ' ' '))",
  "{0} · 게이트웨이 다시 켜기": "{0} · starting the gateway again",
  "{0} · 업데이트 준비": "{0} · getting ready to update",
- "{0} · 업데이트하는 동안 게이트웨이 멈추기": "{0} · stopping the gateway while it updates"
+ "{0} · 업데이트하는 동안 게이트웨이 멈추기": "{0} · stopping the gateway while it updates",
+ "--- 엔진을 켜는 다른 작업이 90초 넘게 끝나지 않았습니다. 엔진의 로그:": "--- Another start of the engine did not end in 90 seconds. The engine's log:",
+ "엔진을 켜는 다른 작업이 90초 넘게 끝나지 않았습니다(잠금을 쥔 것: ${held:-여기서 보이지 않음}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr ' ' ' '))": "Another start of the engine did not end in 90 seconds (holding the lock: ${held:-not seen here}; dockerd: $(pgrep -x dockerd 2>/dev/null | tr ' ' ' '))"
 }
