@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -129,7 +131,15 @@ func Start(a *App, emit hub.Emit) {
 	a.stats = map[string]context.CancelFunc{}
 	a.terms = map[string]engine.Session{}
 	a.builds = map[string]context.CancelFunc{}
-	a.setup.Notify = func(st provision.Status) { emit("setup", st) }
+	var installing atomic.Bool
+	a.setup.Notify = func(st provision.Status) {
+		emit("setup", st)
+		// An installation that has just ended well: the docker command
+		// gets its way to the new engine.
+		if installing.Swap(st.Running) && !st.Running && st.Error == "" {
+			dockerCLIEngineMade()
+		}
+	}
 	a.emu.Lock()
 	a.follow()
 	a.emu.Unlock()
@@ -1185,7 +1195,12 @@ func (a *App) SetupStatus() provision.Status { return a.setup.Status() }
 
 // SetupStart begins installing an engine in the background, into the
 // Linux the options choose.
-func (a *App) SetupStart(o provision.Options) bool { return a.setup.Start(o) }
+func (a *App) SetupStart(o provision.Options) bool {
+	// The company's certificates (Settings → company network) go into the
+	// new Linux before it downloads anything.
+	o.CAs = string(trustedCAs())
+	return a.setup.Start(o)
+}
 
 // SetupCancel stops the installation under way.
 func (a *App) SetupCancel() { a.setup.Cancel() }
@@ -1203,7 +1218,11 @@ func (a *App) RemoveBoxForgeEngine() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
 	defer cancel()
-	return provision.Remove(ctx)
+	if err := provision.Remove(ctx); err != nil {
+		return err
+	}
+	dockerCLIEngineGone()
+	return nil
 }
 
 // CopyState is the payload of a "copy" event: bytes of an image sent to
@@ -1668,6 +1687,92 @@ func (a *App) TrustCertificate(file string) error {
 		}
 	}
 	return nil
+}
+
+// CompanyCertificate is the certificate this PC trusts at the root of an
+// HTTPS answer that the engine's Linux did not trust: on a company network
+// that looks into HTTPS, the company's own, which Windows has (the
+// company put it there) and the Linux hasn't.
+type CompanyCertificate struct {
+	PEM     string    `json:"pem"`
+	Name    string    `json:"name"`
+	Issuer  string    `json:"issuer"`
+	Expires time.Time `json:"expires"`
+	Host    string    `json:"host"` // the address asked
+	Public  bool      `json:"public"`
+}
+
+// companyHosts are asked for it: where an installation downloads from.
+var companyHosts = []string{"dl-cdn.alpinelinux.org", "download.docker.com"}
+
+// FindCompanyCertificate asks an address the installation downloads from,
+// as this PC (its own trusted certificates, BoxForge's proxy), and returns
+// the root certificate the answer was trusted by. Nothing is trusted by
+// this: the user is shown it and decides (TrustCertificateText).
+func (a *App) FindCompanyCertificate() (CompanyCertificate, error) {
+	client := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{Proxy: http.ProxyFromEnvironment}}
+	var last error
+	for _, host := range companyHosts {
+		res, err := client.Head("https://" + host + "/")
+		if err != nil {
+			last = err
+			continue
+		}
+		res.Body.Close()
+		if res.TLS == nil || len(res.TLS.VerifiedChains) == 0 {
+			continue
+		}
+		chain := res.TLS.VerifiedChains[0]
+		root := chain[len(chain)-1]
+		c := CompanyCertificate{
+			PEM:     string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: root.Raw})),
+			Name:    root.Subject.CommonName,
+			Issuer:  root.Issuer.CommonName,
+			Expires: root.NotAfter,
+			Host:    host,
+		}
+		if c.Name == "" {
+			c.Name = root.Subject.String()
+		}
+		// One the public knows (the site's own, as anywhere): not the
+		// company's, and no use to add.
+		c.Public = publicRoot(root)
+		return c, nil
+	}
+	if last != nil {
+		return CompanyCertificate{}, fmt.Errorf("이 PC에서도 %s에 HTTPS로 닿지 못했습니다: %w", companyHosts[0], last)
+	}
+	return CompanyCertificate{}, fmt.Errorf("이 PC가 믿는 인증서를 찾지 못했습니다")
+}
+
+// publicRoot tells whether a root certificate is one of the public ones
+// every Linux trusts: the site's own signer, not a company's.
+var publicRoot = func(root *x509.Certificate) bool {
+	for _, name := range []string{"ISRG Root", "DigiCert", "GlobalSign", "Amazon Root", "GTS Root", "Baltimore CyberTrust", "USERTrust", "Sectigo", "Comodo", "Go Daddy", "Starfield", "Entrust", "Microsoft RSA Root", "Microsoft ECC Root", "Certum", "QuoVadis", "SSL.com", "Buypass", "Actalis", "HARICA", "T-TeleSec", "IdenTrust"} {
+		if strings.Contains(root.Subject.CommonName, name) || strings.Contains(strings.Join(root.Subject.Organization, " "), name) {
+			return true
+		}
+	}
+	return false
+}
+
+// TrustCertificateText adds a certificate given as PEM text, as
+// TrustCertificate does a file: the one FindCompanyCertificate found,
+// once the user said to.
+func (a *App) TrustCertificateText(text string) error {
+	f, err := os.CreateTemp("", "boxforge-ca-*.crt")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.WriteString(text); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return a.TrustCertificate(f.Name())
 }
 
 // TrustedCertificate is a certificate the user added, as the settings show it.
