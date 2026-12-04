@@ -419,11 +419,33 @@ volumes:
   // data in the volume, to be found in the cluster's storage after the move
   sh(`docker compose -p bfe2e-kmove -f ${join(dir, "compose.yaml")} exec -T db sh -c 'echo moved-data > /var/lib/data/k.txt'`);
   try {
+    mark("move: to the cluster's page");
     await kube(page);
+    mark("move: cluster ready; the project");
     await go(page, "compose");
     await page.locator(".project", { hasText: "bfe2e-kmove" }).getByRole("button", { name: "자세히" }).first().click();
     await page.getByRole("button", { name: "Kubernetes로 옮기기" }).click();
     const d = page.getByRole("dialog", { name: "bfe2e-kmove 를 Kubernetes로 옮기기" });
+    await expect(d.getByTestId("compose-kube")).toContainText("네임스페이스 bfe2e-kmove에 서비스 2개(db, web)");
+    mark("move: plan shown");
+    // A move the cluster refuses says so on the page, and keeps saying it
+    // after other commands and leaving the page (the bottom bar's message
+    // goes with the next command).
+    await d.getByRole("button", { name: "만들어질 YAML 보기 · 고치기" }).click();
+    await d.getByLabel("옮길 YAML").fill("apiVersion: v1\nkind: NoSuchKind\nmetadata:\n  name: bfe2e-nope\n");
+    await d.getByRole("checkbox", { name: ALPINE }).uncheck();
+    await d.getByRole("button", { name: "Kubernetes에 배포" }).click();
+    const refused = page.getByTestId("kube-move");
+    await expect(refused).toContainText("bfe2e-kmove 프로젝트를 클러스터에 옮기지 못했습니다", { timeout: 120_000 });
+    await expect(refused).toContainText("NoSuchKind");
+    await go(page, "compose");
+    await go(page, "kube");
+    await expect(refused).toContainText("옮기지 못했습니다");
+    await refused.getByRole("button", { name: "닫기" }).click();
+    await expect(refused).toBeHidden();
+    mark("move: a refused one said so");
+    await go(page, "compose");
+    await page.getByRole("button", { name: "Kubernetes로 옮기기" }).click();
     await expect(d.getByTestId("compose-kube")).toContainText("네임스페이스 bfe2e-kmove에 서비스 2개(db, web)");
     const notes = d.getByTestId("compose-kube-notes");
     await expect(notes).toContainText("/srv/site"); // a folder of this PC: left out, and said so
@@ -442,9 +464,34 @@ volumes:
     await expect(copy).toBeChecked();
     // Storage is given out only to a running pod: without pods there is nothing to copy into.
     if (process.env.E2E_KUBE_NO_PODS) await copy.uncheck();
+    mark("move: sent");
     await d.getByRole("button", { name: "Kubernetes에 배포" }).click();
-
-    await expect(page.getByTestId("applied")).toContainText("namespace/bfe2e-kmove created", { timeout: 120_000 });
+    // Each step the page says, when it says it, for a failure seen only in CI.
+    const step = page.getByTestId("kube-move");
+    let said = "";
+    const watch = setInterval(async () => {
+      const now = await step.innerText({ timeout: 1000 }).catch(() => "");
+      if (now && now !== said) mark(`move: page says "${(said = now)}"`);
+    }, 1000);
+    try {
+      await expect(page.getByTestId("applied")).toContainText("namespace/bfe2e-kmove created", { timeout: 120_000 });
+      mark("move: applied");
+    } catch (e) {
+      clearInterval(watch);
+      // Where the move stopped, what the page said, and what the cluster has.
+      console.log("move step:", await step.innerText().catch(() => "(none)"));
+      console.log("status:", await page.getByTestId("error").innerText().catch(() => "(none)"));
+      console.log("sending:", await page.getByTestId("deploy-sending").innerText().catch(() => "(none)"));
+      console.log("progress:", await page.getByTestId("deploy-progress").innerText().catch(() => "(none)"));
+      await page.getByTestId("history-toggle").click().catch(() => {});
+      console.log("commands:", await page.getByTestId("history").innerText().catch(() => "(none)"));
+      console.log(kubectl("get ns,deploy,svc,pvc -n bfe2e-kmove"));
+      console.log(kubectl("get events -n bfe2e-kmove --sort-by=.lastTimestamp"));
+      throw e;
+    }
+    clearInterval(watch);
+    // A move that went through leaves no step said, and no failure.
+    await expect(step).toBeHidden({ timeout: 120_000 });
     const progress = page.getByTestId("deploy-progress");
     await expect(progress).toContainText("db");
     await expect(progress).toContainText("web");

@@ -132,6 +132,9 @@ function BootLog({ lines, open, onToggle }: { lines: string[]; open: boolean; on
 // list again, and a send that is under way goes on without the screen.
 const kept: Record<string, unknown> = {};
 const keptChanged = new EventTarget();
+// The moves already begun: each goes to the cluster once.
+const movesStarted = new WeakSet<object>();
+type MoveStep = { step: "load" | "apply" | "copy" | "failed"; error?: string };
 
 /** useState, its value kept in `kept` across the page being left. */
 function useKept<T>(key: string, initial: T): [T, (v: T | ((old: T) => T)) => void] {
@@ -139,6 +142,9 @@ function useKept<T>(key: string, initial: T): [T, (v: T | ((old: T) => T)) => vo
   useEffect(() => {
     const on = () => set(kept[key] as T);
     keptChanged.addEventListener(key, on);
+    // A change between this screen's first drawing and now (a send that
+    // ended meanwhile) came before it listened: read once more.
+    if (key in kept) on();
     return () => keptChanged.removeEventListener(key, on);
   }, [key]);
   const put = (v: T | ((old: T) => T)) => {
@@ -285,6 +291,13 @@ export default function Kubernetes({
         // The next round asks again.
       }
     };
+    // While something is being sent, the lists wait: a browser makes only 6
+    // requests to a server at once, and a round of reads on a cluster just
+    // started (each up to a minute) would keep the send behind them.
+    if (kept.sendingSince != null) {
+      busy.current = false;
+      return;
+    }
     loadForwards();
     // The rest only while their tab is open: each is a command in the cluster.
     const t = tabRef.current;
@@ -393,10 +406,17 @@ export default function Kubernetes({
     if ("yaml" in deployFrom) {
       // A whole project: applied at once, its deployments followed.
       const m = deployFrom as KubeMove;
+      // Once, however often this runs for it (the cluster's state coming and going).
+      if (movesStarted.has(m)) return;
+      movesStarted.add(m);
+      // Where the move is, on the page until it ends: a failure stays said
+      // here, where the next command can't wipe it from the bottom bar.
+      const step = (s: MoveStep | null) => setMove(s && { namespace: m.namespace, ...s });
       (async () => {
-        if (!(await deploy(m.yaml, m.load, m.deployments.map((d) => `${m.namespace}/${d}`)))) return;
+        if (!(await deploy(m.yaml, m.load, m.deployments.map((d) => `${m.namespace}/${d}`), (s, error) => step({ step: s, error })))) return;
         // Then the data, one volume at a time: its users stop meanwhile.
         for (const v of m.copy) {
+          step({ step: "copy" });
           setCopying(v.volume);
           await run(
             `docker run --rm -v ${v.volume}:/from alpine tar -c -C /from . | ${kubectl(`exec -i -n ${m.namespace} … tar -x`)}  # 그동안 ${v.deployments.join(", ")} 은 0개로`,
@@ -404,8 +424,12 @@ export default function Kubernetes({
           );
         }
         setCopying("");
+        step(null);
         refresh();
-      })();
+      })().catch((e) => {
+        setCopying("");
+        step({ step: "failed", error: e?.message ?? String(e) });
+      });
     } else {
       setDeployInit(deployFrom);
       setDeploying(true);
@@ -421,35 +445,55 @@ export default function Kubernetes({
   const [trackSince, setTrackSince] = useKept("trackSince", 0);
   // An engine volume whose data is being copied into the cluster.
   const [copying, setCopying] = useKept("copying", "");
+  // A Compose project being moved: the step it is at, or why it stopped.
+  const [move, setMove] = useKept<(MoveStep & { namespace: string }) | null>("move", null);
   useEffect(() => {
     if (tracking.length === 0) return;
     const t = setInterval(refresh, 2500);
     return () => clearInterval(t);
   }, [tracking.length]);
 
-  const deploy = async (yaml: string, images: string[] = [], follow?: string[]) => {
+  const deploy = async (yaml: string, images: string[] = [], follow?: string[], onStep?: (s: "load" | "apply" | "failed", error?: string) => void) => {
     let out = "";
+    let failed = "";
+    // What failed is kept for the caller: the bottom bar's message goes with the next command.
+    const said = (f: () => Promise<unknown>) => async () => {
+      try {
+        return await f();
+      } catch (e: any) {
+        failed = e?.message ?? String(e);
+        throw e;
+      }
+    };
     setWorking(true);
     const sentAt = Date.now();
     setSendingSince(sentAt);
-    // The engine's copies first, when asked: the cluster won't find them elsewhere.
-    let loaded = true;
-    for (const image of images) {
-      loaded = loaded && (await run(`docker save ${image} | docker exec -i boxforge-k3s ctr -n k8s.io images import -`, () => call("KubeLoadImage", image)));
+    // Ended: only if no other send began meanwhile, whose note this would take away.
+    const sent = () => setSendingSince((at) => (at === sentAt ? null : at));
+    try {
+      // The engine's copies first, when asked: the cluster won't find them elsewhere.
+      let loaded = true;
+      for (const image of images) {
+        onStep?.("load");
+        loaded = loaded && (await run(`docker save ${image} | docker exec -i boxforge-k3s ctr -n k8s.io images import -`, said(() => call("KubeLoadImage", image))));
+      }
+      if (loaded) onStep?.("apply");
+      const ok = loaded && (await run(kubectl("apply -f app.yaml"), said(async () => (out = (await call<string>("KubeApply", yaml)) ?? ""))));
+      if (ok) {
+        sent(); // before the lists are read again below
+        setDeploying(false);
+        setMaking(null);
+        setApplied(out.trim());
+        setTracking(follow ?? appliedDeployments(out));
+        setTrackSince(sentAt);
+        setTab("flow");
+        refresh();
+      } else onStep?.("failed", failed);
+      return ok;
+    } finally {
+      setWorking(false);
+      sent();
     }
-    const ok = loaded && (await run(kubectl("apply -f app.yaml"), async () => (out = await call<string>("KubeApply", yaml))));
-    setWorking(false);
-    setSendingSince(null);
-    if (ok) {
-      setDeploying(false);
-      setMaking(null);
-      setApplied(out.trim());
-      setTracking(follow ?? appliedDeployments(out));
-      setTrackSince(sentAt);
-      setTab("flow");
-      refresh();
-    }
-    return ok;
   };
 
   const makeData = async (kind: "configmap" | "secret", name: string, data: Record<string, string>) => {
@@ -481,7 +525,7 @@ export default function Kubernetes({
     const sentAt = Date.now();
     setSendingSince(sentAt);
     const ok = await run(kubectl("apply -f app.yaml"), async () => (out = await call<string>("KubeApply", yaml)));
-    setSendingSince(null);
+    setSendingSince((at) => (at === sentAt ? null : at));
     if (ok) {
       setApplying(null);
       setApplied(out.trim());
@@ -581,6 +625,24 @@ export default function Kubernetes({
         작은 클러스터(k3s)를 컨테이너 하나로 돌립니다.
       </p>
       {note && <Note onClose={() => setNote("")}>{note}</Note>}
+      {move &&
+        (move.step === "failed" ? (
+          <p className="warn" role="alert" data-testid="kube-move">
+            {`${move.namespace} 프로젝트를 클러스터에 옮기지 못했습니다: ${move.error || "알 수 없는 오류"}`}{" "}
+            <button type="button" className="link" onClick={() => setMove(null)}>
+              닫기
+            </button>
+          </p>
+        ) : (
+          <p className="note" role="status" data-testid="kube-move">
+            <span className="spinner" />{" "}
+            {move.step === "load"
+              ? `${move.namespace} 프로젝트를 옮기는 중: 이 PC의 이미지를 클러스터에 넣고 있습니다.`
+              : move.step === "apply"
+                ? `${move.namespace} 프로젝트를 옮기는 중: 만든 YAML을 클러스터에 적용하고 있습니다.`
+                : `${move.namespace} 프로젝트를 옮기는 중: 볼륨의 데이터를 복사하고 있습니다.`}
+          </p>
+        ))}
       {deployFrom && state && !state.ready && (
         <p className="note" role="status" data-testid="kube-pending">
           {"yaml" in deployFrom

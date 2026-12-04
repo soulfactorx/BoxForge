@@ -2,7 +2,7 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
-## 0.48.5
+## 0.48.6
 
 - 고침: 회사 네트워크에서 BoxForge 엔진 설치가 "[1/5] 패키지 목록 갱신"에서 "TLS: server certificate not trusted"로 멈췄습니다. 회사가 HTTPS를 자체 인증서로 들여다보는데, 새로 만든 Linux가 그 인증서를 몰랐습니다.
   - 이제 설정 → 회사 네트워크 → 사내 인증서에 넣어 둔 인증서를 첫 내려받기 전에 새 Linux에 넣습니다.
@@ -10,6 +10,14 @@ BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 
 
 - 고침: BoxForge 엔진을 제거해도 docker 명령의 context `boxforge`(`npipe:////./pipe/boxforge`)가 `docker context ls`에 남았습니다. 이제 엔진을 제거하면 그 context도 함께 지웁니다(쓰던 중이었다면 기본 context로 돌아갑니다). 엔진을 BoxForge 밖에서 지운 경우(`wsl --unregister BoxForge`)에는 BoxForge를 다음에 켤 때 지웁니다.
 - 바뀜: BoxForge 엔진을 설치하면 Windows 터미널의 docker 명령 연결(파이프와 context `boxforge`)도 함께 켭니다. 지금 쓰는 context는 바꾸지 않습니다. `docker --context boxforge …`로 쓰거나 설정에서 "기본으로 쓰기"를 고르세요.
+
+## 0.48.5
+
+- 고침: Compose 프로젝트를 Kubernetes로 옮길 때, 드물게 "Kubernetes에 배포"를 누른 뒤 창은 닫혔는데 Kubernetes 화면에 결과도, 진행 상황도, 오류도 나오지 않았습니다. 무엇이 일어났는지 알 수 없었습니다.
+  - 이제 옮기는 동안 화면 위쪽에 지금 하는 단계(이미지 넣기 · YAML 적용 · 데이터 복사)가 나옵니다. 실패하면 그 이유가 그 자리에 남습니다. 아래 표시줄의 오류는 다음 명령을 실행하면 사라지지만, 이 안내는 닫을 때까지 남습니다.
+  - 클러스터에 보내는 동안에는 목록을 다시 읽지 않습니다. 브라우저는 한 서버에 요청을 6개까지만 동시에 보내서, 막 켠 클러스터에서 느린 목록 읽기가 배포를 뒤로 밀었습니다.
+  - `kubectl apply`가 성공했는데 출력이 끊겨 아무 말도 돌아오지 않으면, 한 번 더 적용해서 무엇이 적용되었는지 받아옵니다(다시 적용해도 이미 있는 것은 바뀌지 않습니다).
+- 고침: Kubernetes 오류에 `kubectl`이 한 말의 마지막 줄만 나와서 "ensure CRDs are installed first"처럼 원인이 빠졌습니다. 이제 오류 줄과 그 뒤의 안내를 함께 보여 줍니다.
 
 ## 0.48.4
 
