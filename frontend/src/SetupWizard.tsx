@@ -64,6 +64,10 @@ export default function SetupWizard({ onClose, onInstalled }: { onClose: () => v
     );
   }, [st?.installed, st?.running]);
 
+  const start = async () => {
+    const net = await call<{ proxy: string }>("Network").catch(() => ({ proxy: "" }));
+    call("SetupStart", { flavor, source, proxy: net.proxy });
+  };
   const downloading = st?.running && st.steps.find((s) => s.id === "download")?.state === "active";
   return (
     <Dialog title="Docker Engine 설치" onClose={st?.running ? () => {} : onClose} wide>
@@ -149,6 +153,9 @@ export default function SetupWizard({ onClose, onInstalled }: { onClose: () => v
           {st.error}
         </p>
       )}
+      {st?.error && !st.running && /HTTPS 인증서를 믿지 못했습니다|certificate|x509/i.test(st.error + (st.log ?? []).join("\n")) && (
+        <CompanyCert onAdded={() => void start()} />
+      )}
       {switching && <p className="muted">{switching}</p>}
       {st?.log && st.log.length > 0 && (
         <details className="setup-log">
@@ -158,19 +165,85 @@ export default function SetupWizard({ onClose, onInstalled }: { onClose: () => v
       )}
       <div className="dialog-actions">
         {st?.running ? (
-          <button onClick={() => call("SetupCancel")}>취소</button>
+          <button type="button" onClick={() => call("SetupCancel")}>취소</button>
         ) : (
-          <button onClick={onClose}>닫기</button>
+          <button type="button" onClick={onClose}>닫기</button>
         )}
         {st?.supported && !st.installed && !st.needsRelogin && (
-          <button className="primary" disabled={st.running || ((st.kind ?? "wsl") === "wsl" && (!flavor || (flavor === "custom" && !source.trim())))} onClick={async () => {
-              const net = await call<{ proxy: string }>("Network").catch(() => ({ proxy: "" }));
-              call("SetupStart", { flavor, source, proxy: net.proxy });
-            }}>
+          <button type="button" className="primary" disabled={st.running || ((st.kind ?? "wsl") === "wsl" && (!flavor || (flavor === "custom" && !source.trim())))} onClick={start}>
             {st.running ? "설치하는 중…" : st.error || st.needsRestart ? "설치 계속" : "설치 시작"}
           </button>
         )}
       </div>
     </Dialog>
+  );
+}
+
+interface Found {
+  pem: string;
+  name: string;
+  issuer: string;
+  expires: string;
+  host: string;
+  public: boolean;
+}
+
+/** On a company network that looks into HTTPS: the company's certificate,
+ * found as this PC trusts it, put into the new Linux once the user says so. */
+function CompanyCert({ onAdded }: { onAdded: () => void }) {
+  const [found, setFound] = useState<Found | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call<Found>("FindCompanyCertificate").then(setFound, (e) => setError(e.message));
+  }, []);
+  const add = async (how: () => Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await how();
+      onAdded();
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  const pick = async () => {
+    const file = await call<string>("PickCertificate");
+    if (!file) throw new Error("파일을 고르지 않았습니다");
+    await call("TrustCertificate", file);
+  };
+  return (
+    <section className="note-box" data-testid="company-cert">
+      <p>
+        <strong>회사 인증서가 필요해 보입니다.</strong> 회사 네트워크가 HTTPS를 자체 인증서로 들여다보면, 새로 만든 Linux는 그 인증서를 몰라 내려받기를 거절합니다.
+        Windows는 회사가 넣어 둔 인증서를 이미 믿고 있으니, 그것을 Linux에도 넣으면 됩니다.
+      </p>
+      {!found && !error && <p className="muted">이 PC가 믿는 인증서를 찾는 중…</p>}
+      {found && !found.public && (
+        <p>
+          이 PC가 <code>{found.host}</code>의 답을 믿은 인증서: <strong>{found.name}</strong>
+          {found.issuer && found.issuer !== found.name ? ` (발급: ${found.issuer})` : ""} · {new Date(found.expires).toLocaleDateString()}까지
+        </p>
+      )}
+      {found?.public && (
+        <p className="muted">
+          이 PC에서는 <code>{found.host}</code>가 공개 인증서({found.name})로 답했습니다. 회사 인증서를 거치지 않으니 여기서 찾을 수 없습니다. IT 부서에서 받은 회사 루트
+          인증서 파일이 있으면 그것을 넣으세요.
+        </p>
+      )}
+      {error && <p className="warn">{error}</p>}
+      <p className="muted">넣은 인증서는 설정 → 회사 네트워크 → 사내 인증서에 남고, 엔진 · Kubernetes 클러스터 · AI 에이전트 상자도 믿게 됩니다.</p>
+      <div className="actions">
+        {found && !found.public && (
+          <button type="button" className="primary" disabled={busy} onClick={() => add(() => call("TrustCertificateText", found.pem))}>
+            이 인증서를 믿고 설치 계속
+          </button>
+        )}
+        <button type="button" disabled={busy} onClick={() => add(pick)}>
+          인증서 파일로 넣고 설치 계속…
+        </button>
+      </div>
+    </section>
   );
 }

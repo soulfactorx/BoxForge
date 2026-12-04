@@ -176,6 +176,9 @@ type Options struct {
 	Flavor string `json:"flavor"`
 	Source string `json:"source"` // for "custom": a file path or an http(s) URL
 	Proxy  string `json:"proxy"`  // downloads inside the distribution go through it; "" for none
+	// CAs is the company's certificates (PEM; Settings → company network),
+	// trusted inside the distribution before anything is downloaded there.
+	CAs string `json:"-"`
 }
 
 var plan = []Step{
@@ -297,6 +300,11 @@ func alpineRootfs(index string) (name, sum string, err error) {
 	return name, sum, nil
 }
 
+// CertificateProblem begins the error of an installation that failed
+// because HTTPS answers came signed by a certificate the Linux doesn't
+// trust: on a company network that looks into HTTPS with its own.
+const CertificateProblem = "HTTPS 인증서를 믿지 못했습니다"
+
 // The script that installs Docker's packages, run as root inside the
 // distribution. It looks at which Linux it is in: Docker's own package
 // repository for Ubuntu and Debian (the steps of Docker's instructions),
@@ -304,6 +312,16 @@ func alpineRootfs(index string) (name, sum string, err error) {
 const installScript = `set -e
 # $1: a proxy to download through, when BoxForge was given one.
 if [ -n "$1" ]; then export http_proxy="$1" https_proxy="$1" HTTP_PROXY="$1" HTTPS_PROXY="$1"; fi
+# $2: the company's certificates (a network that looks into HTTPS with its
+# own), trusted before the first download: added to the bundle every
+# program here reads, and kept where update-ca-certificates finds them
+# when the ca-certificates package makes the bundle again.
+if [ -n "$2" ] && [ -s "$2" ]; then
+  mkdir -p /usr/local/share/ca-certificates /etc/ssl/certs
+  cp "$2" /usr/local/share/ca-certificates/boxforge-company.crt
+  cat "$2" >> /etc/ssl/certs/ca-certificates.crt
+  echo "회사 인증서를 넣었습니다"
+fi
 . /etc/os-release
 case "$ID" in
 ubuntu|debian)
@@ -331,6 +349,8 @@ alpine)
   echo "[2/5] Alpine 저장소 사용"
   echo "[3/5] Docker Engine 내려받아 설치"
   apk add --no-cache docker docker-cli-compose docker-cli-buildx
+  # The company's certificates kept when the bundle is made again.
+  if [ -s /usr/local/share/ca-certificates/boxforge-company.crt ]; then apk add --no-cache ca-certificates >/dev/null && update-ca-certificates >/dev/null 2>&1 || true; fi
   echo "[4/5] 자동 시작 설정"
   ;;
 *)
@@ -971,14 +991,30 @@ func (in *Installer) run(ctx context.Context, o Options) (string, error) {
 			return "docker", err
 		}
 		defer os.Remove(script)
-		name, args := engines.InWSL(Distro, "sh", engines.WSLPath(script), o.Proxy)
+		cas := ""
+		if strings.TrimSpace(o.CAs) != "" {
+			file := filepath.Join(dir, "company-ca.pem")
+			if err := os.WriteFile(file, []byte(o.CAs), 0o644); err != nil {
+				return "docker", err
+			}
+			defer os.Remove(file)
+			cas = engines.WSLPath(file)
+		}
+		name, args := engines.InWSL(Distro, "sh", engines.WSLPath(script), o.Proxy, cas)
+		certs := false
 		err := clirunner.Run(ctx, "", []string{"WSL_UTF8=1"}, name, args, func(line string) {
 			if strings.HasPrefix(line, "[") {
 				in.step("docker", "active", line)
 			}
+			l := strings.ToLower(line)
+			certs = certs || strings.Contains(l, "certificate") || strings.Contains(l, "x509")
 			in.logf("%s", line)
 		})
 		if err != nil {
+			if certs {
+				// The screen offers the company's certificate (CertificateProblem).
+				return "docker", fmt.Errorf("Docker Engine을 설치하지 못했습니다: %s. 회사 네트워크가 자체 인증서로 HTTPS를 들여다보는 경우입니다. 회사 인증서를 넣고 \"설치 계속\"을 누르세요 (%w)", CertificateProblem, err)
+			}
 			return "docker", fmt.Errorf("Docker Engine을 설치하지 못했습니다: %w", err)
 		}
 		in.step("docker", "done", "")

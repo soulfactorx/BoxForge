@@ -102,7 +102,7 @@ export default function EngineDialog({ onClose, onSwitched }: { onClose: () => v
     setError("");
     try {
       await call("RemoveBoxForgeEngine");
-      onSwitched("wsl --unregister BoxForge");
+      onSwitched("wsl --unregister BoxForge; docker context rm boxforge");
       await load();
     } catch (e: any) {
       setError(e.message);
@@ -118,7 +118,7 @@ export default function EngineDialog({ onClose, onSwitched }: { onClose: () => v
           load();
         }}
         onInstalled={() => {
-          onSwitched("wsl -d BoxForge docker info");
+          onSwitched("wsl -d BoxForge docker info; docker context create boxforge --docker host=npipe:////./pipe/boxforge");
           onClose();
         }}
       />
@@ -131,7 +131,8 @@ export default function EngineDialog({ onClose, onSwitched }: { onClose: () => v
         <p>
           BoxForge가 설치한 Docker Engine과 그 안의 <strong>모든 이미지 · 컨테이너 · 볼륨</strong>을 삭제합니다. 되돌릴 수 없습니다.
         </p>
-        <p className="muted">다른 엔진과 다른 WSL 배포판은 그대로 둡니다. 나중에 다시 설치할 수 있습니다.</p>
+        <p>Windows 터미널의 docker 명령이 이 엔진을 가리키던 context <code>boxforge</code>도 함께 지웁니다(쓰던 중이었다면 기본 context로 돌아갑니다).</p>
+        <p className="muted">다른 엔진, 다른 WSL 배포판, 다른 context(Kiri 등)는 그대로 둡니다. 나중에 다시 설치하면 context도 다시 만듭니다.</p>
         <div className="dialog-actions">
           <button onClick={() => setRemoving(false)}>취소</button>
           <button className="danger solid" onClick={remove}>

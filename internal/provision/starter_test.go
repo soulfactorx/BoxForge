@@ -169,3 +169,32 @@ sleep 0.5
 		t.Fatal(out)
 	}
 }
+
+func TestInstallTrustsCompanyCertificates(t *testing.T) {
+	// On a company network that looks into HTTPS, the company's
+	// certificates are trusted before the first download: in the bundle
+	// every program reads, and kept for update-ca-certificates.
+	if _, err := exec.LookPath("docker"); err != nil {
+		t.Skip("no docker")
+	}
+	const image = "mirror.gcr.io/library/alpine:3"
+	if exec.Command("docker", "image", "inspect", image).Run() != nil {
+		t.Skip(image + " is not here")
+	}
+	scenario := `cat > /tmp/install.sh <<'EOS'
+` + installScript + `EOS
+printf -- '-----BEGIN CERTIFICATE-----\nCOMPANY\n-----END CERTIFICATE-----\n' > /tmp/ca.pem
+# A Linux the script doesn't install into: it stops after the certificates.
+echo 'ID=other' > /etc/os-release
+sh /tmp/install.sh "" /tmp/ca.pem; echo "exit $?"
+tail -n 2 /etc/ssl/certs/ca-certificates.crt
+cat /usr/local/share/ca-certificates/boxforge-company.crt
+`
+	cmd := exec.Command("docker", "run", "--rm", "-i", image, "sh", "-s")
+	cmd.Stdin = strings.NewReader(scenario)
+	out, _ := cmd.CombinedOutput()
+	s := string(out)
+	if !strings.Contains(s, "회사 인증서를 넣었습니다") || !strings.Contains(s, "exit 4") || strings.Count(s, "COMPANY") != 2 {
+		t.Fatal(s)
+	}
+}

@@ -2,6 +2,15 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.48.5
+
+- 고침: 회사 네트워크에서 BoxForge 엔진 설치가 "[1/5] 패키지 목록 갱신"에서 "TLS: server certificate not trusted"로 멈췄습니다. 회사가 HTTPS를 자체 인증서로 들여다보는데, 새로 만든 Linux가 그 인증서를 몰랐습니다.
+  - 이제 설정 → 회사 네트워크 → 사내 인증서에 넣어 둔 인증서를 첫 내려받기 전에 새 Linux에 넣습니다.
+  - 인증서를 아직 넣지 않았다면, 설치 창이 Windows가 이미 믿고 있는 회사 인증서를 찾아 이름 · 발급자 · 만료일을 보여 줍니다. "이 인증서를 믿고 설치 계속"을 누르면 넣고 이어서 설치합니다. 인증서 파일로 직접 넣을 수도 있습니다.
+
+- 고침: BoxForge 엔진을 제거해도 docker 명령의 context `boxforge`(`npipe:////./pipe/boxforge`)가 `docker context ls`에 남았습니다. 이제 엔진을 제거하면 그 context도 함께 지웁니다(쓰던 중이었다면 기본 context로 돌아갑니다). 엔진을 BoxForge 밖에서 지운 경우(`wsl --unregister BoxForge`)에는 BoxForge를 다음에 켤 때 지웁니다.
+- 바뀜: BoxForge 엔진을 설치하면 Windows 터미널의 docker 명령 연결(파이프와 context `boxforge`)도 함께 켭니다. 지금 쓰는 context는 바꾸지 않습니다. `docker --context boxforge …`로 쓰거나 설정에서 "기본으로 쓰기"를 고르세요.
+
 ## 0.48.4
 
 - 보안: 브라우저 상자의 화면을 잠갔습니다. 브라우저 상자는 에이전트와 같은 네트워크에서 돌아서, 상자 안의 에이전트가 원하면 그 화면에 붙어 보고 조작할 수 있었습니다. 사람이 거기서 친 비밀번호까지 볼 수 있었습니다.

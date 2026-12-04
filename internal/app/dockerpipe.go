@@ -128,13 +128,54 @@ func closePipe() {
 	}
 }
 
-// startDockerPipe opens the pipe at start when it was left on.
+// startDockerPipe opens the pipe at start when it was left on. An engine
+// removed meanwhile (wsl --unregister) takes its context with it.
 func startDockerPipe() {
-	if pipeSupported() && engines.Setting("dockercli.on") == "1" {
-		if err := openPipe(); err != nil {
-			log.Printf("docker pipe: %v", err)
+	if !pipeSupported() || engines.Setting("dockercli.on") != "1" {
+		return
+	}
+	if !ownEngineInstalled() {
+		dockerCLIEngineGone()
+		return
+	}
+	if err := openPipe(); err != nil {
+		log.Printf("docker pipe: %v", err)
+	}
+}
+
+// dockerCLIEngineMade connects the docker command to BoxForge's engine
+// just installed (the pipe opened, the context "boxforge" written), as
+// the switch in Settings does: the engine and its context come together.
+func dockerCLIEngineMade() {
+	if !pipeSupported() || !ownEngineInstalled() {
+		return
+	}
+	if err := openPipe(); err != nil {
+		log.Printf("docker pipe: %v", err)
+		return
+	}
+	if err := dockercli.AddContext(); err != nil {
+		log.Printf("docker context: %v", err)
+		return
+	}
+	_ = engines.SetSetting("dockercli.on", "1")
+}
+
+// dockerCLIEngineGone takes the docker command's way to BoxForge's engine
+// away with the engine (the pipe closed, the context removed; the docker
+// command goes back to its default if it used it): a context left
+// pointing at nothing only fails.
+func dockerCLIEngineGone() {
+	if !pipeSupported() {
+		return
+	}
+	closePipe()
+	if dockercli.HasContext() {
+		if err := dockercli.RemoveContext(dockercli.ContextName); err != nil {
+			log.Printf("docker context: %v", err)
 		}
 	}
+	_ = engines.SetSetting("dockercli.on", "")
 }
 
 // DockerCLIStatus returns the state of the docker command on BoxForge's engine.
