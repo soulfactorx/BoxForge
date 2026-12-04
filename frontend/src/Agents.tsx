@@ -534,10 +534,10 @@ function MakeDialog(props: {
     });
     const k = kinds.find((x) => x.id === id);
     if (!k) return;
-    // An agent with a web page of its own (OpenClaw, Hermes): its port, and a browser box to see it in.
+    // An agent with a web page of its own (OpenClaw, Hermes): its port, opened in
+    // this PC's browser. (A browser box only when asked for: see its checkbox.)
     if (on && k.port) {
       if (!portList.includes(k.port)) setPorts((p) => (p.trim() ? `${p}, ${k.port}` : String(k.port)));
-      set({ browser: true });
     }
     // Limits it runs well in (the box and what is kept running each have them).
     if (on && k.memory) setSpec((x) => (x.memory && x.memory < k.memory! ? { ...x, memory: k.memory! } : x));
@@ -740,7 +740,7 @@ function MakeDialog(props: {
           <label className="check">
             <input type="checkbox" checked={!!spec.browser} onChange={(e) => set({ browser: e.target.checked })} />
             <span>
-              브라우저 상자 함께 만들기 <span className="muted">(에이전트의 웹 화면을 내 PC 브라우저 대신 격리된 Firefox로 봄. Firefox 이미지 약 1GB)</span>
+              브라우저 상자 함께 만들기 <span className="muted">(낯선 페이지를 내 PC와 떨어진 Firefox에서 볼 때. 에이전트와 같은 네트워크에 있으니 로그인 · 비밀번호 입력에는 쓰지 마세요. Firefox 이미지 약 1GB)</span>
             </span>
           </label>
         </fieldset>
@@ -1603,7 +1603,7 @@ function WebTab(props: {
         {s.browser ? (
           <>
             <p className="muted">
-              {`상자 옆에서 도는 격리된 Firefox입니다. 에이전트와 같은 네트워크 안에 있어서 상자 안의 화면을 localhost로 열고, 그 밖의 곳에는 닿지 않습니다. 내 PC에서는 그 화면을 그림으로만 봅니다. 상태: ${props.browser ? (stateLabel[props.browser.state] ?? props.browser.state) : "아직 만들어지지 않음"}`}
+              {`상자 옆에서 도는 격리된 Firefox입니다. 에이전트와 같은 네트워크 안에 있어서 상자 안의 화면을 localhost로 열고, 나갈 때는 상자의 인터넷 설정을 따릅니다. 내 PC에서는 그 화면을 그림으로만 봅니다. 화면은 BoxForge만 열 수 있게 잠겨 있지만, 에이전트 곁에서 도는 브라우저이니 로그인 · 비밀번호 입력에는 내 PC 브라우저를 쓰세요. 상태: ${props.browser ? (stateLabel[props.browser.state] ?? props.browser.state) : "아직 만들어지지 않음"}`}
             </p>
             <div className="actions">
               <button type="button" disabled={!browserUp} onClick={openBrowser}>
@@ -1613,7 +1613,7 @@ function WebTab(props: {
           </>
         ) : (
           <>
-            <p className="muted">에이전트의 웹 화면을 내 PC 브라우저 대신 격리된 Firefox에서 봅니다. 처음 만들 때 Firefox 이미지(약 1GB)를 받습니다.</p>
+            <p className="muted">낯선 페이지를 내 PC와 떨어진 Firefox에서 봅니다(에이전트의 웹 화면은 내 PC 브라우저로 열면 됩니다). 로그인 · 비밀번호 입력용은 아닙니다. 처음 만들 때 Firefox 이미지(약 1GB)를 받습니다.</p>
             <div className="actions">
               <button type="button" onClick={() => saveSpec({ ...s, browser: true }, `${s.name} · 브라우저 상자 만들기`)}>
                 브라우저 상자 만들기

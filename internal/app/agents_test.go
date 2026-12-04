@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -8,7 +9,11 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -310,7 +315,7 @@ func TestAgentBrowserImage(t *testing.T) {
 	boxCertificates = func() []string { return []string{"-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----\n"} }
 	defer func() { boxCertificates = was }()
 	f := agentFiles(AgentSpec{Name: "w", Agents: []string{"pi"}, Workspace: "/w", Network: "watch", Browser: true}, func(p string) string { return p })
-	for _, want := range []string{"context: ./browser", "image: boxforge-agent/w-browser:latest", `intl.accept_languages=\"ko-KR`} {
+	for _, want := range []string{"context: ./browser", "image: boxforge-agent/w-browser:latest", `intl.accept_languages=\"ko-KR`, `VNC_LISTENING_PORT: "-1"`, "BOXFORGE_BROWSER_KEY:"} {
 		if !strings.Contains(f["compose.yaml"], want) {
 			t.Fatalf("compose has no %q:\n%s", want, f["compose.yaml"])
 		}
@@ -341,5 +346,56 @@ func TestAgentBrowserImage(t *testing.T) {
 	f = agentFiles(AgentSpec{Name: "w", Agents: []string{"pi"}, Workspace: "/w", Browser: true}, func(p string) string { return p })
 	if strings.Contains(f["browser/Dockerfile"], "COPY ca/") || strings.TrimSpace(f["browser/policies.json"]) != "{\n  \"policies\": {}\n}" {
 		t.Fatal(f["browser/Dockerfile"], f["browser/policies.json"])
+	}
+}
+
+func TestBrowserScreenKey(t *testing.T) {
+	// The browser box's screen gets the box's key with each request,
+	// websocket included; the key stays the same for the box.
+	dir := t.TempDir()
+	k, err := browserKey(dir)
+	if err != nil || !browserKeyForm.MatchString(k) {
+		t.Fatal(k, err)
+	}
+	if again, _ := browserKey(dir); again != k {
+		t.Fatal("a new key each time")
+	}
+	far := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-BoxForge-Key") != k {
+			w.WriteHeader(403)
+			return
+		}
+		_, _ = w.Write([]byte("screen " + r.URL.Path))
+	}))
+	far.Start()
+	defer far.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go serveBrowser(ctx, ln, k, func(c net.Conn) {
+		defer c.Close()
+		up, err := net.Dial("tcp", far.Listener.Addr().String())
+		if err != nil {
+			return
+		}
+		defer up.Close()
+		go func() { _, _ = io.Copy(up, c) }()
+		_, _ = io.Copy(c, up)
+	})
+	res, err := http.Get("http://" + ln.Addr().String() + "/vnc.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || string(b) != "screen /vnc.html" {
+		t.Fatal(res.StatusCode, string(b))
+	}
+	// Straight to the screen, without BoxForge: refused.
+	if res, err := http.Get(far.URL + "/"); err != nil || res.StatusCode != 403 {
+		t.Fatal(res, err)
 	}
 }

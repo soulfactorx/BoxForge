@@ -11,10 +11,15 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -62,16 +67,22 @@ const browserPort = 5800
 // AgentPortOpen opens one of a box's ports on this PC: the same number
 // when it is free, else the next free one. It returns where.
 func (a *App) AgentPortOpen(name string, port int) (int, error) {
-	s, _, err := readAgent(name)
+	s, dir, err := readAgent(name)
 	if err != nil {
 		return 0, err
 	}
 	if port < 1 || port > 65535 {
 		return 0, fmt.Errorf("%d is not a port", port)
 	}
-	key := fmt.Sprintf("%s:%d", name, port)
+	key := ""
+	if port == browserPort && s.Browser {
+		if key, err = browserKey(dir); err != nil {
+			return 0, err
+		}
+	}
+	at := fmt.Sprintf("%s:%d", name, port)
 	boxPorts.Lock()
-	if p := boxPorts.all[key]; p != nil {
+	if p := boxPorts.all[at]; p != nil {
 		boxPorts.Unlock()
 		return p.local, nil
 	}
@@ -94,16 +105,25 @@ func (a *App) AgentPortOpen(name string, port int) (int, error) {
 	run, stop := context.WithCancel(context.Background())
 	p := &boxPort{local: ln.Addr().(*net.TCPAddr).Port, ln: ln, stop: stop}
 	boxPorts.Lock()
-	if old := boxPorts.all[key]; old != nil { // opened meanwhile
+	if old := boxPorts.all[at]; old != nil { // opened meanwhile
 		boxPorts.Unlock()
 		stop()
 		ln.Close()
 		return old.local, nil
 	}
-	boxPorts.all[key] = p
+	boxPorts.all[at] = p
 	boxPorts.Unlock()
 	rt := a.eng()
 	holder := portHolderName(s)
+	if key != "" {
+		// The browser box's screen: its key added to every request (a
+		// screen without it answers none), carried in through the browser
+		// box itself, where the agent can't watch it go by.
+		go serveBrowser(run, ln, key, func(conn net.Conn) {
+			carryIn(run, rt, agentProject(s.Name)+"-browser", conn, []string{"sh", "-c", forwardRelay, "sh", "127.0.0.1", strconv.Itoa(port)})
+		})
+		return p.local, nil
+	}
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -476,4 +496,55 @@ func (a *App) AgentServiceLog(name string) (string, error) {
 		return "", err
 	}
 	return b.String(), nil
+}
+
+// browserKey is the key that opens a box's browser screen, kept in the
+// box's folder (made the first time): BoxForge's way in adds it, and the
+// agent, which can reach the screen in the box's network, doesn't have it.
+func browserKey(dir string) (string, error) {
+	file := filepath.Join(dir, "browser.key")
+	if b, err := os.ReadFile(file); err == nil {
+		if k := strings.TrimSpace(string(b)); browserKeyForm.MatchString(k) {
+			return k, nil
+		}
+	}
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	k := hex.EncodeToString(raw)
+	if err := os.WriteFile(file, []byte(k+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	return k, nil
+}
+
+var browserKeyForm = regexp.MustCompile(`^[0-9a-f]{32,}$`)
+
+// serveBrowser serves the browser box's screen on ln: each request (and
+// its websocket, the screen itself) passed on with the key.
+func serveBrowser(ctx context.Context, ln net.Listener, key string, carry func(net.Conn)) {
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.Out.URL.Scheme = "http"
+			r.Out.URL.Host = "127.0.0.1:5800"
+			r.Out.Host = r.In.Host
+			r.Out.Header.Set("X-BoxForge-Key", key)
+		},
+		Transport: &http.Transport{
+			DialContext: func(context.Context, string, string) (net.Conn, error) {
+				mine, far := net.Pipe()
+				go carry(far)
+				return mine, nil
+			},
+			MaxIdleConnsPerHost: 4,
+			IdleConnTimeout:     30 * time.Second,
+		},
+	}
+	srv := &http.Server{Handler: proxy, ReadHeaderTimeout: 30 * time.Second}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	_ = srv.Serve(ln)
 }

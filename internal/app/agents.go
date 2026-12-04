@@ -39,8 +39,11 @@ var AgentPresets = map[string][]string{
 
 // AgentSpec is a box as the user chose it; kept as spec.json beside its files.
 type AgentSpec struct {
-	Name   string   `json:"name"`
-	Agents []string `json:"agents"` // agent kinds put in, the first one the main one
+	// browserKey is what opens the browser box's screen (browserKey()):
+	// written into its settings, never saved with the box's.
+	browserKey string
+	Name       string   `json:"name"`
+	Agents     []string `json:"agents"` // agent kinds put in, the first one the main one
 	// Image, for a box from an image of the user's own (no agent put in):
 	// the image and the command that starts its agent.
 	Image   string `json:"image,omitempty"`
@@ -368,6 +371,9 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		w("    network_mode: \"service:%s\"\n    depends_on: [%s]\n    restart: unless-stopped\n", holder, holder)
 		w("    labels:\n      io.boxforge.agent: %s\n      io.boxforge.agent.part: browser\n", y(s.Name))
 		w("    environment:\n      USER_ID: \"%d\"\n      GROUP_ID: \"%d\"\n      KEEP_APP_RUNNING: \"1\"\n", uid, gid)
+		// Its screen opens only for BoxForge (browserFiles), and only
+		// through its web page: no VNC port.
+		w("      BOXFORGE_BROWSER_KEY: %s\n      VNC_LISTENING_PORT: \"-1\"\n", y(s.browserKey))
 		// Pages in Korean first, where a site has them.
 		w("      FF_PREF_BOXFORGE_LANGUAGES: %s\n", y(`intl.accept_languages="ko-KR, ko, en-US, en"`))
 		w("    volumes:\n      - browser:/config\n")
@@ -601,8 +607,14 @@ func browserFiles(s AgentSpec, files map[string]string) {
 	// its pages show boxes for those letters, as before.
 	d.WriteString("RUN add-pkg font-noto-cjk || add-pkg font-wqy-zenhei || echo \"BoxForge: no font for Korean could be put in\"\n")
 	d.WriteString("COPY policies.json /usr/lib/firefox/distribution/policies.json\n")
+	// Its screen is a web page in the box's network, where the agent is
+	// too: any program there could open it, watch what is typed and use
+	// the browser. It answers only requests with the box's key, which
+	// BoxForge's way in adds (AgentPortOpen) and the agent never sees.
+	d.WriteString("COPY lock.sh /etc/cont-init.d/11-boxforge-lock.sh\nRUN chmod 755 /etc/cont-init.d/11-boxforge-lock.sh\n")
+	files["browser/lock.sh"] = browserLock
 	files["browser/Dockerfile"] = d.String()
-	files["browser/.dockerignore"] = "*\n!ca\n!policies.json\n"
+	files["browser/.dockerignore"] = "*\n!ca\n!policies.json\n!lock.sh\n"
 	policies := map[string]any{}
 	if len(certs) > 0 {
 		policies["Certificates"] = map[string]any{"Install": certs}
@@ -613,6 +625,18 @@ func browserFiles(s AgentSpec, files map[string]string) {
 	j, _ := json.MarshalIndent(map[string]any{"policies": policies}, "", "  ")
 	files["browser/policies.json"] = string(j) + "\n"
 }
+
+// browserLock makes the browser box's web server answer only requests
+// with the box's key (X-BoxForge-Key); without a key it answers none.
+const browserLock = `#!/bin/sh
+# BoxForge: the screen opens only for BoxForge.
+set -e
+key="${BOXFORGE_BROWSER_KEY:-}"
+case "$key" in
+*[!0-9a-f]*|"") echo 'return 403;' >> /var/tmp/nginx/listen.conf ;;
+*) printf 'if ($http_x_boxforge_key != "%s") { return 403; }\n' "$key" >> /var/tmp/nginx/listen.conf ;;
+esac
+`
 
 // logged is whether the box's connections go through its proxy, which
 // writes each down: "AI services only" (the only way out, and only to the

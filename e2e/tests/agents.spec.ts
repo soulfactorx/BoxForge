@@ -373,8 +373,24 @@ test("a box's port opens at once, the box running on; its browser box shows the 
   const view = await shown;
   await view.waitForLoadState();
   expect(view.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\//);
+  // The screen itself (a websocket) comes through BoxForge's way in: the VNC server answers.
+  const rfb = await view.evaluate(
+    () =>
+      new Promise<string>((done) => {
+        const ws = new WebSocket(`ws://${location.host}/websockify`, ["binary"]);
+        ws.binaryType = "arraybuffer";
+        ws.onmessage = (e) => (done(new TextDecoder().decode(e.data as ArrayBuffer)), ws.close());
+        ws.onerror = () => done("error");
+        setTimeout(() => done("timeout"), 15_000);
+      }),
+  );
+  expect(rfb).toContain("RFB");
   await expect.poll(() => sh(`docker exec ${web}-agent cat /tmp/req`, true), { timeout: 90_000 }).toContain("GET / HTTP");
   await view.close();
+  // Its screen is locked: the agent beside it, in the same network, is
+  // refused (only BoxForge's way in has the key), and there is no VNC port.
+  expect(sh(`docker exec ${web}-agent sh -c 'wget -q -O- http://127.0.0.1:5800/ 2>&1; true'`, true)).toContain("403");
+  expect(sh(`docker exec ${web}-agent sh -c 'nc -z -w 3 127.0.0.1 5900; echo "vnc $?"'`, true)).toContain("vnc 1");
 
   await row.getByRole("button", { name: "빼기" }).click();
   await expect(ports.getByRole("row", { name: /localhost:18080/ })).toHaveCount(0);

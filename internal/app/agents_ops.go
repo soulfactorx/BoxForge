@@ -137,6 +137,11 @@ func (a *App) AgentSave(s AgentSpec, fresh bool) (AgentBox, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "egress"), 0o755); err != nil {
 		return AgentBox{}, err
 	}
+	if s.Browser {
+		if s.browserKey, err = browserKey(dir); err != nil {
+			return AgentBox{}, err
+		}
+	}
 	if err := writeBoxFiles(dir, agentFiles(s, a.hostPath)); err != nil {
 		return AgentBox{}, err
 	}
