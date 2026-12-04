@@ -302,3 +302,44 @@ func TestAgentRecipeEnv(t *testing.T) {
 		t.Fatal("a bad env name was taken")
 	}
 }
+
+func TestAgentBrowserImage(t *testing.T) {
+	// The browser box: built with a font for Korean, the company's
+	// certificates trusted by Firefox, and the box's way out.
+	was := boxCertificates
+	boxCertificates = func() []string { return []string{"-----BEGIN CERTIFICATE-----\nA\n-----END CERTIFICATE-----\n"} }
+	defer func() { boxCertificates = was }()
+	f := agentFiles(AgentSpec{Name: "w", Agents: []string{"pi"}, Workspace: "/w", Network: "watch", Browser: true}, func(p string) string { return p })
+	for _, want := range []string{"context: ./browser", "image: boxforge-agent/w-browser:latest", `intl.accept_languages=\"ko-KR`} {
+		if !strings.Contains(f["compose.yaml"], want) {
+			t.Fatalf("compose has no %q:\n%s", want, f["compose.yaml"])
+		}
+	}
+	df := f["browser/Dockerfile"]
+	for _, want := range []string{"FROM ${BASE}", "add-pkg font-noto-cjk", "COPY ca/", ">> /etc/ssl/certs/ca-certificates.crt", "/usr/lib/firefox/distribution/policies.json"} {
+		if !strings.Contains(df, want) {
+			t.Fatalf("Dockerfile has no %q:\n%s", want, df)
+		}
+	}
+	if f["browser/ca/boxforge-1.crt"] == "" {
+		t.Fatal("no certificate for the browser")
+	}
+	var p struct {
+		Policies struct {
+			Certificates struct{ Install []string }
+			Proxy        struct{ HTTPProxy string }
+		}
+	}
+	if err := json.Unmarshal([]byte(f["browser/policies.json"]), &p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Policies.Certificates.Install) != 1 || p.Policies.Proxy.HTTPProxy != "egress:8888" {
+		t.Fatal(f["browser/policies.json"])
+	}
+	// No certificates, the whole internet unrecorded: neither.
+	boxCertificates = func() []string { return nil }
+	f = agentFiles(AgentSpec{Name: "w", Agents: []string{"pi"}, Workspace: "/w", Browser: true}, func(p string) string { return p })
+	if strings.Contains(f["browser/Dockerfile"], "COPY ca/") || strings.TrimSpace(f["browser/policies.json"]) != "{\n  \"policies\": {}\n}" {
+		t.Fatal(f["browser/Dockerfile"], f["browser/policies.json"])
+	}
+}

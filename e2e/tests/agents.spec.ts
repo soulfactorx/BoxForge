@@ -348,6 +348,10 @@ test("a box's port opens at once, the box running on; its browser box shows the 
   const web = "bfa-bfe2e-web";
   await expect(page.getByTestId("agent-state")).toContainText("실행 중", { timeout: 300_000 });
   await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${web}-browser`, true), { timeout: 120_000 }).toBe("true");
+  // Built by BoxForge with a font for Korean (where its packages can be fetched),
+  // and Firefox's policies in place.
+  if (!process.env.E2E_NO_BROWSER_FONT) expect(sh(`docker exec ${web}-browser sh -c 'fc-list :lang=ko | head -n 1'`, true)).toContain("CJK");
+  expect(sh(`docker exec ${web}-browser cat /usr/lib/firefox/distribution/policies.json`, true)).toContain('"policies"');
   // A page served in the box on its localhost only: each request written down.
   sh(`docker exec -d ${web}-agent sh -c 'while true; do printf "HTTP/1.0 200 OK\\r\\nContent-Length: 10\\r\\n\\r\\nhello-port" | nc -l -s 127.0.0.1 -p 18080 >> /tmp/req; done'`);
   const id = sh(`docker inspect -f '{{.Id}}' ${web}-agent`);

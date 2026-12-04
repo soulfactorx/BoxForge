@@ -362,10 +362,14 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		// this PC only its picture is seen (its own page, port 5800).
 		holder := portHolder(s)
 		uid, gid := agentIDs()
-		w("  browser:\n    image: %s\n    container_name: %s-browser\n", y(agentBrowser()), project)
+		// Built on the browser's image (browserFiles): what it lacks here.
+		w("  browser:\n    build:\n      context: ./browser\n      args:\n        BASE: %s\n", y(agentBrowser()))
+		w("    image: boxforge-agent/%s-browser:latest\n    container_name: %s-browser\n", s.Name, project)
 		w("    network_mode: \"service:%s\"\n    depends_on: [%s]\n    restart: unless-stopped\n", holder, holder)
 		w("    labels:\n      io.boxforge.agent: %s\n      io.boxforge.agent.part: browser\n", y(s.Name))
 		w("    environment:\n      USER_ID: \"%d\"\n      GROUP_ID: \"%d\"\n      KEEP_APP_RUNNING: \"1\"\n", uid, gid)
+		// Pages in Korean first, where a site has them.
+		w("      FF_PREF_BOXFORGE_LANGUAGES: %s\n", y(`intl.accept_languages="ko-KR, ko, en-US, en"`))
 		w("    volumes:\n      - browser:/config\n")
 		w("    shm_size: 1g\n    mem_limit: 2g\n")
 		// What its start-up needs (it begins as root and drops to the user), nothing more.
@@ -455,6 +459,9 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 				files[fmt.Sprintf("ca/boxforge-%d.crt", i+1)] = c
 			}
 		}
+	}
+	if s.Browser {
+		browserFiles(s, files)
 	}
 	if s.logged() {
 		files["egress/proxy.js"] = egressProxy
@@ -566,6 +573,46 @@ server.on("connect", (req, sock, head) => {
 });
 server.listen(8888);
 `
+
+// browserFiles writes the browser box's image: the browser's own, with
+//   - a font for Korean (and Chinese, Japanese) letters, which it has none
+//     of: pages in Korean showed boxes;
+//   - the company's certificates (Settings → company network), trusted by
+//     the system while it is built (the font is fetched through the
+//     company's network) and by Firefox, which keeps its own list: on a
+//     network that looks into HTTPS every site showed "Software is
+//     Preventing Firefox From Safely Connecting", with no way past it on
+//     a site that asks for HTTPS only (HSTS: google.com);
+//   - the box's way out, where it has one: the browser goes out the way
+//     the box does, to the box's list of addresses, written down.
+func browserFiles(s AgentSpec, files map[string]string) {
+	var d strings.Builder
+	d.WriteString("# The box's browser: BoxForge writes it for the box.\nARG BASE=jlesage/firefox:latest\nFROM ${BASE}\n")
+	var certs []string
+	for i, c := range boxCertificates() {
+		name := fmt.Sprintf("boxforge-%d.crt", i+1)
+		files["browser/ca/"+name] = c
+		certs = append(certs, "/usr/local/share/boxforge-ca/"+name)
+	}
+	if len(certs) > 0 {
+		d.WriteString("COPY ca/ /usr/local/share/boxforge-ca/\nRUN cat /usr/local/share/boxforge-ca/*.crt >> /etc/ssl/certs/ca-certificates.crt\n")
+	}
+	// A box is still made where the font can't be fetched (no internet):
+	// its pages show boxes for those letters, as before.
+	d.WriteString("RUN add-pkg font-noto-cjk || add-pkg font-wqy-zenhei || echo \"BoxForge: no font for Korean could be put in\"\n")
+	d.WriteString("COPY policies.json /usr/lib/firefox/distribution/policies.json\n")
+	files["browser/Dockerfile"] = d.String()
+	files["browser/.dockerignore"] = "*\n!ca\n!policies.json\n"
+	policies := map[string]any{}
+	if len(certs) > 0 {
+		policies["Certificates"] = map[string]any{"Install": certs}
+	}
+	if s.logged() {
+		policies["Proxy"] = map[string]any{"Mode": "manual", "HTTPProxy": "egress:8888", "UseHTTPProxyForAllProtocols": true, "Passthrough": "localhost, 127.0.0.1", "Locked": true}
+	}
+	j, _ := json.MarshalIndent(map[string]any{"policies": policies}, "", "  ")
+	files["browser/policies.json"] = string(j) + "\n"
+}
 
 // logged is whether the box's connections go through its proxy, which
 // writes each down: "AI services only" (the only way out, and only to the
