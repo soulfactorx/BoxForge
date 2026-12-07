@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { choose, chosen, lang } from "./i18n";
 import EngineResources from "./EngineResources";
 import WSLDisks from "./WSLDisks";
+import ColimaDisks from "./ColimaDisks";
 import DockerCLI from "./DockerCLI";
 import { pick } from "./PathPicker";
 import { allowSystem, setAlerts } from "./Alerts";
@@ -342,6 +343,7 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
 
       <EngineResources run={run} />
       <WSLDisks run={run} />
+      <ColimaDisks run={run} />
       <DockerCLI run={run} />
 
       <div className="panel" data-testid="network-panel">

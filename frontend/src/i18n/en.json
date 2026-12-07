@@ -2045,5 +2045,20 @@
  "직접 찍은 스크린샷은 이 창에 붙여넣거나(Ctrl+V · ⌘V) 끌어다 놓아도 됩니다. 이미지는 화면에 보이는 그대로 올라가니(가리지 않음), 남기기 싫은 것이 보이면 빼세요.": "Screenshots you took yourself can be pasted into this window (Ctrl+V · ⌘V) or dropped onto it. Images go up as they look (nothing is hidden): remove any that show what you don't want to share.",
  "파일로 저장": "Save as file",
  "화면을 찍는 중…": "Taking a picture of the screen…",
- "화면을 찍지 못했습니다: {0}. 직접 찍은 스크린샷을 붙여넣거나 끌어다 놓으세요.": "Could not take a picture of the screen: {0}. Paste or drop a screenshot you took yourself."
+ "화면을 찍지 못했습니다: {0}. 직접 찍은 스크린샷을 붙여넣거나 끌어다 놓으세요.": "Could not take a picture of the screen: {0}. Paste or drop a screenshot you took yourself.",
+ "/ 최대 {0}": "/ max {0}",
+ "colima {0}가 꺼져 있습니다({1}). 켜져 있어야 줄일 수 있습니다: colima start -p {2} 로 켠 뒤 다시 해 보세요": "colima {0} is not running ({1}). It has to be running to shrink: start it with colima start -p {2} and try again",
+ "colima {0}의 가상 디스크 줄이기": "Shrink colima {0}'s virtual disk",
+ "colima 가상 디스크": "colima virtual disks",
+ "colima 프로필 {0}를 찾지 못했습니다": "No colima profile {0} was found",
+ "colima는 작은 Linux 가상 머신 안에서 엔진을 돌리고, 그 디스크는 Mac의 파일입니다. 안에서 이미지나 컨테이너를 지워도 이 파일은 바로 줄지 않습니다. \"줄이기\"는 지운 만큼을 Mac으로 돌려줍니다. 먼저 안 쓰는 이미지 · 컨테이너를 정리하면 더 많이 줄어듭니다.": "colima runs the engine in a small Linux virtual machine whose disk is a file on the Mac. Deleting images or containers inside does not shrink that file right away. \"Shrink\" gives what was deleted back to the Mac. Cleaning up unused images and containers first frees more.",
+ "colima를 찾지 못했습니다": "colima was not found",
+ "fstrim을 하지 못했습니다: {0}": "fstrim failed: {0}",
+ "가상 머신 안에 지운 자리가 거의 없었거나, 이 colima가 지운 자리를 Mac에 돌려주지 않는 설정입니다. 컨테이너 · 이미지 · 볼륨이 남아 있으면 공간을 그대로 차지합니다: 먼저 정리(지우기)한 뒤 다시 줄여 보세요.": "Little had been deleted inside the virtual machine, or this colima is set up not to give freed space back to the Mac. Containers, images and volumes that remain keep their space: clean them up (delete them) first and shrink again.",
+ "가상 머신 안에서 지운 파일의 자리를 비우는 중 (fstrim)": "Freeing the space of deleted files inside the virtual machine (fstrim)",
+ "가상 머신 안에서 지운 파일의 자리를 비우면(fstrim) Mac이 그만큼을 파일에서 돌려받습니다.": "Freeing the space of deleted files inside the virtual machine (fstrim) lets the Mac take that much back from the file.",
+ "꺼진 프로필은 켜져 있어야 줄일 수 있습니다(터미널에서 colima start -p 프로필이름).": "A stopped profile has to be running to shrink (in a terminal: colima start -p profile-name).",
+ "지금 {0}을 차지하는 {1} 의 디스크를 줄입니다. 파일 안의 데이터는 지우지 않고, 가상 머신과 컨테이너도 멈추지 않습니다.": "Shrinks the disk in {1}, now taking {0}. No data in it is deleted, and the virtual machine and containers keep running.",
+ "켜져 있어야 줄일 수 있습니다: colima start -p {0}": "It has to be running to shrink: colima start -p {0}",
+ "프로필": "Profile"
 }

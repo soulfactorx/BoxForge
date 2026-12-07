@@ -127,3 +127,22 @@ func (a *App) CompactWSLDisk(distro string) (provision.Compacted, error) {
 	}
 	return provision.CompactDisk(ctx, distro, func(text string) { a.emit("disk-compact", text) })
 }
+
+// ColimaDisks lists colima's virtual machines and their disks (macOS, and
+// Linux when colima is installed there).
+func (a *App) ColimaDisks() []provision.ColimaDisk {
+	disks := provision.ColimaDisks(context.Background())
+	if disks == nil {
+		disks = []provision.ColimaDisk{}
+	}
+	return disks
+}
+
+// CompactColimaDisk gives back what was deleted inside a colima machine
+// (fstrim inside it; the machine keeps running). Each step is sent as a
+// "disk-compact" event.
+func (a *App) CompactColimaDisk(profile string) (provision.Compacted, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	return provision.CompactColima(ctx, profile, func(text string) { a.emit("disk-compact", text) })
+}
