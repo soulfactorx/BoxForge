@@ -88,7 +88,13 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     showCli(inside(`ls -la ${shq(root + (dir === "/" ? "" : dir) || "/")}`));
     call<Entry[]>(`${kind}Files`, name, dir).then(
       (l) => !stale && setEntries(l ?? []),
-      (e) => !stale && setError(e.message),
+      (e) =>
+        !stale &&
+        setError(
+          /deadline exceeded|did not come in time/i.test(e.message)
+            ? `${e.message}\n\n→ 제때 목록을 받지 못했습니다. 보통은 작은 도우미 컨테이너가 바로 목록을 읽는데, 그게 안 되면 폴더 안의 모든 파일을 통째로 받아 보는 느린 방법을 쓰고, 큰 볼륨은 시간 안에 끝나지 않습니다. busybox나 alpine 이미지를 받아 두면(docker pull busybox) 그 이미지로 빠르게 읽습니다.`
+            : e.message,
+        ),
     );
     return () => {
       stale = true;

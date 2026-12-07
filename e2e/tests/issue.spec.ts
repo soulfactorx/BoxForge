@@ -48,7 +48,11 @@ test("issue report from the right-click menu: the place, the commands, secrets h
   await expect(page.getByTestId("cli")).toContainText("# GitHub 이슈 등록: https://github.com/soulfactorx/BoxForge/issues/new (bug)");
   const opened: string[] = await page.evaluate(() => (window as any).__opened);
   expect(opened).toHaveLength(1);
+  // The desktop app opens no address with any of these in it (the body
+  // has "(" and "`" in it): they go as %XX.
+  expect(opened[0]).not.toMatch(/[;|`$\\<>*{}[\]()~! \t\n\r]/);
   const url = new URL(opened[0]);
+  expect(url.searchParams.get("body")).toContain("- 화면: 볼륨 (`volumes`)");
   expect(url.origin + url.pathname).toBe("https://github.com/soulfactorx/BoxForge/issues/new");
   expect(url.searchParams.get("labels")).toBe("bug");
   expect(url.searchParams.get("title")).toMatch(/^\[버그\] 볼륨/);

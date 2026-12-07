@@ -110,7 +110,7 @@ func (s volumes) helper(ctx context.Context, name, mode string, flags ...string)
 		return nil, err
 	}
 	s.sweep(ctx)
-	args := append([]string{"run", "--rm", "--pull", "never", "--network", "none", "--label", helperLabel + "=1"}, flags...)
+	args := append([]string{"run", "--rm", "--pull", "never", "--network", "none", "--label", helperLabel + "=1", "--user", "0:0"}, flags...)
 	return append(args, "-v", name+":"+mount+mode, "--entrypoint", "", img), nil
 }
 

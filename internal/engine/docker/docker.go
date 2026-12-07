@@ -1095,10 +1095,18 @@ func (v volumes) helperMode(ctx context.Context, name string, entrypoint []strin
 	if err != nil {
 		return "", nil, err
 	}
+	return v.helperFrom(ctx, img, name, entrypoint, mode)
+}
+
+// helperFrom is helperMode with the image given.
+func (v volumes) helperFrom(ctx context.Context, img, name string, entrypoint []string, mode string) (string, func(), error) {
 	suffix := make([]byte, 6)
 	_, _ = rand.Read(suffix)
 	created, err := v.cli.ContainerCreate(ctx,
-		&container.Config{Image: img, Entrypoint: entrypoint, Cmd: []string{}, NetworkDisabled: true},
+		// As root, whatever user the image names: a database image runs as
+		// its own user, who may not open the volume's top folder (and
+		// then the listing falls back to the archive of the whole volume).
+		&container.Config{Image: img, User: "0:0", Entrypoint: entrypoint, Cmd: []string{}, NetworkDisabled: true},
 		&container.HostConfig{Binds: []string{name + ":" + helperMount + mode}, NetworkMode: "none"},
 		nil, nil, engine.HelperPrefix+hex.EncodeToString(suffix))
 	if err != nil {
@@ -1211,8 +1219,23 @@ func (v volumes) untar(ctx context.Context, id, dir string, r io.Reader) error {
 }
 
 func (v volumes) Files(ctx context.Context, name, p string) ([]engine.FileEntry, error) {
+	img, err := v.helperImage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := v.filesWith(ctx, img, name, p)
+	if errors.Is(err, context.DeadlineExceeded) {
+		// Only the archive way is this slow: it carries everything under
+		// the folder, and a big volume does not fit in the time.
+		err = fmt.Errorf("the folder's list did not come in time: the helper image %s could not list it, and the slow way carries everything in it (%w)", img, err)
+	}
+	return list, err
+}
+
+// filesWith lists a folder of a volume with a helper made from img.
+func (v volumes) filesWith(ctx context.Context, img, name, p string) ([]engine.FileEntry, error) {
 	dir := inVolume(p)
-	id, remove, err := v.helper(ctx, name, []string{"/bin/sh", "-c", listScript, "sh", dir})
+	id, remove, err := v.helperFrom(ctx, img, name, []string{"/bin/sh", "-c", listScript, "sh", dir}, ":ro")
 	if err != nil {
 		return nil, err
 	}

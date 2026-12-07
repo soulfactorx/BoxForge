@@ -190,8 +190,21 @@ export function on(event: string, cb: Listener): () => void {
 
 /** Opens a URL in the user's browser. */
 export function openURL(url: string) {
+  url = openable(url);
   if (w.runtime?.BrowserOpenURL) w.runtime.BrowserOpenURL(url);
   else window.open(url, "_blank", "noopener");
+}
+
+/**
+ * The desktop app drops, without a word, a URL with any of ;|`$\<>*{}[]()~!
+ * or a space in it (it reads them as a shell's). encodeURIComponent leaves
+ * ()!~*' as they are, so a report with "(" in it opened nothing; after the
+ * host they are written the %XX way, which means the same.
+ */
+export function openable(url: string): string {
+  const at = url.indexOf("/", url.indexOf("//") + 2);
+  if (at < 0) return url;
+  return url.slice(0, at) + url.slice(at).replace(/[;|`$\\<>*{}[\]()~!' \t\n\r]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"));
 }
 
 /** Whether the page is in the desktop app's window (not a browser). */

@@ -252,3 +252,49 @@ func TestChownLive(t *testing.T) {
 		t.Fatalf("the file in it: owner %d", sys.Uid)
 	}
 }
+
+// TestVolumeFilesAsImageUserLive: a volume whose top folder only root may
+// open (a database's) is listed with a helper whose image runs as another
+// user, and the list comes from the quick way, not the archive of it all.
+func TestVolumeFilesAsImageUserLive(t *testing.T) {
+	img := os.Getenv("BOXFORGE_DOCKER_IMAGE")
+	if img == "" {
+		t.Skip("BOXFORGE_DOCKER_IMAGE is not set")
+	}
+	run := func(stdin string, args ...string) {
+		cmd := exec.Command("docker", args...)
+		cmd.Stdin = strings.NewReader(stdin)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("docker %v: %v\n%s", args, err, out)
+		}
+	}
+	clean := func() {
+		_ = exec.Command("docker", "volume", "rm", "-f", "bfk-files-own").Run()
+		_ = exec.Command("docker", "rmi", "-f", "bfk-nobody").Run()
+	}
+	clean()
+	t.Cleanup(clean)
+	run("", "run", "--rm", "-v", "bfk-files-own:/v", img, "sh", "-c", "mkdir -p /v/dbs && echo x > /v/dbs/spfile.ora && chmod 700 /v")
+	run("FROM "+img+"\nUSER nobody\n", "build", "-q", "-t", "bfk-nobody", "-")
+	rt, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := rt.Volumes().(volumes)
+	list, err := v.filesWith(context.Background(), "bfk-nobody", "bfk-files-own", "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Name != "dbs" || list[0].Kind != "dir" {
+		t.Fatalf("listed %+v", list)
+	}
+	// The quick way: the archive gives a folder no size of its own.
+	id, remove, err := v.helperFrom(context.Background(), "bfk-nobody", "bfk-files-own", []string{"/bin/sh", "-c", listScript, "sh", inVolume("/dbs")}, ":ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remove()
+	if _, ok := v.listByScript(context.Background(), id); !ok {
+		t.Fatal("the listing script did not run as root")
+	}
+}
