@@ -2,6 +2,10 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.48.9
+
+- 고침: 0.48.8에서도 Windows에서 내보낸 컨테이너를 Mac에서 가져오면 여전히 "invalid volume specification: 'C:/Users/…'"가 났습니다(soulfactorx/BoxForge#1). 내보낸 파일에 같은 폴더가 `C:/Users/…`와 `C:\Users\…` 두 가지로 적혀 있어서, 경로를 바꿔 다시 만들 때 한 자리에 폴더가 두 번 붙어 거절됐습니다. 이제 컨테이너 안의 같은 자리에 붙는 폴더는 한 번만 붙입니다. 전에 내보낸 파일을 그대로 다시 가져오면 됩니다(새로 내보낼 필요 없음).
+
 ## 0.48.8
 
 - 고침: Windows에서 내보낸 컨테이너를 Mac(colima)에서 가져오면 "invalid volume specification: 'C:/Users/…:/app/apps:rw'"로 컨테이너를 만들지 못했습니다(soulfactorx/BoxForge#1). Windows에서 연결한 폴더 경로(`C:/…`)를 Linux · Mac의 엔진은 쓸 수 없습니다.

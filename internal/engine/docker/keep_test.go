@@ -319,7 +319,8 @@ func TestCreateFromWindowsLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	// As Windows' engine described it.
-	text := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(string(raw)), `"/tmp:/app/apps:rw"`, `"C:/Users/07912/apps:/app/apps:rw"`), `"Source": "/tmp"`, `"Source": "C:/Users/07912/apps"`)
+	// Its mounts name the folder the Windows way (C:\\…), its binds as given.
+	text := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(string(raw)), `"/tmp:/app/apps:rw"`, `"C:/Users/07912/apps:/app/apps:rw"`), `"Source": "/tmp"`, `"Source": "C:\\\\Users\\\\07912\\\\apps"`)
 	text = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(text, "["), "]"), `"/bfk-win-a"`, `"/bfk-win-b"`)
 	rt, err := Connect("")
 	if err != nil {
@@ -329,7 +330,7 @@ func TestCreateFromWindowsLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(notes, "bind-moved:C:/Users/07912/apps=/mnt/c/Users/07912/apps") || slices.Contains(notes, "bind:C:/Users/07912/apps") {
+	if !slices.Contains(notes, "bind-moved:C:/Users/07912/apps=/mnt/c/Users/07912/apps") || slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, "bind:") }) {
 		t.Fatalf("notes %v", notes)
 	}
 	got, _ := exec.Command("docker", "inspect", "-f", "{{json .HostConfig.Binds}}", "bfk-win-b").Output()

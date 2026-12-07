@@ -544,16 +544,22 @@ func (c containers) CreateFrom(ctx context.Context, inspect []byte, img string) 
 	notes = append(notes, more...)
 	host.NetworkMode = container.NetworkMode(j.primary)
 	host.Links, host.VolumesFrom = nil, nil
-	named := map[string]bool{}
+	// What is already mounted, by source and by where it goes in: a mount
+	// listed again among in.Mounts may name its source another way (the
+	// bind C:/x, the mount C:\\x), and twice at one place is refused.
+	named, inside := map[string]bool{}, map[string]bool{}
 	for _, b := range host.Binds {
-		if src, _, ok := splitWindowsBind(b); ok {
-			named[src] = true // C:/x:/in, not "C"
-			continue
+		src, rest, ok := splitWindowsBind(b)
+		if !ok {
+			src, rest, _ = strings.Cut(b, ":")
+			rest = ":" + rest
 		}
-		named[strings.SplitN(b, ":", 2)[0]] = true
+		named[src] = true
+		inside[path.Clean(strings.SplitN(strings.TrimPrefix(rest, ":"), ":", 2)[0])] = true
 	}
 	for _, m := range host.Mounts {
 		named[m.Source] = true
+		inside[path.Clean(m.Target)] = true
 	}
 	ro := func(rw bool) string {
 		if rw {
@@ -568,10 +574,10 @@ func (c containers) CreateFrom(ctx context.Context, inspect []byte, img string) 
 			notes = append(notes, "bind:"+m.Source)
 			// Docker lists a container's folders in HostConfig.Binds;
 			// Kiri's engine only among its mounts: taken from there.
-			if !named[m.Source] {
+			if !named[m.Source] && !inside[path.Clean(m.Destination)] {
 				host.Binds = append(host.Binds, m.Source+":"+m.Destination+ro(m.RW))
 			}
-		case m.Type == "volume" && m.Name != "" && !named[m.Name]:
+		case m.Type == "volume" && m.Name != "" && !named[m.Name] && !inside[path.Clean(m.Destination)]:
 			// A volume the image asked for, with a name the engine made
 			// up (or one Kiri's engine lists only here): named here, so
 			// that the copy uses the copied data.
@@ -615,11 +621,17 @@ func (c containers) CreateFrom(ctx context.Context, inspect []byte, img string) 
 		moved := toEnginePaths(host)
 		if created2, err2 := c.cli.ContainerCreate(ctx, cfg, host, j.networking(), nil, strings.TrimPrefix(in.Name, "/")); err2 == nil {
 			created, err = created2, nil
+			now := map[string]bool{}
+			for _, to := range moved {
+				now[to] = true
+			}
 			kept := notes[:0]
 			for _, n := range notes {
-				if _, ok := moved[strings.TrimPrefix(n, "bind:")]; !ok || !strings.HasPrefix(n, "bind:") {
-					kept = append(kept, n)
+				// The note on the folder as it was, in either spelling.
+				if to, ok := windowsPath(strings.TrimPrefix(n, "bind:")); ok && strings.HasPrefix(n, "bind:") && now[to] {
+					continue
 				}
+				kept = append(kept, n)
 			}
 			notes = kept
 			for from, to := range moved {
