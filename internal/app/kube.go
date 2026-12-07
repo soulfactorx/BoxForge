@@ -159,7 +159,7 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 	stdout, stderr, code, err := a.eng().Containers().Output(ctx, kubeContainer, append([]string{"kubectl"}, args...), stdin)
 	// The cluster's container is restarting (k3s restarts itself, or the
 	// engine is bringing it back): it is back in a few seconds.
-	for i := 0; i < 15 && restarting(err, stderr); i++ {
+	for i := 0; i < 15 && restarting(err, stderr+stdout); i++ {
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
@@ -186,7 +186,8 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 }
 
 // restarting reports whether a command failed because the container was
-// stopped for a moment.
+// stopped for a moment. The engine says so in the command's output (with
+// code 126), or as the error.
 func restarting(err error, stderr string) bool {
 	msg := stderr
 	if err != nil {
