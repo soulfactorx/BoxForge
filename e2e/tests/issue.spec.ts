@@ -43,6 +43,9 @@ test("issue report from the right-click menu: the place, the commands, secrets h
   await dlg.getByText(/최근 명령 \d+개 넣기/).click();
   await expect(body).not.toHaveValue(/## 최근 명령/);
 
+  // Without the screenshot: the body is what goes on the clipboard.
+  await dlg.getByTestId("issue-image-0").getByRole("button", { name: "빼기" }).click();
+  await expect(dlg.getByTestId("issue-image-0")).toHaveCount(0);
   await dlg.getByRole("button", { name: "GitHub에 이슈 쓰기" }).click();
   await expect(dlg.getByTestId("issue-sent")).toContainText("GitHub 이슈 쓰기 화면을 열었습니다");
   await expect(page.getByTestId("cli")).toContainText("# GitHub 이슈 등록: https://github.com/soulfactorx/BoxForge/issues/new (bug)");
@@ -67,4 +70,67 @@ test("issue report: the right-click of a field is the browser's own", async ({ p
   const field = page.locator("input").first();
   await field.click({ button: "right" });
   await expect(page.getByTestId("issue-menu")).toHaveCount(0);
+});
+
+// Pictures: the screen as it was when the report was asked for (without
+// the menu), and images pasted or chosen; the first goes on the clipboard
+// when GitHub's page opens, each can be copied or saved.
+test("issue report: a screenshot of the screen, images added, copied for pasting into GitHub", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__opened = [];
+    window.open = ((url: string) => ((window as any).__opened.push(url), null)) as any;
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await go(page, "images");
+  await page.getByTestId("nav-volumes").click({ button: "right" });
+  await page.getByTestId("issue-menu").getByRole("menuitem", { name: "여기 버그 신고…" }).click();
+  const dlg = page.getByTestId("issue-dialog");
+  const first = dlg.getByTestId("issue-image-0");
+  await expect(first).toContainText("지금 화면", { timeout: 20_000 });
+  // A real picture of the window, at its size.
+  const size = await first.locator("img").evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    return [img.naturalWidth, img.naturalHeight];
+  });
+  expect(size).toEqual(await page.evaluate(() => [window.innerWidth, window.innerHeight]));
+  await expect(dlg.getByTestId("issue-body")).toHaveValue(/## 스크린샷\n\n<!-- 이미지 1개/);
+
+  // A file chosen, and one pasted (a JPEG, made PNG).
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await dlg.getByTestId("issue-image-input").setInputFiles({ name: "mine.png", mimeType: "image/png", buffer: png });
+  await expect(dlg.getByTestId("issue-image-1")).toContainText("mine.png");
+  await dlg.getByLabel("무엇이 잘못됐나요?").evaluate(async (el, b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 4;
+    const jpeg: Blob = await new Promise((ok) => canvas.toBlob((b) => ok(b!), "image/jpeg"));
+    const data = new DataTransfer();
+    data.items.add(new File([jpeg], "pasted.jpg", { type: "image/jpeg" }));
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    return bytes.length;
+  }, png.toString("base64"));
+  await expect(dlg.getByTestId("issue-image-2")).toContainText("pasted.jpg");
+  await expect(dlg.getByTestId("issue-body")).toHaveValue(/<!-- 이미지 3개/);
+  await dlg.getByTestId("issue-image-1").getByRole("button", { name: "빼기" }).click();
+  await expect(dlg.getByTestId("issue-body")).toHaveValue(/<!-- 이미지 2개/);
+
+  await dlg.getByLabel("무엇이 잘못됐나요?").fill("목록이 비어 보입니다");
+  await dlg.getByRole("button", { name: "GitHub에 이슈 쓰기" }).click();
+  await expect(dlg.getByTestId("issue-sent")).toContainText("첫 번째 이미지를 클립보드에 복사했으니");
+  const clip = async () =>
+    page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const blob = await item.getType("image/png");
+      const bmp = await createImageBitmap(blob);
+      return [bmp.width, bmp.height];
+    });
+  expect(await clip()).toEqual(size);
+  // The next one, copied by its button: the pasted JPEG, as a PNG.
+  await dlg.getByTestId("issue-image-1").getByRole("button", { name: "복사" }).click();
+  await expect(dlg.getByTestId("issue-image-note")).toContainText("이미지 2을(를) 클립보드에 복사했습니다");
+  expect(await clip()).toEqual([4, 4]);
+  // Saved: the browser downloads it.
+  const [dl] = await Promise.all([page.waitForEvent("download"), dlg.getByTestId("issue-image-0").getByRole("button", { name: "파일로 저장" }).click()]);
+  expect(dl.suggestedFilename()).toBe("boxforge-issue-1.png");
 });

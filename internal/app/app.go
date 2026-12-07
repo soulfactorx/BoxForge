@@ -1925,3 +1925,22 @@ func copyHostPath(ctx context.Context, src, dst engine.Runtime, p string, say fu
 	giveToUser(ctx, dst, fresh)
 	return "folder-made:" + p, nil
 }
+
+// SaveIssueImage writes an image of a bug report (PNG, as base64) into the
+// Downloads folder, for dragging onto GitHub's issue page, and says where.
+// The desktop window can't hand the browser a file the way a page can.
+func (a *App) SaveIssueImage(data string) (string, error) {
+	png, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return "", err
+	}
+	if len(png) > 20<<20 || !bytes.HasPrefix(png, []byte("\x89PNG\r\n\x1a\n")) {
+		return "", errors.New("that is not a PNG image of at most 20 MB")
+	}
+	dir, err := downloads()
+	if err != nil {
+		return "", err
+	}
+	target := freePath(dir, "boxforge-issue-"+time.Now().Format("20060102-150405")+".png")
+	return target, os.WriteFile(target, png, 0o644)
+}

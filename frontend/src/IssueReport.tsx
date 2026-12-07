@@ -4,8 +4,9 @@
 // to GitHub (their own sign-in, in the browser). The issue is public:
 // values of keys, tokens and passwords are taken out, and nothing is sent
 // unread.
-import { useEffect, useState } from "react";
-import { call, openURL } from "./bridge";
+import { useEffect, useRef, useState } from "react";
+import { call, inWindow, openURL } from "./bridge";
+import { asPng, base64, copyImage, imagesIn, makeShot, shootScreen, type Shot } from "./shot";
 import { Dialog } from "./ui";
 import { issueURL, reportBody, reportTitle, spotOf, type Spot } from "./issue";
 
@@ -34,7 +35,14 @@ const ownMenu = "input, textarea, select, [contenteditable], .xterm, [data-own-m
 
 export default function IssueReport(props: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; spot: Spot } | null>(null);
-  const [open, setOpen] = useState<{ kind: "bug" | "idea"; spot: Spot } | null>(null);
+  const [open, setOpen] = useState<{ kind: "bug" | "idea"; spot: Spot; screen: Promise<Blob> } | null>(null);
+  // The screen as it is when the report is asked for (the menu left out).
+  const report = (kind: "bug" | "idea", spot: Spot) => {
+    const screen = shootScreen();
+    screen.catch(() => {});
+    setOpen({ kind, spot, screen });
+    setMenu(null);
+  };
 
   useEffect(() => {
     const onMenu = (e: MouseEvent) => {
@@ -68,20 +76,20 @@ export default function IssueReport(props: Props) {
               복사
             </button>
           )}
-          <button type="button" role="menuitem" onClick={() => (setOpen({ kind: "bug", spot: menu.spot }), setMenu(null))}>
+          <button type="button" role="menuitem" onClick={() => report("bug", menu.spot)}>
             여기 버그 신고…
           </button>
-          <button type="button" role="menuitem" onClick={() => (setOpen({ kind: "idea", spot: menu.spot }), setMenu(null))}>
+          <button type="button" role="menuitem" onClick={() => report("idea", menu.spot)}>
             여기 개선 제안…
           </button>
         </div>
       )}
-      {open && <IssueDialog {...props} kind={open.kind} spot={open.spot} onClose={() => setOpen(null)} />}
+      {open && <IssueDialog {...props} kind={open.kind} spot={open.spot} screen={open.screen} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; onClose: () => void }) {
+function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; screen: Promise<Blob>; onClose: () => void }) {
   const [kind, setKind] = useState(props.kind);
   const [what, setWhat] = useState("");
   const [expected, setExpected] = useState("");
@@ -91,9 +99,54 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; onClose:
   const [edited, setEdited] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [sent, setSent] = useState("");
+  const [shots, setShots] = useState<Shot[]>([]);
+  const [shooting, setShooting] = useState(true);
+  const [shotNote, setShotNote] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     call<Info>("IssueInfo").then(setInfo, () => {});
+    let gone = false;
+    props.screen.then(
+      (b) => !gone && setShots((l) => [makeShot("screen", b), ...l]),
+      (e) => !gone && setShotNote(`화면을 찍지 못했습니다: ${e?.message ?? e}. 직접 찍은 스크린샷을 붙여넣거나 끌어다 놓으세요.`),
+    ).finally(() => !gone && setShooting(false));
+    return () => {
+      gone = true;
+    };
   }, []);
+  const add = async (files: File[]) => {
+    for (const f of files) {
+      try {
+        const png = await asPng(f);
+        setShots((l) => [...l, makeShot(f.name || "image.png", png)]);
+      } catch {
+        setShotNote(`${f.name}: 이미지로 읽지 못했습니다.`);
+      }
+    }
+  };
+  const copyShot = (s: Shot, n: number) =>
+    copyImage(s.blob).then(
+      () => setShotNote(`이미지 ${n}을(를) 클립보드에 복사했습니다. GitHub 본문의 "스크린샷" 아래에 붙여넣으세요(Ctrl+V · ⌘V).`),
+      (e) => setShotNote(`이미지를 복사하지 못했습니다(${e.message}). "파일로 저장"한 뒤 GitHub 본문에 끌어다 놓으세요.`),
+    );
+  const saveShot = async (s: Shot, n: number) => {
+    if (inWindow()) {
+      try {
+        const where = await call<string>("SaveIssueImage", await base64(s.blob));
+        setShotNote(`저장했습니다: ${where} — 이 파일을 GitHub 본문에 끌어다 놓으세요.`);
+      } catch (e: any) {
+        setShotNote(`저장하지 못했습니다: ${e.message}`);
+      }
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = s.url;
+    a.download = `boxforge-issue-${n}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setShotNote(`내려받았습니다: boxforge-issue-${n}.png — 이 파일을 GitHub 본문에 끌어다 놓으세요.`);
+  };
 
   const env: Record<string, string> = {
     BoxForge: info ? `${info.version} (${info.mode === "server" ? "웹 서버" : "데스크톱 앱"})` : "",
@@ -105,25 +158,53 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; onClose:
   };
   const body =
     edited ??
-    reportBody({ kind, what, expected, spot: props.spot, commands: props.history.slice(-15), error: props.error, env, withCommands, withHtml });
+    reportBody({ kind, what, expected, spot: props.spot, commands: props.history.slice(-15), error: props.error, env, withCommands, withHtml, images: shots.length });
   const shownTitle = title ?? reportTitle(kind, props.spot, what);
   const repo = info?.repo ?? "soulfactorx/BoxForge";
 
   const send = async () => {
     const { url, whole } = issueURL(repo, kind, shownTitle, body);
-    await navigator.clipboard?.writeText(body).catch(() => {});
+    // The clipboard first, while it is still the click: the body when it
+    // didn't fit in the address, else the first image.
+    const image = whole && shots.length > 0;
+    const copied = image ? copyImage(shots[0].blob).then(() => true, () => false) : navigator.clipboard?.writeText(body).then(() => true, () => false);
     props.showCli(`# GitHub 이슈 등록: https://github.com/${repo}/issues/new (${kind === "bug" ? "bug" : "enhancement"})`);
     openURL(url);
+    const ok = await copied;
+    setShotNote("");
+    const more = shots.length > 1 ? " 나머지 이미지는 아래의 \"복사\" 버튼으로 하나씩 복사해 붙여넣으세요." : "";
     setSent(
-      whole
-        ? "브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 내용이 채워져 있으니 확인하고 \"Create\"를 누르세요. (GitHub에 로그인돼 있어야 합니다. 내용은 클립보드에도 복사했습니다.)"
-        : "브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 보고서가 길어 본문은 클립보드에 복사했으니, 본문 칸의 안내 줄을 지우고 붙여넣은(Ctrl+V) 뒤 \"Create\"를 누르세요.",
+      !whole
+        ? `브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 보고서가 길어 본문은 클립보드에 복사했으니, 본문 칸의 안내 줄을 지우고 붙여넣은(Ctrl+V · ⌘V) 뒤 "Create"를 누르세요.${shots.length ? " 그다음 아래의 \"복사\" 버튼으로 이미지를 하나씩 복사해 붙여넣으세요." : ""}`
+        : image && ok
+          ? `브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 내용이 채워져 있습니다. 첫 번째 이미지를 클립보드에 복사했으니 본문의 "스크린샷" 아래에 붙여넣으세요(Ctrl+V · ⌘V).${more} 확인하고 "Create"를 누르세요. (GitHub에 로그인돼 있어야 합니다.)`
+          : image
+            ? `브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 내용이 채워져 있습니다. 이미지는 아래의 "복사"나 "파일로 저장"으로 본문의 "스크린샷" 아래에 넣으세요. 확인하고 "Create"를 누르세요.`
+            : "브라우저에 GitHub 이슈 쓰기 화면을 열었습니다. 내용이 채워져 있으니 확인하고 \"Create\"를 누르세요. (GitHub에 로그인돼 있어야 합니다. 내용은 클립보드에도 복사했습니다.)",
     );
   };
 
   return (
     <Dialog title={kind === "bug" ? "버그 신고" : "개선 제안"} onClose={props.onClose} wide>
-      <div data-issue data-testid="issue-dialog">
+      <div
+        data-issue
+        data-testid="issue-dialog"
+        onPaste={(e) => {
+          const files = imagesIn(e.clipboardData);
+          if (files.length) {
+            e.preventDefault();
+            add(files);
+          }
+        }}
+        onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+        onDrop={(e) => {
+          const files = imagesIn(e.dataTransfer);
+          if (files.length) {
+            e.preventDefault();
+            add(files);
+          }
+        }}
+      >
         <div className="issue-kind" role="radiogroup" aria-label="종류">
           <label>
             <input type="radio" name="issue-kind" checked={kind === "bug"} onChange={() => (setKind("bug"), setEdited(null))} /> 버그
@@ -159,6 +240,54 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; onClose:
         <label className="check">
           <input type="checkbox" checked={withHtml} onChange={(e) => (setWithHtml(e.target.checked), setEdited(null))} /> 누른 곳의 화면 구조(HTML) 넣기
         </label>
+        <div className="issue-field" data-testid="issue-images">
+          <span>스크린샷 · 이미지</span>
+          <div className="issue-shots">
+            {shooting && <span className="muted">화면을 찍는 중…</span>}
+            {shots.map((s, i) => (
+              <figure key={s.id} className="issue-shot" data-testid={`issue-image-${i}`}>
+                <a href={s.url} target="_blank" rel="noreferrer" onClick={(e) => (e.preventDefault(), window.open(s.url, "_blank"))}>
+                  <img src={s.url} alt={s.name === "screen" ? "지금 화면" : s.name} />
+                </a>
+                <figcaption>
+                  {i + 1}. {s.name === "screen" ? "지금 화면" : s.name}
+                </figcaption>
+                <div className="issue-shot-actions">
+                  <button type="button" onClick={() => copyShot(s, i + 1)}>
+                    복사
+                  </button>
+                  <button type="button" onClick={() => saveShot(s, i + 1)}>
+                    파일로 저장
+                  </button>
+                  <button type="button" onClick={() => setShots((l) => l.filter((x) => x.id !== s.id))}>
+                    빼기
+                  </button>
+                </div>
+              </figure>
+            ))}
+          </div>
+          <div className="issue-shot-bar">
+            <button type="button" onClick={() => picker.current?.click()}>
+              이미지 추가…
+            </button>
+            <span className="muted">직접 찍은 스크린샷은 이 창에 붙여넣거나(Ctrl+V · ⌘V) 끌어다 놓아도 됩니다. 이미지는 화면에 보이는 그대로 올라가니(가리지 않음), 남기기 싫은 것이 보이면 빼세요.</span>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              aria-label="넣을 이미지"
+              data-testid="issue-image-input"
+              onChange={(e) => (add(Array.from(e.target.files ?? [])), (e.target.value = ""))}
+            />
+          </div>
+          {shotNote && (
+            <p className="note" role="status" data-testid="issue-image-note">
+              {shotNote}
+            </p>
+          )}
+        </div>
         <label className="issue-field">
           <span>제목</span>
           <input className="field" value={shownTitle} onChange={(e) => setTitle(e.target.value)} aria-label="이슈 제목" />

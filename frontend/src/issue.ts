@@ -103,6 +103,8 @@ export interface Report {
   env: Record<string, string>;
   withCommands: boolean;
   withHtml: boolean;
+  /** How many images go with it (pasted under its own heading). */
+  images?: number;
 }
 
 /** The issue's body: markdown, sections a reader (or Claude) can go by. */
@@ -120,6 +122,7 @@ export function reportBody(r: Report): string {
   if (s.selected) lines.push(`- 선택한 글: ${s.selected}`);
   lines.push("", "<details><summary>그 자리의 글</summary>", "", "```text", s.text, "```", "</details>", "");
   if (r.withHtml) lines.push("<details><summary>그 자리의 HTML (일부)</summary>", "", "```html", s.html, "```", "</details>", "");
+  if (r.images) lines.push("## 스크린샷", "", `<!-- 이미지 ${r.images}개: 이 줄 아래에 붙여넣으세요(Ctrl+V · ⌘V) -->`, "");
   if (r.error) lines.push("## 마지막 오류", "", "```text", r.error, "```", "");
   if (r.withCommands && r.commands.length) lines.push("## 최근 명령 (하단 표시줄 기록, 오래된 것부터)", "", "```sh", ...r.commands, "```", "");
   lines.push("## 환경", "");

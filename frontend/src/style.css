@@ -1419,6 +1419,13 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .issue-kind { display: flex; gap: 16px; margin-bottom: 6px; }
 .issue-kind label { display: flex; gap: 6px; align-items: center; }
 .issue-field { display: grid; gap: 4px; margin-top: 12px; }
+.issue-shots { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.issue-shot { margin: 0; width: 180px; display: grid; gap: 4px; }
+.issue-shot img { width: 180px; max-height: 120px; object-fit: contain; border: 1px solid var(--border, #ccc); border-radius: 6px; background: var(--bg-soft, transparent); }
+.issue-shot figcaption { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.issue-shot-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.issue-shot-actions button { padding: 2px 8px; font-size: 12px; }
+.issue-shot-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .issue-field > span { font-weight: 600; font-size: 13px; }
 .issue-field textarea { resize: vertical; }
 .issue-field textarea.mono { font-size: 12px; }
