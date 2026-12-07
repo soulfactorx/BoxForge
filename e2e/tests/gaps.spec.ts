@@ -108,3 +108,28 @@ test("company certificates: the ones added are listed; one saved though the engi
   await page.getByRole("dialog").getByRole("button", { name: "추가", exact: true }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("not a certificate");
 });
+
+// An engine with no small image (a Mac's colima with only Oracle's): the
+// helper image is fetched first, said so, and then the list comes.
+test("looking inside a volume fetches the helper image first when the engine has none", async ({ page }) => {
+  sh(`docker volume create bfe2e-helper`);
+  sh(`docker run --rm -v bfe2e-helper:/v ${ALPINE} sh -c "echo x > /v/inside.txt"`);
+  let pulled = 0;
+  await page.route("**/api/call/VolumeHelperMissing", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: pulled === 0 }) }));
+  await page.route("**/api/call/PullVolumeHelper", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 800));
+    pulled++;
+    r.fulfill({ contentType: "application/json", body: JSON.stringify({ result: "busybox:latest" }) });
+  });
+  await open(page);
+  await go(page, "volumes");
+  await page.locator("tr", { hasText: "bfe2e-helper" }).getByRole("button", { name: /파일 보기|내용 보기/ }).click();
+  const note = page.getByTestId("volume-helper");
+  await expect(note).toContainText("작은 도우미 이미지(busybox, 약 2MB)가 필요한데 이 엔진에 없어서 받고 있습니다");
+  await expect(page.getByTestId("cli")).toContainText("docker pull busybox");
+  await expect(note).toContainText("도우미 이미지 busybox:latest를 받았습니다");
+  await expect(page.getByTestId("file-inside.txt")).toBeVisible();
+  expect(pulled).toBe(1);
+  await page.keyboard.press("Escape");
+  sh(`docker volume rm -f bfe2e-helper`, true);
+});

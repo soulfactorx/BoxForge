@@ -23,6 +23,7 @@ import (
 	"github.com/docker/docker/api/types/events"
 	"github.com/docker/docker/api/types/filters"
 	"github.com/docker/docker/api/types/image"
+	"github.com/docker/docker/api/types/mount"
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/api/types/volume"
 	"github.com/docker/docker/client"
@@ -545,6 +546,10 @@ func (c containers) CreateFrom(ctx context.Context, inspect []byte, img string) 
 	host.Links, host.VolumesFrom = nil, nil
 	named := map[string]bool{}
 	for _, b := range host.Binds {
+		if src, _, ok := splitWindowsBind(b); ok {
+			named[src] = true // C:/x:/in, not "C"
+			continue
+		}
 		named[strings.SplitN(b, ":", 2)[0]] = true
 	}
 	for _, m := range host.Mounts {
@@ -601,11 +606,92 @@ func (c containers) CreateFrom(ctx context.Context, inspect []byte, img string) 
 		host.ExtraHosts = host.ExtraHosts[:len(host.ExtraHosts)-1]
 		created, err = c.cli.ContainerCreate(ctx, cfg, host, j.networking(), nil, strings.TrimPrefix(in.Name, "/"))
 	}
+	if err != nil && windowsSources(host) {
+		// Made on Windows (Kiri, Docker Desktop), with folders such as
+		// C:/Users/…: an engine on Linux or a Mac takes "C" for a volume's
+		// name. The export carried those folders to /mnt/c/… (as an engine
+		// in WSL names them), and the import put them back there: pointed
+		// at them.
+		moved := toEnginePaths(host)
+		if created2, err2 := c.cli.ContainerCreate(ctx, cfg, host, j.networking(), nil, strings.TrimPrefix(in.Name, "/")); err2 == nil {
+			created, err = created2, nil
+			kept := notes[:0]
+			for _, n := range notes {
+				if _, ok := moved[strings.TrimPrefix(n, "bind:")]; !ok || !strings.HasPrefix(n, "bind:") {
+					kept = append(kept, n)
+				}
+			}
+			notes = kept
+			for from, to := range moved {
+				notes = append(notes, "bind-moved:"+from+"="+to)
+			}
+		}
+	}
 	if err != nil {
 		return "", notes, err
 	}
 	notes = append(notes, c.connectRest(ctx, created.ID, j)...)
 	return created.ID, notes, nil
+}
+
+// windowsPath is a folder of Windows (C:/…, C:\…) as an engine in WSL sees
+// it (/mnt/c/…); ok is false for any other.
+func windowsPath(p string) (string, bool) {
+	if len(p) < 3 || p[1] != ':' || (p[2] != '/' && p[2] != '\\') {
+		return "", false
+	}
+	d := p[0] | 0x20
+	if d < 'a' || d > 'z' {
+		return "", false
+	}
+	return path.Clean("/mnt/" + string(d) + strings.ReplaceAll(p[2:], "\\", "/")), true
+}
+
+// splitWindowsBind splits a bind "C:/x:/in:ro" into its Windows source
+// and the rest (":/in:ro").
+func splitWindowsBind(b string) (string, string, bool) {
+	if _, ok := windowsPath(b); !ok {
+		return "", "", false
+	}
+	i := strings.Index(b[2:], ":")
+	if i < 0 {
+		return "", "", false
+	}
+	return b[:2+i], b[2+i:], true
+}
+
+func windowsSources(host *container.HostConfig) bool {
+	for _, b := range host.Binds {
+		if _, _, ok := splitWindowsBind(b); ok {
+			return true
+		}
+	}
+	for _, m := range host.Mounts {
+		if _, ok := windowsPath(m.Source); ok && m.Type == mount.TypeBind {
+			return true
+		}
+	}
+	return false
+}
+
+// toEnginePaths turns the Windows folders of a container's binds into the
+// engine's paths, and says which became which.
+func toEnginePaths(host *container.HostConfig) map[string]string {
+	moved := map[string]string{}
+	for i, b := range host.Binds {
+		if src, rest, ok := splitWindowsBind(b); ok {
+			to, _ := windowsPath(src)
+			host.Binds[i] = to + rest
+			moved[src] = to
+		}
+	}
+	for i, m := range host.Mounts {
+		if to, ok := windowsPath(m.Source); ok && m.Type == mount.TypeBind {
+			moved[m.Source] = to
+			host.Mounts[i].Source = to
+		}
+	}
+	return moved
 }
 
 func (c containers) Sizes(ctx context.Context) (map[string]engine.Size, error) {

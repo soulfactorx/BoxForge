@@ -944,6 +944,50 @@ func (a *App) PruneNetworks() error {
 	return a.eng().Networks().Prune(ctx)
 }
 
+// helperRefs are the small image a look inside a volume is made from:
+// from Docker Hub, else from Google's copy of it.
+var helperRefs = []string{"busybox:latest", "mirror.gcr.io/library/busybox:latest"}
+
+// VolumeHelperMissing says whether the engine lacks a small image with a
+// shell (busybox, alpine) to look inside volumes with. Without one the
+// helper is made from another image, which may not list (a database's
+// runs as its own user, or has no shell), and the slow way carries the
+// whole volume: a big one doesn't finish.
+func (a *App) VolumeHelperMissing() (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	defer cancel()
+	list, err := a.eng().Images().List(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, im := range list {
+		for _, tag := range im.Tags {
+			if strings.Contains(tag, "busybox") || strings.Contains(tag, "alpine") {
+				return false, nil
+			}
+		}
+	}
+	return true, nil
+}
+
+// PullVolumeHelper downloads busybox for looking inside volumes, and says
+// which name it came by.
+func (a *App) PullVolumeHelper() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
+	defer cancel()
+	var first error
+	for _, ref := range helperRefs {
+		err := a.pull(ctx, ref)
+		if err == nil {
+			return ref, nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return "", first
+}
+
 // VolumeFiles lists one directory inside a volume; "/" is its top.
 func (a *App) VolumeFiles(name, dir string) ([]engine.FileEntry, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)

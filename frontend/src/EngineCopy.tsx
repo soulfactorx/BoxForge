@@ -149,6 +149,10 @@ export function explain(notes: string[]) {
     }
     if (kind === "folder-made") return `폴더 ${value} 를 같은 경로에 되살렸습니다.`;
     if (kind === "folder-kept") return `폴더 ${value} 는 이 엔진의 컴퓨터에 이미 있어서 그대로 두었습니다(같은 PC의 드라이브이거나 전에 가져온 것).`;
+    if (kind === "bind-moved") {
+      const [from, to] = value.split("=");
+      return `Windows의 폴더 ${from} 는 이 엔진에서 쓸 수 없는 경로라, 함께 담겨 온 폴더 ${to} 를 가리키게 했습니다. 다른 폴더를 쓰려면 컨테이너의 "설정 바꿔 다시 만들기"에서 경로를 고치세요.`;
+    }
     if (kind === "bind") return `내 PC의 폴더 ${value} 를 그대로 가리킵니다. 받는 쪽 엔진에서도 같은 경로가 보여야 합니다.`;
     return n;
   });

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -296,5 +297,43 @@ func TestVolumeFilesAsImageUserLive(t *testing.T) {
 	defer remove()
 	if _, ok := v.listByScript(context.Background(), id); !ok {
 		t.Fatal("the listing script did not run as root")
+	}
+}
+
+// TestCreateFromWindowsLive: a container made on Windows with a folder
+// C:/… is made on an engine on Linux (a Mac's colima) with that folder at
+// /mnt/c/…, where the import put it back.
+func TestCreateFromWindowsLive(t *testing.T) {
+	img := os.Getenv("BOXFORGE_DOCKER_IMAGE")
+	if img == "" {
+		t.Skip("BOXFORGE_DOCKER_IMAGE is not set")
+	}
+	clean := func() { _ = exec.Command("docker", "rm", "-f", "bfk-win-a", "bfk-win-b").Run() }
+	clean()
+	t.Cleanup(clean)
+	if out, err := exec.Command("docker", "create", "--name", "bfk-win-a", "-v", "/tmp:/app/apps:rw", img, "true").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	raw, err := exec.Command("docker", "inspect", "--type", "container", "bfk-win-a").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As Windows' engine described it.
+	text := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(string(raw)), `"/tmp:/app/apps:rw"`, `"C:/Users/07912/apps:/app/apps:rw"`), `"Source": "/tmp"`, `"Source": "C:/Users/07912/apps"`)
+	text = strings.ReplaceAll(strings.TrimSuffix(strings.TrimPrefix(text, "["), "]"), `"/bfk-win-a"`, `"/bfk-win-b"`)
+	rt, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, notes, err := rt.Containers().CreateFrom(context.Background(), []byte(text), img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(notes, "bind-moved:C:/Users/07912/apps=/mnt/c/Users/07912/apps") || slices.Contains(notes, "bind:C:/Users/07912/apps") {
+		t.Fatalf("notes %v", notes)
+	}
+	got, _ := exec.Command("docker", "inspect", "-f", "{{json .HostConfig.Binds}}", "bfk-win-b").Output()
+	if strings.TrimSpace(string(got)) != `["/mnt/c/Users/07912/apps:/app/apps:rw"]` {
+		t.Fatalf("binds %s", got)
 	}
 }

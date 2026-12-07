@@ -81,15 +81,45 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     if (picker.current) picker.current.value = "";
   };
 
+  // A look inside a volume is made from a small image with a shell. With
+  // none on the engine, busybox is fetched first, once, and said so: made
+  // from another image (a database's) the list may not come at all.
+  const [helper, setHelper] = useState<{ text: string; busy: boolean } | null>(null);
+  const helperAsked = useRef<Promise<void> | null>(null);
+  const helperReady = () => {
+    if (kind !== "Volume" || viewer()) return Promise.resolve();
+    helperAsked.current ??= (async () => {
+      if (!(await call<boolean>("VolumeHelperMissing").catch(() => false))) return;
+      setHelper({ busy: true, text: "볼륨 안을 보려면 작은 도우미 이미지(busybox, 약 2MB)가 필요한데 이 엔진에 없어서 받고 있습니다. 처음 한 번만 받습니다." });
+      showCli("docker pull busybox");
+      try {
+        const ref = await call<string>("PullVolumeHelper");
+        setHelper({ busy: false, text: `도우미 이미지 ${ref}를 받았습니다. 이제 볼륨 안을 바로 읽습니다.` });
+      } catch (e: any) {
+        setHelper({
+          busy: false,
+          text: `도우미 이미지(busybox)를 받지 못했습니다: ${e.message}\n다른 이미지로 읽어 보지만, 큰 볼륨은 오래 걸리거나 끝나지 않을 수 있습니다. 인터넷 연결을 확인하거나 이미지 화면에서 busybox나 alpine을 받아 두세요.`,
+        });
+      }
+    })();
+    return helperAsked.current;
+  };
+
   useEffect(() => {
     let stale = false;
     setEntries(null);
     setError("");
-    showCli(inside(`ls -la ${shq(root + (dir === "/" ? "" : dir) || "/")}`));
-    call<Entry[]>(`${kind}Files`, name, dir).then(
+    helperReady()
+      .then(() => {
+        if (stale) throw new Error("stale");
+        showCli(inside(`ls -la ${shq(root + (dir === "/" ? "" : dir) || "/")}`));
+        return call<Entry[]>(`${kind}Files`, name, dir);
+      })
+      .then(
       (l) => !stale && setEntries(l ?? []),
       (e) =>
         !stale &&
+        e.message !== "stale" &&
         setError(
           /deadline exceeded|did not come in time/i.test(e.message)
             ? `${e.message}\n\n→ 제때 목록을 받지 못했습니다. 보통은 작은 도우미 컨테이너가 바로 목록을 읽는데, 그게 안 되면 폴더 안의 모든 파일을 통째로 받아 보는 느린 방법을 쓰고, 큰 볼륨은 시간 안에 끝나지 않습니다. busybox나 alpine 이미지를 받아 두면(docker pull busybox) 그 이미지로 빠르게 읽습니다.`
@@ -162,6 +192,12 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             </span>
           )}
         </nav>
+        {helper && (
+          <p className={helper.busy ? "note" : "muted"} data-testid="volume-helper">
+            {helper.busy && <span className="spinner" />}
+            {helper.text}
+          </p>
+        )}
         {error && (
           <p className="warn" role="alert">
             {error}

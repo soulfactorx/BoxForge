@@ -2,6 +2,8 @@ package docker
 
 import (
 	"context"
+	"github.com/docker/docker/api/types/container"
+	"github.com/docker/docker/api/types/mount"
 	"os"
 	"os/exec"
 	"testing"
@@ -33,5 +35,31 @@ func TestOutputEndsWithTheCommandLive(t *testing.T) {
 		if err != nil || code != 3 || out != "said\n" {
 			t.Fatalf("stdin %q: %q, code %d, %v", stdin, out, code, err)
 		}
+	}
+}
+
+func TestWindowsBinds(t *testing.T) {
+	host := &container.HostConfig{
+		Binds:  []string{"C:/Users/me/apps:/app/apps:rw", `d:\data\x:/x`, "vol:/v", "/srv:/srv:ro"},
+		Mounts: []mount.Mount{{Type: mount.TypeBind, Source: `E:\logs`, Target: "/logs"}, {Type: mount.TypeVolume, Source: "C"}},
+	}
+	if !windowsSources(host) {
+		t.Fatal("no Windows source seen")
+	}
+	moved := toEnginePaths(host)
+	want := []string{"/mnt/c/Users/me/apps:/app/apps:rw", "/mnt/d/data/x:/x", "vol:/v", "/srv:/srv:ro"}
+	for i, b := range host.Binds {
+		if b != want[i] {
+			t.Errorf("bind %d: %q, want %q", i, b, want[i])
+		}
+	}
+	if host.Mounts[0].Source != "/mnt/e/logs" || host.Mounts[1].Source != "C" {
+		t.Errorf("mounts %+v", host.Mounts)
+	}
+	if moved["C:/Users/me/apps"] != "/mnt/c/Users/me/apps" || len(moved) != 3 {
+		t.Errorf("moved %v", moved)
+	}
+	if windowsSources(&container.HostConfig{Binds: []string{"/a:/b", "v:/c"}}) {
+		t.Error("a Linux bind taken for Windows'")
 	}
 }
