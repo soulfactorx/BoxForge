@@ -157,6 +157,16 @@ func (a *App) kubeContainer() *engine.Container {
 // failure carries kubectl's own message.
 func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string, error) {
 	stdout, stderr, code, err := a.eng().Containers().Output(ctx, kubeContainer, append([]string{"kubectl"}, args...), stdin)
+	// The cluster's container is restarting (k3s restarts itself, or the
+	// engine is bringing it back): it is back in a few seconds.
+	for i := 0; i < 15 && restarting(err, stderr); i++ {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		stdout, stderr, code, err = a.eng().Containers().Output(ctx, kubeContainer, append([]string{"kubectl"}, args...), stdin)
+	}
 	if err != nil {
 		return "", err
 	}
@@ -173,6 +183,16 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 		return stdout, fmt.Errorf("%s", kubectlError(msg))
 	}
 	return stdout, nil
+}
+
+// restarting reports whether a command failed because the container was
+// stopped for a moment.
+func restarting(err error, stderr string) bool {
+	msg := stderr
+	if err != nil {
+		msg = err.Error() + " " + stderr
+	}
+	return strings.Contains(msg, "cannot exec in a stopped state") || strings.Contains(msg, "is restarting, wait until")
 }
 
 // errSaidNothing is kubectl failing with what it said lost on the way.

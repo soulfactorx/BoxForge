@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -98,6 +99,24 @@ func TestKubectlError(t *testing.T) {
 	} {
 		if got := kubectlError(c.in); got != c.want {
 			t.Errorf("kubectlError(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+func TestRestarting(t *testing.T) {
+	for _, c := range []struct {
+		err    error
+		stderr string
+		want   bool
+	}{
+		{errors.New("OCI runtime exec failed: exec failed: cannot exec in a stopped state: unknown"), "", true},
+		{nil, "cannot exec in a stopped state", true},
+		{errors.New("Container abc is restarting, wait until the container is running"), "", true},
+		{errors.New("container abc is not running"), "", false},
+		{nil, "error: the server doesn't have a resource type", false},
+	} {
+		if got := restarting(c.err, c.stderr); got != c.want {
+			t.Errorf("%v %q: %v", c.err, c.stderr, got)
 		}
 	}
 }
