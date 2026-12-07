@@ -1,6 +1,7 @@
 package webserver
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,9 @@ type target struct{}
 
 func (target) Hello(name string) string { return "hello " + name }
 func (target) Secret() string           { return "s" }
+
+// Mute fails with an error that says nothing (a command whose words were lost).
+func (target) Mute() error { return errors.New("") }
 
 func server(t *testing.T, o Options) *httptest.Server {
 	t.Helper()
@@ -59,6 +63,9 @@ func TestSignIn(t *testing.T) {
 	}
 	if code, _ := post(t, c, ts.URL+"/api/login", `{"password":"right-one"}`); code != http.StatusOK {
 		t.Fatalf("the right password: %d", code)
+	}
+	if _, body := post(t, c, ts.URL+"/api/call/Mute", `[]`); !strings.Contains(body, `"error":"failed, with no message"`) {
+		t.Errorf("an error with no words read as none: %s", body)
 	}
 	if code, body := post(t, c, ts.URL+"/api/call/Hello", `["x"]`); code != http.StatusOK || !strings.Contains(body, "hello x") {
 		t.Errorf("a call when signed in: %d %s", code, body)

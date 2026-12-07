@@ -82,12 +82,18 @@ func main() {
 			log.Printf("notification: %v", err)
 		}
 	}
-	tray := startTray(show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart, tell: tell})
-	// Started at sign-in: to the tray, with no window, when there is a tray.
-	hidden := false
+	// Started at sign-in: to the tray, with no window, when there is a
+	// tray. The desktop's tray may not be up yet then: it is waited for.
+	signIn := false
 	for _, a := range os.Args[1:] {
-		hidden = hidden || (a == desktop.HiddenFlag && tray)
+		signIn = signIn || a == desktop.HiddenFlag
 	}
+	wait := time.Duration(0)
+	if signIn {
+		wait = 30 * time.Second
+	}
+	tray := startTray(show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart, tell: tell}, wait, app.TrayCameUp)
+	hidden := signIn && tray
 	app.SetTray(tray, func() {
 		if c, ok := ctx.Load().(context.Context); ok {
 			runtime.WindowHide(c)

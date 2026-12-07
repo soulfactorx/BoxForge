@@ -8,7 +8,7 @@ about: 늘 켜 두고 웹 화면 · 메신저 · 터미널로 대화하는 개�
 docs: https://docs.openclaw.ai
 # Into the box user's own home (kept in the box's home volume): OpenClaw
 # installs its plugins and updates itself there.
-homeInstall: RUN npm install -g openclaw@latest --allow-scripts=openclaw && openclaw --version
+homeInstall: RUN npm install -g openclaw@latest --allow-scripts=openclaw --fetch-timeout=60000 --fetch-retries=5 && openclaw --version
 keys: [OPENAI_API_KEY, ANTHROPIC_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY, OPENCLAW_GATEWAY_TOKEN, TELEGRAM_BOT_TOKEN]
 hosts: ["@anthropic", "@openai", "@google", openrouter.ai, api.x.ai, "@packages", "@github"]
 note: 처음 열면 설정 마법사(openclaw onboard)가 뜹니다. 설정을 마치면 게이트웨이가 저절로 켜지고, "웹 · 포트" 탭에서 화면을 엽니다.
@@ -19,7 +19,7 @@ gate: true
 setup: openclaw onboard --mode local --no-install-daemon
 ready: openclaw-config
 doctor: openclaw doctor
-update: npm install -g openclaw@latest --allow-scripts=openclaw
+update: npm install -g openclaw@latest --allow-scripts=openclaw --fetch-timeout=60000 --fetch-retries=5
 # Its gateway is not to be replaced while it runs: BoxForge stops it for the
 # update and starts it again. OpenClaw is told that BoxForge keeps it
 # running, so its own update (in its web page) says to update from BoxForge

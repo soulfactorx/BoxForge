@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/soulfactorx/boxforge/internal/clirunner"
@@ -242,13 +243,17 @@ func (a *App) PickCertificate() (string, error) {
 // What the desktop shell gives for the tray: whether there is one, and how
 // to hide the window.
 var (
-	trayThere bool
+	trayThere atomic.Bool
 	hide      func()
 )
 
 // SetTray tells the app whether BoxForge has a tray icon, and how to hide
 // its window.
-func SetTray(there bool, hideWindow func()) { trayThere, hide = there, hideWindow }
+func SetTray(there bool, hideWindow func()) { trayThere.Store(there); hide = hideWindow }
+
+// TrayCameUp tells the app the tray is there after all: on Linux the
+// desktop's tray may come up after the app (started at sign-in).
+func TrayCameUp() { trayThere.Store(true) }
 
 // TraySettings is what the settings page shows about the tray.
 type TraySettings struct {
@@ -258,7 +263,7 @@ type TraySettings struct {
 
 // Tray returns the tray settings.
 func (a *App) Tray() TraySettings {
-	return TraySettings{Available: trayThere, Close: engines.Setting("tray.close") != "off"}
+	return TraySettings{Available: trayThere.Load(), Close: engines.Setting("tray.close") != "off"}
 }
 
 // SetCloseToTray sets whether closing the window keeps the app in the tray.
@@ -270,7 +275,7 @@ func (a *App) SetCloseToTray(on bool) error {
 // stays: the window went to the tray, or, the first time, the page is
 // asking the user which they want ("closing" event).
 func (a *App) Closing() bool {
-	if !trayThere || hide == nil || engines.Setting("tray.close") == "off" {
+	if !trayThere.Load() || hide == nil || engines.Setting("tray.close") == "off" {
 		return false
 	}
 	if engines.Setting("tray.told") == "" {

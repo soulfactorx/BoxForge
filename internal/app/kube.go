@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -164,10 +165,18 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 		if msg == "" {
 			msg = strings.TrimSpace(stdout)
 		}
+		if msg == "" {
+			// What it said was lost on the way (the engine cut the output
+			// short): it failed all the same.
+			return stdout, fmt.Errorf("kubectl %s ended with code %d: %w", args[0], code, errSaidNothing)
+		}
 		return stdout, fmt.Errorf("%s", kubectlError(msg))
 	}
 	return stdout, nil
 }
+
+// errSaidNothing is kubectl failing with what it said lost on the way.
+var errSaidNothing = errors.New("what it said did not arrive")
 
 // kubectlError is what kubectl said went wrong, in a line: its last error
 // line (the lines before are often warnings), with a hint after it (as
@@ -789,13 +798,14 @@ func (a *App) KubeApply(yaml string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), kubeSlow)
 	defer cancel()
 	out, err := a.kubectl(ctx, []byte(yaml), "apply", "-f", "-")
-	if err != nil || strings.TrimSpace(out) != "" {
+	if (err != nil && !errors.Is(err, errSaidNothing)) || (err == nil && strings.TrimSpace(out) != "") {
 		return out, err
 	}
 	// Applied, kubectl says one line for each object. Nothing said is an
 	// answer lost on the way (the output cut off), not "nothing done": the
 	// screen would show no result and follow nothing. Applying again
-	// changes nothing that is already there, and says what is.
+	// changes nothing that is already there, and says what is (or, if it
+	// failed, why: a failure whose words were lost was taken for none).
 	out, err = a.kubectl(ctx, []byte(yaml), "apply", "-f", "-")
 	if err == nil && strings.TrimSpace(out) == "" {
 		return "", fmt.Errorf("the cluster did not say what it applied; look at the cluster's lists to see whether it did")

@@ -5,6 +5,7 @@ package main
 import (
 	_ "embed"
 	"runtime"
+	"time"
 
 	"fyne.io/systray"
 )
@@ -23,10 +24,17 @@ func init() {
 
 // startTray puts BoxForge's icon in the taskbar's tray, with a menu to
 // bring the window back and to quit. It reports whether there is a tray
-// to be in: without one, a closed window could not be got back.
-func startTray(show, quit func(), up *trayUpdate) bool {
-	if !trayHost() {
+// to be in: without one, a closed window could not be got back. wait is
+// how long to wait for the desktop's tray (at sign-in it may come up after
+// the app). A tray that comes up later still gets the icon, and came is
+// called then.
+func startTray(show, quit func(), up *trayUpdate, wait time.Duration, came func()) bool {
+	now, later := trayHost(wait)
+	if !later {
 		return false
+	}
+	if !now {
+		trayArrives(came)
 	}
 	start, _ := systray.RunWithExternalLoop(func() {
 		if runtime.GOOS == "windows" {
@@ -69,5 +77,5 @@ func startTray(show, quit func(), up *trayUpdate) bool {
 	if runtime.GOOS != "windows" {
 		start()
 	}
-	return true
+	return now
 }

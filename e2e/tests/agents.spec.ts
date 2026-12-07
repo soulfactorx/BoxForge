@@ -29,6 +29,9 @@ test.afterAll(() => {
 });
 
 async function make(page: Page, name: string, fill: (d: ReturnType<Page["getByRole"]>) => Promise<void>) {
+  // A retry starts from nothing: what a failed try left of this box goes.
+  sh(`docker compose -p bfa-${name} down --volumes --remove-orphans`, true);
+  await page.request.post(`/api/call/AgentForget`, { data: [name] }).catch(() => {});
   await open(page);
   await go(page, "agents");
   await page.getByRole("button", { name: "새 에이전트 상자" }).click();
@@ -464,6 +467,7 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   const standin = process.env.E2E_OPENCLAW_IMAGE;
   test.skip(!!process.env.E2E_NO_AGENT_BUILD && !standin, "builds can't reach the internet here");
   const oc = "bfa-bfe2e-oc";
+  test.setTimeout(1_200_000); // built, then updated, from the internet
   const procs = () => sh(`docker exec ${oc}-agent sh -c 'for p in /proc/[0-9]*; do tr "\\0" " " < $p/cmdline 2>/dev/null; echo; done'`, true)
       .split("\n")
       .filter((l) => !l.includes("BoxForge:")) // the gateway's wait names the setup too
@@ -557,7 +561,9 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 120_000 });
   await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 180_000 }).toBe("false");
   await expect(page.getByRole("tab", { name: "OpenClaw 업데이트" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 300_000 });
+  // npm from the internet: a stalled download is given up after a minute
+  // and tried again (up to 5 times), so this can take a while on a slow day.
+  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 600_000 });
   await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 300_000 }).toBe("true");
   await page.getByRole("tab", { name: "웹 · 포트" }).click();
   await expect(page.getByTestId("gateway-stage")).toContainText("게이트웨이: 준비됨", { timeout: 180_000 });

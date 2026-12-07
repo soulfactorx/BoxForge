@@ -421,7 +421,13 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 	for _, out := range m.Call(args) {
 		if out.Type().Implements(errorType) {
 			if !out.IsNil() {
-				reply(w, http.StatusOK, map[string]any{"error": out.Interface().(error).Error()})
+				msg := out.Interface().(error).Error()
+				if msg == "" {
+					// An error with nothing to say is still an error: an
+					// empty one would read as none to the page.
+					msg = "failed, with no message"
+				}
+				reply(w, http.StatusOK, map[string]any{"error": msg})
 				return
 			}
 			continue
