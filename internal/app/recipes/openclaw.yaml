@@ -19,7 +19,9 @@ gate: true
 setup: openclaw onboard --mode local --no-install-daemon
 ready: openclaw-config
 doctor: openclaw doctor
-update: npm install -g openclaw@latest --allow-scripts=openclaw --fetch-timeout=60000 --fetch-retries=5
+# At most 10 minutes (timeout): an update that hangs on the network ends,
+# and the page says so, instead of keeping the gateway stopped for ever.
+update: timeout -k 30 600 npm install -g openclaw@latest --allow-scripts=openclaw --fetch-timeout=60000 --fetch-retries=5
 # Its gateway is not to be replaced while it runs: BoxForge stops it for the
 # update and starts it again. OpenClaw is told that BoxForge keeps it
 # running, so its own update (in its web page) says to update from BoxForge

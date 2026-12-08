@@ -1041,7 +1041,14 @@ interface Term {
   which: string; // "main", an agent kind, or "shell"
   label: string;
   ended: boolean;
+  started: number; // when it was opened (ms)
 }
+
+/** The time limit (s) an agent's command gives itself ("timeout -k 30 600 npm …"), if any. */
+const timeLimit = (cmd?: string) => {
+  const m = /^timeout\s+(?:-k\s+\S+\s+)?(\d+)\s/.exec(cmd ?? "");
+  return m ? +m[1] : 0;
+};
 
 /** A box's terminals, as an editor's tabs: each one open until it is closed. */
 function TermTab({
@@ -1089,6 +1096,7 @@ function TermTab({
       which,
       label: same ? `${nameOf(which)} ${same + 1}` : nameOf(which),
       ended: false,
+      started: Date.now(),
     };
   };
   // An agent not set up yet (OpenClaw before "openclaw onboard"): its setup
@@ -1100,6 +1108,8 @@ function TermTab({
   const [unset, setUnset] = useState<string[]>([]);
   const [checked, setChecked] = useState(!withSetup);
   const [done, setDone] = useState<string[]>([]); // set up while this was open
+  // Commands that ran out of their time (an update stuck on the network): said, not left silent.
+  const [late, setLate] = useState<{ key: number; label: string; minutes: number }[]>([]);
   const check = async () => {
     try {
       const need = (await call<string[]>("AgentSetupNeeded", box.spec.name)) ?? [];
@@ -1288,6 +1298,14 @@ function TermTab({
         </div>
       )}
       {kind && <p className="help">{kind.note}</p>}
+      {late.map((l) => (
+        <p key={l.key} className="note-box" role="alert" data-testid="term-late">
+          {`"${l.label}"이 ${l.minutes}분 안에 끝나지 않아 멈췄습니다. 인터넷이 느리거나 끊겼을 수 있습니다. 터미널의 마지막 글에서 어디서 멈췄는지 보고, 연결을 확인한 뒤 다시 하세요.`}{" "}
+          <button type="button" className="link" onClick={() => setLate((x) => x.filter((y) => y.key !== l.key))}>
+            닫기
+          </button>
+        </p>
+      ))}
       {needSetup.map((id) => {
         const k = mine.find((x) => x.id === id);
         if (!k) return null;
@@ -1380,6 +1398,11 @@ function TermTab({
             onEnd={() => {
               setTerms((all) => all.map((x) => (x.key === t.key ? { ...x, ended: true } : x)));
               ended(t.key);
+              // Ended at its time limit: it was stopped (timeout), not done.
+              const limit = timeLimit(actionOf(t.which)?.cmd);
+              if (limit && Date.now() - t.started >= limit * 1000 - 2000) {
+                setLate((l) => [...l.filter((x) => x.key !== t.key), { key: t.key, label: t.label, minutes: Math.round(limit / 60) }]);
+              }
               // Set up, put in, updated: seen at once.
               if (/^(setup|guide|update):/.test(t.which)) check();
             }}
