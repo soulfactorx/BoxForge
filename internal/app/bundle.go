@@ -435,22 +435,27 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		to, moved := move(f.Path)
 		dir, base := path.Split(to)
 		dir = path.Clean(dir)
-		if rc, err := rt.Volumes().Archive(ctx, dir, base); err == nil {
+		fresh := firstMissing(to)
+		if moved {
+			// On this PC: looked at here, and the folders above it made
+			// as the user (asking the engine would have it make them as
+			// root). The archive's entries are named by the folder's last
+			// name, which a move keeps.
+			if _, err := os.Lstat(to); err == nil {
+				notes = append(notes, "folder-kept:"+to)
+				continue
+			}
+			_ = os.MkdirAll(dir, 0o755)
+		} else if rc, err := rt.Volumes().Archive(ctx, dir, base); err == nil {
 			rc.Close()
 			notes = append(notes, "folder-kept:"+to)
 			continue
-		}
-		if moved {
-			// The archive's entries are named by the folder's last name,
-			// which a move keeps; the folders above it are made here.
-			_ = os.MkdirAll(dir, 0o755)
 		}
 		say(fmt.Sprintf("폴더 %s를 되살리는 중", to))
 		in, err := zr.Open(f.Archive)
 		if err != nil {
 			return notes, fmt.Errorf("the bundle lacks %s", f.Archive)
 		}
-		fresh := firstMissing(to)
 		err = rt.Volumes().Put(ctx, dir, "/", in)
 		if err == nil {
 			giveToUser(ctx, rt, fresh)

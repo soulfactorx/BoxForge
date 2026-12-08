@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ALPINE, go, open, sh, sweep } from "./helpers";
@@ -258,6 +258,7 @@ test("a Compose project from Windows comes to this PC's home folder, where Compo
   const compose = `docker compose -p ${name} -f ${join(dir, "compose.yaml")}`;
   sh(`${compose} up -d`);
   const out = mkdtempSync(join(tmpdir(), "bfe2e-bundle-"));
+  chmodSync(out, 0o777); // for a server run as another user than the tests
   const file = join(out, "linux.boxforge");
   const fromWindows = join(out, "windows.boxforge");
   const home = join(homedir(), name);
@@ -286,6 +287,8 @@ test("a Compose project from Windows comes to this PC's home folder, where Compo
     // In the home folder, used from there; Compose knows the project from its file.
     expect(readFileSync(join(home, "config", "app.conf"), "utf8")).toBe("from=windows\n");
     expect(existsSync(join(home, "compose.yaml"))).toBe(true);
+    // The user's, not the engine's root: the user can change and remove them.
+    for (const p of [home, join(home, "config"), join(home, "config", "app.conf"), join(home, "compose.yaml")]) expect(statSync(p).uid, p).toBe(statSync(homedir()).uid);
     await expect.poll(() => sh(`docker logs ${name}-app-1`, true)).toContain("from=windows");
     expect(sh(`docker inspect ${name}-app-1 --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}'`)).toBe(join(home, "compose.yaml"));
     expect(sh(`docker compose -p ${name} -f ${join(home, "compose.yaml")} ps --services`)).toBe("app");
