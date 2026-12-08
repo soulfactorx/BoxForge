@@ -435,6 +435,12 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		to, moved := move(f.Path)
 		dir, base := path.Split(to)
 		dir = path.Clean(dir)
+		// What isn't there yet, before anything looks: looking (Archive)
+		// mounts the folder above, and the engine makes it, as root, when
+		// it is missing. All that is new is given to the user afterwards
+		// (else the folder above stayed root's: its files couldn't be
+		// deleted or renamed by the user).
+		fresh := firstMissing(to)
 		if rc, err := rt.Volumes().Archive(ctx, dir, base); err == nil {
 			rc.Close()
 			notes = append(notes, "folder-kept:"+to)
@@ -450,7 +456,6 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		if err != nil {
 			return notes, fmt.Errorf("the bundle lacks %s", f.Archive)
 		}
-		fresh := firstMissing(to)
 		err = rt.Volumes().Put(ctx, dir, "/", in)
 		if err == nil {
 			giveToUser(ctx, rt, fresh)

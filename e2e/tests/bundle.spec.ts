@@ -286,6 +286,10 @@ test("a Compose project from Windows comes to this PC's home folder, where Compo
     // In the home folder, used from there; Compose knows the project from its file.
     expect(readFileSync(join(home, "config", "app.conf"), "utf8")).toBe("from=windows\n");
     expect(existsSync(join(home, "compose.yaml"))).toBe(true);
+    // The user's own, all of it (the engine made the project's folder as
+    // root, and the user couldn't delete its files). Where the tests run
+    // as root there is no one else to be.
+    if (process.getuid && process.getuid() !== 0) expect(sh(`find ${home} ! -uid ${process.getuid()}`, true)).toBe("");
     await expect.poll(() => sh(`docker logs ${name}-app-1`, true)).toContain("from=windows");
     expect(sh(`docker inspect ${name}-app-1 --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}'`)).toBe(join(home, "compose.yaml"));
     expect(sh(`docker compose -p ${name} -f ${join(home, "compose.yaml")} ps --services`)).toBe("app");
