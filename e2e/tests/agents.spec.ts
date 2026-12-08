@@ -456,6 +456,59 @@ test("the whole internet, recorded: where the box connects is written down, and 
   sh(`docker compose -p ${w} down --volumes --remove-orphans`, true);
 });
 
+test("an agent's update that runs out of its time, or fails, says so above its terminal", async ({ page, request }) => {
+  // A recipe of the user's: its update is stopped at its time limit (3 s).
+  // The box is the agents' base image as it is (nothing to build).
+  const recipes = join(tmpdir(), "bfe2e-recipes");
+  const file = join(recipes, "bfe2e-upd.yaml");
+  const recipe = (update: string) => writeFileSync(file, `id: bfe2e-upd\nname: BFE2E Upd\ngroup: hot\ncommand: sh\nupdate: ${update}\n`);
+  mkdirSync(recipes, { recursive: true });
+  recipe("timeout -k 2 3 sleep 60");
+  const base = process.env.E2E_NODE || "node:24-bookworm-slim";
+  try {
+    await fresh(page, "bfe2e-upd");
+    const made = await (
+      await request.post("/api/call/AgentSave", { data: [{ name: "bfe2e-upd", agents: ["bfe2e-upd"], workspace: work, network: "none", memory: 1, cpus: 1, pids: 128 }, true] })
+    ).json();
+    if (!sh(`docker image inspect -f ok ${base}`, true).includes("ok")) sh(`docker pull -q ${base}`);
+    sh(`docker tag ${base} boxforge-agent/bfe2e-upd:latest`);
+    sh(`docker compose -f '${made.result.file}' up -d --no-build`);
+    const panel = async () => {
+      await open(page);
+      await go(page, "agents");
+      await page.getByTestId("agent-bfe2e-upd").getByRole("button", { name: "제어판 열기" }).click();
+    };
+    await panel();
+    await page.getByRole("button", { name: "에이전트 업데이트" }).click();
+    await expect(page.getByRole("tab", { name: "BFE2E Upd 업데이트" })).toBeVisible();
+    await expect(page.getByTestId("cli")).toContainText("sh /opt/boxforge/run timeout -k 2 3 sleep 60");
+    const late = page.getByTestId("term-late");
+    await expect(late).toContainText('"BFE2E Upd 업데이트"이 3초 안에 끝나지 않아 멈췄습니다', { timeout: 30_000 });
+    await expect(page.getByTestId("term-failed")).toHaveCount(0);
+    await late.getByRole("button", { name: "닫기" }).click();
+    await expect(late).toHaveCount(0);
+
+    // One that fails at once: its exit code is said.
+    recipe("ls /bfe2e-no-such-folder");
+    await panel();
+    await page.getByRole("button", { name: "에이전트 업데이트" }).click();
+    await expect(page.getByTestId("term-failed")).toContainText('"BFE2E Upd 업데이트"이 실패했습니다(종료 코드 2)', { timeout: 30_000 });
+    await expect(page.getByTestId("term-late")).toHaveCount(0);
+
+    // One that works says nothing.
+    recipe("true");
+    await panel();
+    await page.getByRole("button", { name: "에이전트 업데이트" }).click();
+    await expect(page.locator(".term-tab.ended", { hasText: "BFE2E Upd 업데이트" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("term-failed")).toHaveCount(0);
+    await expect(page.getByTestId("term-late")).toHaveCount(0);
+  } finally {
+    rmSync(file, { force: true });
+    sh(`docker compose -p bfa-bfe2e-upd down --volumes --remove-orphans`, true);
+    sh(`docker rmi boxforge-agent/bfe2e-upd:latest`, true);
+  }
+});
+
 test("a Pi box is built with the agent in it", async ({ page }) => {
   // Builds install from the internet: not where builds can't reach it.
   test.skip(!!process.env.E2E_NO_AGENT_BUILD, "builds can't reach the internet here");

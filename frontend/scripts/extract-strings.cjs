@@ -1,9 +1,11 @@
 // Lists every Korean text of the UI, for translation: the JSX text, the
 // string literals and the template literals of frontend/src, and the
-// Korean strings the Go side sends to the page.
+// Korean strings the Go side sends to the page, and what the page shows
+// of the agent recipes.
 //
 //   node scripts/extract-strings.cjs            # prints what en.json lacks
 //   node scripts/extract-strings.cjs --all      # prints every key
+//   node scripts/extract-strings.cjs --unused   # also prints what en.json has that nothing uses
 //
 // A key is the text as it reaches the page. What is filled in at run time
 // is written {0}, {1}, … in the order it appears.
@@ -71,9 +73,31 @@ for (const f of goFiles) {
   }
 }
 
+// Agent recipes: what the page shows of each (about, note, a guide step's title).
+const recipes = path.join(goDir, "internal", "app", "recipes");
+for (const f of fs.readdirSync(recipes)) {
+  if (!f.endsWith(".yaml")) continue;
+  for (const m of fs.readFileSync(path.join(recipes, f), "utf8").matchAll(/^\s*(?:-\s+)?(?:about|note|title):\s*(.+)$/gm)) {
+    let v = m[1].trim();
+    if (v.startsWith('"')) v = JSON.parse(v);
+    else if (v.startsWith("'")) v = v.slice(1, -1).replace(/''/g, "'");
+    add(v);
+  }
+}
+
 const file = path.join(src, "i18n", "en.json");
 const have = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
 const all = [...keys].sort();
 const out = process.argv.includes("--all") ? all : all.filter((k) => !(k in have));
 process.stdout.write(JSON.stringify(out, null, 1) + "\n");
-if (!process.argv.includes("--all")) process.stderr.write(`${all.length} texts, ${out.length} without a translation, ${Object.keys(have).filter((k) => !keys.has(k)).length} translations no longer used\n`);
+// A translation not found whole may still be used: a text put together at
+// run time ("3년" from format.ts, "저장했습니다: …") is looked for in
+// pieces. It is kept while its longest fixed part is still in the code.
+const sources = [...fs.readdirSync(src).filter((f) => /\.tsx?$/.test(f)).map((f) => path.join(src, f)), ...goFiles].map((f) => fs.readFileSync(f, "utf8")).join("\n");
+const unused = Object.keys(have).filter((k) => {
+  if (keys.has(k)) return false;
+  const part = k.split(/\{\d+\}/).sort((a, b) => b.trim().length - a.trim().length)[0].trim();
+  return !part || !sources.includes(part);
+});
+if (process.argv.includes("--unused")) process.stdout.write(JSON.stringify(unused, null, 1) + "\n");
+if (!process.argv.includes("--all")) process.stderr.write(`${all.length} texts, ${out.length} without a translation, ${unused.length} translations no longer used\n`);

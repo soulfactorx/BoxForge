@@ -48,7 +48,9 @@ setup: hermes setup
 # sign-ins, or the box's API keys); the sample .env it starts with has none.
 ready: grep -qsE '^[A-Z0-9_]+_(API_KEY|TOKEN)=.+' "$HOME/.hermes/.env" || test -s "$HOME/.hermes/auth.json" || env | grep -qE '^[A-Z0-9_]+_API_KEY=.'
 doctor: hermes doctor
-update: hermes update
+# At most 15 minutes (timeout): it fetches its code, its Python packages and
+# its web page's from the internet; one stuck there ends, and the page says so.
+update: timeout -k 30 900 hermes update
 version: hermes --version
 memory: 4
 pids: 1024

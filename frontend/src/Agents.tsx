@@ -1108,8 +1108,9 @@ function TermTab({
   const [unset, setUnset] = useState<string[]>([]);
   const [checked, setChecked] = useState(!withSetup);
   const [done, setDone] = useState<string[]>([]); // set up while this was open
-  // Commands that ran out of their time (an update stuck on the network): said, not left silent.
-  const [late, setLate] = useState<{ key: number; label: string; minutes: number }[]>([]);
+  // An agent's own command (its update) that failed or ran out of its time
+  // (stuck on the network): said, not left silent.
+  const [failed, setFailed] = useState<{ key: number; label: string; limit: number; code?: number }[]>([]);
   const check = async () => {
     try {
       const need = (await call<string[]>("AgentSetupNeeded", box.spec.name)) ?? [];
@@ -1298,10 +1299,12 @@ function TermTab({
         </div>
       )}
       {kind && <p className="help">{kind.note}</p>}
-      {late.map((l) => (
-        <p key={l.key} className="note-box" role="alert" data-testid="term-late">
-          {`"${l.label}"이 ${l.minutes}분 안에 끝나지 않아 멈췄습니다. 인터넷이 느리거나 끊겼을 수 있습니다. 터미널의 마지막 글에서 어디서 멈췄는지 보고, 연결을 확인한 뒤 다시 하세요.`}{" "}
-          <button type="button" className="link" onClick={() => setLate((x) => x.filter((y) => y.key !== l.key))}>
+      {failed.map((l) => (
+        <p key={l.key} className="note-box" role="alert" data-testid={l.limit ? "term-late" : "term-failed"}>
+          {l.limit
+            ? `"${l.label}"이 ${l.limit >= 60 ? `${Math.round(l.limit / 60)}분` : `${l.limit}초`} 안에 끝나지 않아 멈췄습니다. 인터넷이 느리거나 끊겼을 수 있습니다. 터미널의 마지막 글에서 어디서 멈췄는지 보고, 연결을 확인한 뒤 다시 하세요.`
+            : `"${l.label}"이 실패했습니다(종료 코드 ${l.code}). 터미널의 마지막 글에서 이유를 보고 다시 하세요.`}{" "}
+          <button type="button" className="link" onClick={() => setFailed((x) => x.filter((y) => y.key !== l.key))}>
             닫기
           </button>
         </p>
@@ -1395,13 +1398,15 @@ function TermTab({
             showCli={showCli}
             run={run}
             command={cliOf(t.which)}
-            onEnd={() => {
+            onEnd={(code) => {
               setTerms((all) => all.map((x) => (x.key === t.key ? { ...x, ended: true } : x)));
               ended(t.key);
-              // Ended at its time limit: it was stopped (timeout), not done.
+              // Stopped at its time limit (timeout ends 124, or 137 when it had
+              // to kill; where the engine can't say, by the time it took), or failed.
               const limit = timeLimit(actionOf(t.which)?.cmd);
-              if (limit && Date.now() - t.started >= limit * 1000 - 2000) {
-                setLate((l) => [...l.filter((x) => x.key !== t.key), { key: t.key, label: t.label, minutes: Math.round(limit / 60) }]);
+              const late = !!limit && (code === 124 || code === 137 || (code === undefined && Date.now() - t.started >= limit * 1000 - 2000));
+              if (late || (code && /^update:/.test(t.which))) {
+                setFailed((l) => [...l.filter((x) => x.key !== t.key), { key: t.key, label: t.label, limit: late ? limit : 0, code }]);
               }
               // Set up, put in, updated: seen at once.
               if (/^(setup|guide|update):/.test(t.which)) check();

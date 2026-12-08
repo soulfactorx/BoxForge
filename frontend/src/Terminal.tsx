@@ -31,6 +31,8 @@ interface TermData {
   session: string;
   data: string;
   end: boolean;
+  /** How what ran ended (its exit code), with end, where the engine says. */
+  code?: number;
 }
 
 /** A shell inside a running container. */
@@ -43,8 +45,8 @@ interface Props {
   open?: (cols: number, rows: number) => Promise<string>;
   /** The command that does the same in a terminal. */
   command?: string;
-  /** Told when what runs in it has ended. */
-  onEnd?: () => void;
+  /** Told when what runs in it has ended, with its exit code where known. */
+  onEnd?: (code?: number) => void;
 }
 
 export default function Terminal({ id, name, showCli, run, open, command, onEnd }: Props) {
@@ -199,8 +201,8 @@ export default function Terminal({ id, name, showCli, run, open, command, onEnd 
     const show = (d: TermData) => {
       if (d.data) term.write(Uint8Array.from(atob(d.data), (ch) => ch.charCodeAt(0)));
       if (d.end) {
-        setNote("셸이 끝났습니다. 탭을 다시 열면 새로 시작합니다.");
-        ended.current?.();
+        setNote(d.code ? `셸이 끝났습니다(종료 코드 ${d.code}). 탭을 다시 열면 새로 시작합니다.` : "셸이 끝났습니다. 탭을 다시 열면 새로 시작합니다.");
+        ended.current?.(d.code);
       }
     };
     const off = on("term", (d: TermData) => {

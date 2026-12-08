@@ -769,6 +769,9 @@ type TermData struct {
 	Session string `json:"session"`
 	Data    string `json:"data"`
 	End     bool   `json:"end"`
+	// Code is how what ran in it ended (its exit code), with End, where
+	// the engine says.
+	Code *int `json:"code,omitempty"`
 }
 
 // The shell a terminal starts: bash where the image has it, else sh.
@@ -809,9 +812,17 @@ func (a *App) attach(s engine.Session) string {
 		delete(a.terms, session)
 		delete(a.boxTerms, session) // ended by itself: nothing left to stop
 		a.mu.Unlock()
+		end := TermData{Session: session, End: true}
+		if x, ok := s.(engine.Exited); ok && open {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			if code, ok := x.ExitCode(ctx); ok {
+				end.Code = &code
+			}
+			cancel()
+		}
 		_ = s.Close()
 		if open { // not closed by the page: tell it the shell is gone
-			a.emit("term", TermData{Session: session, End: true})
+			a.emit("term", end)
 		}
 	}()
 	return session
