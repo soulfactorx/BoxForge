@@ -386,7 +386,9 @@ test("a stopped cluster shows the last lines it wrote", async ({ page }) => {
   await page.getByRole("button", { name: "끄기" }).click();
   await expect(page.getByTestId("kube-state")).toContainText("꺼짐", { timeout: 120_000 });
   await expect(page.getByText("꺼지기 전에 남긴 로그")).toBeVisible();
-  await expect(page.getByTestId("kube-boot-log")).toContainText(/(info|warning|error): /);
+  // What k3s wrote last: its log lines, or the list of its options it
+  // prints when a part of it ends with an error as it is stopped.
+  await expect(page.getByTestId("kube-boot-log")).toContainText(/(info|warning|error): |=true\|false/);
 });
 
 test("a Compose project is moved to Kubernetes as a whole, in a namespace of its own", async ({ page }) => {
