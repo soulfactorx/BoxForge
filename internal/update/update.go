@@ -354,9 +354,8 @@ func Apply(ctx context.Context, r Release, progress func(done, total int64)) err
 	// A running program can't be written over, but it can be moved aside:
 	// the old one keeps running from its new name and is removed at the
 	// next start.
-	old := exe + ".old"
-	os.Remove(old)
-	if err := os.Rename(exe, old); err != nil {
+	old, err := moveAside(exe)
+	if err != nil {
 		os.Remove(fresh)
 		return err
 	}
@@ -368,6 +367,43 @@ func Apply(ctx context.Context, r Release, progress func(done, total int64)) err
 	return nil
 }
 
+// moveAside moves the program to a free name beside it: ….old, or, when
+// that can't be cleared, ….old1, ….old2, … On Windows ….old can be the very
+// file this program is running from (updated twice without a restart):
+// that one can be neither removed nor replaced while it runs.
+func moveAside(exe string) (string, error) {
+	var first error
+	for i := 0; i < 20; i++ {
+		old := exe + ".old"
+		if i > 0 {
+			old += strconv.Itoa(i)
+		}
+		if err := removeAll(old); err != nil && !os.IsNotExist(err) {
+			if first == nil {
+				first = err
+			}
+			continue
+		}
+		if _, err := os.Lstat(old); err == nil {
+			continue // still there (in use)
+		}
+		err := os.Rename(exe, old)
+		if err == nil {
+			return old, nil
+		}
+		if first == nil {
+			first = err
+		}
+		if !os.IsPermission(err) && !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+	}
+	return "", first
+}
+
+// removeAll is os.RemoveAll; tests stand in a file that is in use.
+var removeAll = os.RemoveAll
+
 // Cleanup removes what an earlier update left beside the program.
 func Cleanup() {
 	exe, err := Program()
@@ -378,7 +414,7 @@ func Cleanup() {
 	// Also the .old.old… files a version that lost track of its own name left.
 	if left, err := filepath.Glob(exe + ".old*"); err == nil {
 		for _, f := range left {
-			if strings.Trim(strings.TrimPrefix(f, exe), ".old") == "" {
+			if strings.Trim(strings.TrimPrefix(f, exe), ".old0123456789") == "" {
 				os.Remove(f)
 			}
 		}
