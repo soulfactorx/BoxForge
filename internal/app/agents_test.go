@@ -288,12 +288,32 @@ func TestAgentImageTrustsCompanyCertificates(t *testing.T) {
 	}
 }
 
+// The way out of a box gives up an address that doesn't answer, and closes
+// a way whose other side is gone, instead of waiting on it for ever.
+func TestEgressProxyTimeouts(t *testing.T) {
+	for _, w := range []string{"up.setTimeout(DIAL", "setKeepAlive(true, ALIVE)", `sock.on("close", () => up.destroy())`, `res.on("close", () => up.destroy())`, "504 Gateway Timeout"} {
+		if !strings.Contains(egressProxy, w) {
+			t.Fatalf("no %q", w)
+		}
+	}
+	// A box brought up again gets a new script at once: its proxy is made anew.
+	c := agentFiles(AgentSpec{Name: "w", Network: "watch"}, func(p string) string { return p })["compose.yaml"]
+	if !strings.Contains(c, "io.boxforge.agent.proxy: \"") {
+		t.Fatalf("%s", c)
+	}
+}
+
 // OpenClaw is told, in each part of its box, that BoxForge keeps its
 // gateway running; its update stops that gateway first. Hermes's isn't.
 func TestAgentRecipeEnv(t *testing.T) {
 	k, _ := agentKind("openclaw")
 	if !k.UpdateStops || k.Env["OPENCLAW_SUPERVISOR_MODE"] != "external" {
 		t.Fatalf("%+v", k)
+	}
+	// Its update, stopping the gateway, has a time limit (the page says
+	// when it ran out) and npm gives up stalled downloads.
+	if !strings.HasPrefix(k.Update, "timeout -k 30 600 npm ") || !strings.Contains(k.Update, "--fetch-timeout=") {
+		t.Fatalf("%q", k.Update)
 	}
 	c := agentFiles(AgentSpec{Name: "o", Agents: []string{"openclaw"}, Service: k.Service}, func(p string) string { return p })["compose.yaml"]
 	if strings.Count(c, `OPENCLAW_SUPERVISOR_MODE: "external"`) != 2 {

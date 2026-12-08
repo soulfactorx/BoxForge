@@ -2076,5 +2076,6 @@
  "새 최대 크기 (GB)": "New maximum size (GB)",
  "지금 최대 {0}입니다. 가상 머신 안에서 이미지 · 컨테이너 · 볼륨이 쓸 수 있는 크기의 한도입니다. Mac의 공간은 실제로 쓴 만큼만 차지합니다.": "The maximum is now {0}: the limit for images, containers and volumes inside the virtual machine. On the Mac it takes only what is actually used.",
  "차지하는 크기 / 최대": "Size on disk / max",
- "최대 크기 바꾸기": "Change maximum size"
+ "최대 크기 바꾸기": "Change maximum size",
+ "\"{0}\"이 {1}분 안에 끝나지 않아 멈췄습니다. 인터넷이 느리거나 끊겼을 수 있습니다. 터미널의 마지막 글에서 어디서 멈췄는지 보고, 연결을 확인한 뒤 다시 하세요.": "\"{0}\" did not finish within {1} minutes and was stopped. The internet may be slow or down. See the terminal's last lines for where it stopped, check the connection, and try again."
 }

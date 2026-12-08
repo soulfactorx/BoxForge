@@ -28,10 +28,15 @@ test.afterAll(() => {
   sweep();
 });
 
-async function make(page: Page, name: string, fill: (d: ReturnType<Page["getByRole"]>) => Promise<void>) {
-  // A retry starts from nothing: what a failed try left of this box goes.
+// A retry starts from nothing: what a failed try left of this box goes
+// (else "there is a box named … already").
+async function fresh(page: Page, name: string) {
   sh(`docker compose -p bfa-${name} down --volumes --remove-orphans`, true);
   await page.request.post(`/api/call/AgentForget`, { data: [name] }).catch(() => {});
+}
+
+async function make(page: Page, name: string, fill: (d: ReturnType<Page["getByRole"]>) => Promise<void>) {
+  await fresh(page, name);
   await open(page);
   await go(page, "agents");
   await page.getByRole("button", { name: "새 에이전트 상자" }).click();
@@ -467,7 +472,7 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   const standin = process.env.E2E_OPENCLAW_IMAGE;
   test.skip(!!process.env.E2E_NO_AGENT_BUILD && !standin, "builds can't reach the internet here");
   const oc = "bfa-bfe2e-oc";
-  test.setTimeout(1_200_000); // built, then updated, from the internet
+  test.setTimeout(1_500_000); // built, then updated, from the internet
   const procs = () => sh(`docker exec ${oc}-agent sh -c 'for p in /proc/[0-9]*; do tr "\\0" " " < $p/cmdline 2>/dev/null; echo; done'`, true)
       .split("\n")
       .filter((l) => !l.includes("BoxForge:")) // the gateway's wait names the setup too
@@ -477,6 +482,7 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
     await page.getByTestId("agent-bfe2e-oc").getByRole("button", { name: "제어판 열기" }).click();
   };
   if (standin) {
+    await fresh(page, "bfe2e-oc");
     const made = await (
       await request.post("/api/call/AgentSave", {
         data: [{ name: "bfe2e-oc", agents: ["openclaw"], workspace: work, network: "full", ports: [18789], service: "openclaw gateway --port 18789 --bind loopback", memory: 4, cpus: 2, pids: 512 }, true],
@@ -562,8 +568,10 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 180_000 }).toBe("false");
   await expect(page.getByRole("tab", { name: "OpenClaw 업데이트" })).toBeVisible({ timeout: 60_000 });
   // npm from the internet: a stalled download is given up after a minute
-  // and tried again (up to 5 times), so this can take a while on a slow day.
-  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 600_000 });
+  // and tried again; the whole update is stopped at 10 minutes, and the
+  // page says so. Ended, its gateway is started again either way.
+  await expect(page.getByTestId("cli")).toContainText(`docker compose -p ${oc} -f`, { timeout: 660_000 });
+  await expect(page.getByTestId("term-late"), "the update ran out of its 10 minutes: npm's download stalled (see the terminal)").toHaveCount(0);
   await expect.poll(() => sh(`docker inspect -f '{{.State.Running}}' ${oc}-service`, true), { timeout: 300_000 }).toBe("true");
   await page.getByRole("tab", { name: "웹 · 포트" }).click();
   await expect(page.getByTestId("gateway-stage")).toContainText("게이트웨이: 준비됨", { timeout: 180_000 });
@@ -582,6 +590,7 @@ test("a Hermes box: installed as its maker has it, its page and its gateway kept
   if (standin) {
     const kinds = (await (await request.post("/api/call/AgentCatalog", { data: [] })).json()).result.kinds;
     const k = kinds.find((x: { id: string }) => x.id === "hermes");
+    await fresh(page, "bfe2e-hm");
     const made = await (
       await request.post("/api/call/AgentSave", {
         data: [{ name: "bfe2e-hm", agents: ["hermes"], workspace: work, network: k.network, ports: [k.port], service: k.service, memory: k.memory, cpus: 2, pids: k.pids }, true],

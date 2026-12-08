@@ -15,6 +15,7 @@ package app
 // can be read and changed.
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -349,7 +350,10 @@ func agentFiles(s AgentSpec, host func(string) string) map[string]string {
 		w("  egress:\n    image: %s\n    container_name: %s-egress\n    init: true\n", y(agentBase()), project)
 		w("    user: node\n    command: [\"node\", \"/egress/proxy.js\"]\n")
 		w("    restart: unless-stopped\n")
-		w("    labels:\n      io.boxforge.agent: %s\n      io.boxforge.agent.part: egress\n", y(s.Name))
+		// The script's own mark: a box brought up again by a BoxForge with
+		// another script gets it at once (the file alone changing under a
+		// running proxy changed nothing).
+		w("    labels:\n      io.boxforge.agent: %s\n      io.boxforge.agent.part: egress\n      io.boxforge.agent.proxy: %q\n", y(s.Name), fmt.Sprintf("%x", sha256.Sum256([]byte(egressProxy)))[:12])
 		w("    volumes:\n      - ./egress:/egress:ro\n")
 		w("    extra_hosts: [\"host.docker.internal:host-gateway\"]\n")
 		w("    cap_drop: [ALL]\n    security_opt: [\"no-new-privileges:true\"]\n    read_only: true\n    mem_limit: 256m\n    pids_limit: 256\n")
@@ -514,6 +518,7 @@ const egressProxy = `// BoxForge: the way out of an AI agent box. Only the addre
 "use strict";
 const http = require("http"), net = require("net"), fs = require("fs");
 const LIST = "/egress/allow.txt";
+const DIAL = 30000, ALIVE = 15000; // ms: to reach an address; between checks that a way is alive
 let rules = [], stamp = -1;
 function load() {
   try {
@@ -558,7 +563,12 @@ const server = http.createServer((req, res) => {
     res.writeHead(r.statusCode, r.headers);
     r.pipe(res);
   });
+  up.on("socket", (s) => s.setKeepAlive(true, ALIVE));
+  // An address that doesn't answer is given up, not waited on for ever.
+  up.setTimeout(DIAL, () => { if (!res.headersSent) up.destroy(new Error("timeout")); });
+  up.on("response", () => up.setTimeout(0));
   up.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });
+  res.on("close", () => up.destroy()); // the box gave up: so does the way out
   req.pipe(up);
 });
 server.on("connect", (req, sock, head) => {
@@ -568,14 +578,30 @@ server.on("connect", (req, sock, head) => {
     return sock.end("HTTP/1.1 403 Forbidden\r\ncontent-type: text/plain\r\n\r\nBoxForge: " + host + " is not on this box's list of addresses\n");
   }
   log(host, port, true, "connect");
+  let open = false;
   const up = net.connect(port, host, () => {
+    open = true;
+    up.setTimeout(0);
     sock.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     if (head && head.length) up.write(head);
     up.pipe(sock);
     sock.pipe(up);
   });
-  up.on("error", () => sock.end("HTTP/1.1 502 Bad Gateway\r\n\r\n"));
+  // An address that doesn't answer is given up, not waited on for ever;
+  // a way that went dead (a peer gone without a word) is found by asking
+  // it now and then, and closed: what the box was waiting on then fails,
+  // and is tried again, instead of waiting on nothing.
+  up.setTimeout(DIAL, () => up.destroy(new Error("timeout")));
+  up.setKeepAlive(true, ALIVE);
+  sock.setKeepAlive(true, ALIVE);
+  up.on("error", (e) => {
+    if (open) return sock.destroy();
+    sock.end("HTTP/1.1 " + (e.message === "timeout" ? "504 Gateway Timeout" : "502 Bad Gateway") + "\r\n\r\n");
+  });
+  // One side gone: the other goes too (left open, it waited for ever).
+  up.on("close", () => { if (open) sock.destroy(); });
   sock.on("error", () => up.destroy());
+  sock.on("close", () => up.destroy());
 });
 server.listen(8888);
 `
