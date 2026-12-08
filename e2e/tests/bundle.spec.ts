@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ALPINE, go, open, sh, sweep } from "./helpers";
 
@@ -246,5 +246,56 @@ test("starting after an import can be given up while it waits, the imported thin
     expect(sh(`docker inspect -f '{{.State.Running}}' bfe2e-never-db-1 bfe2e-never-app-1`)).toBe("false\nfalse");
   } finally {
     sh(`${compose} down`, true);
+  }
+});
+
+test("a Compose project from Windows comes to this PC's home folder, where Compose finds its file", async ({ page }) => {
+  const name = `bfe2e-win-${Date.now()}`;
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-winsrc-"));
+  mkdirSync(join(dir, "config"));
+  writeFileSync(join(dir, "config", "app.conf"), "from=windows\n");
+  writeFileSync(join(dir, "compose.yaml"), `services:\n  app:\n    image: ${ALPINE}\n    command: sh -c "cat /cfg/app.conf; sleep 1d"\n    volumes: ["./config:/cfg"]\n`);
+  const compose = `docker compose -p ${name} -f ${join(dir, "compose.yaml")}`;
+  sh(`${compose} up -d`);
+  const out = mkdtempSync(join(tmpdir(), "bfe2e-bundle-"));
+  const file = join(out, "linux.boxforge");
+  const fromWindows = join(out, "windows.boxforge");
+  const home = join(homedir(), name);
+  try {
+    await open(page);
+    await go(page, "containers");
+    await page.locator("tr", { hasText: `${name}-app` }).getByRole("button", { name: "더보기" }).click();
+    await page.getByRole("menuitem", { name: "파일로 내보내기" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name, exact: true }).click();
+    await dlg.getByLabel("저장할 파일").fill(file);
+    await dlg.getByRole("button", { name: "내보내기", exact: true }).click();
+    await expect(page.getByText("파일로 내보냈습니다")).toBeVisible({ timeout: 90_000 });
+    sh(`${compose} down`);
+    // As written on Windows: C:\Users\<someone>\<project>.
+    sh(`python3 ${join(__dirname, "..", "rewrite-bundle.py")} ${file} ${fromWindows} ${dir} 'C:\\Users\\someone\\${name}'`);
+
+    await page.getByRole("button", { name: "가져오기", exact: true }).click();
+    await dlg.getByLabel("가져올 파일").fill(fromWindows);
+    await dlg.getByRole("button", { name: "열기" }).click();
+    await dlg.getByRole("checkbox", { name: /가져온 뒤 바로 시작/ }).check();
+    await dlg.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(page.getByText(/가져왔습니다: /)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(`Windows의 폴더 C:\\Users\\someone\\${name}\\config 를 이 PC의 ${join(home, "config")} 에`)).toBeVisible();
+
+    // In the home folder, used from there; Compose knows the project from its file.
+    expect(readFileSync(join(home, "config", "app.conf"), "utf8")).toBe("from=windows\n");
+    expect(existsSync(join(home, "compose.yaml"))).toBe(true);
+    await expect.poll(() => sh(`docker logs ${name}-app-1`, true)).toContain("from=windows");
+    expect(sh(`docker inspect ${name}-app-1 --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}'`)).toBe(join(home, "compose.yaml"));
+    expect(sh(`docker compose -p ${name} -f ${join(home, "compose.yaml")} ps --services`)).toBe("app");
+    await go(page, "compose");
+    await page.getByText(name, { exact: true }).click();
+    await page.getByRole("tab", { name: "Compose 파일" }).click();
+    await expect(page.getByText("./config:/cfg").first()).toBeVisible();
+    await expect(page.getByText("no such file")).toHaveCount(0);
+  } finally {
+    sh(`docker compose -p ${name} down`, true);
+    rmSync(home, { recursive: true, force: true });
   }
 });

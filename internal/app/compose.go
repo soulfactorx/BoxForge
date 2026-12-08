@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/soulfactorx/boxforge/internal/clirunner"
+	"github.com/soulfactorx/boxforge/internal/dockercli"
 )
 
 // ComposeLine is the payload of a "compose" event: one line of a running
@@ -29,6 +30,13 @@ func (a *App) ComposeVersion() (string, error) {
 	defer cancel()
 	name, args, env := a.docker("compose", "version", "--short")
 	v, err := clirunner.Output(ctx, env, name, args...)
+	if err != nil {
+		// Homebrew's compose on a Mac with Apple silicon: there, but the
+		// docker command isn't told where (Homebrew says to do it by hand).
+		if dir, _ := dockercli.FindBrewPlugins(); dir != "" {
+			v, err = clirunner.Output(ctx, env, name, args...)
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("the docker compose command was not found on this PC")
 	}

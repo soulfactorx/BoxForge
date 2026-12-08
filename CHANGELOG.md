@@ -2,6 +2,14 @@
 
 BoxForge의 버전별 변경 사항입니다. 각 버전의 내용이 그대로 릴리스 설명과 앱의 "업데이트" 화면에 나옵니다.
 
+## 0.51.0
+
+- 새 기능: colima 가상 디스크의 최대 크기를 늘릴 수 있습니다(설정 → colima 가상 디스크 → "최대 크기 바꾸기"). 가상 머신을 멈췄다가 새 크기로 다시 켭니다(`colima stop` → `colima start --disk <GB>`). colima는 디스크를 늘리기만 할 수 있습니다.
+- 고침: Mac에서 Dock으로 연 BoxForge가 Homebrew로 설치한 `docker` · `colima`를 찾지 못했습니다. 그래서 설정의 "colima 가상 디스크" 칸이 나오지 않았고, Compose 화면은 "docker compose 명령을 찾지 못했습니다"라고 했습니다. 이제 시작할 때 터미널과 같은 PATH를 가져옵니다.
+- 고침: Apple 실리콘 Mac의 Homebrew는 compose를 docker 명령이 찾지 않는 폴더에 둡니다. compose가 거기 있으면 `~/.docker/config.json`에 그 폴더를 알려 줍니다(Homebrew가 손으로 하라고 안내하는 것과 같은 일).
+- 고침: Windows에서 내보낸 Compose 프로젝트를 Mac · Linux에서 가져오면, 함께 담긴 폴더와 Compose 파일이 엔진의 가상 머신 안(`/mnt/c/…`)에 되살아나 Mac에서는 보이지 않았습니다. 그래서 Compose 화면이 "no such file or directory"를 보였습니다. 이제 `C:\Users\<이름>\…`는 이 PC의 홈 폴더(`~/…`)에, 다른 드라이브의 폴더는 `~/BoxForge-imported/<드라이브>/…`에 되살리고, 컨테이너와 Compose 프로젝트가 그곳을 쓰게 합니다. 전에 가져온 프로젝트는 Compose 화면에서 지운 뒤 다시 가져오세요.
+- 바뀜: colima가 있는데 가상 머신 목록을 받지 못하면, 설정의 colima 칸을 숨기지 않고 그 이유를 보여 줍니다.
+
 ## 0.50.1
 
 - 고침: Kubernetes 클러스터의 컨테이너가 막 다시 켜지는 순간에 배포하면 여전히 "cannot exec in a stopped state"로 실패할 수 있었습니다(0.50.0의 고침은 엔진이 이 말을 오류가 아닌 명령의 출력으로 보내는 경우를 놓쳤습니다). 이제 그 경우에도 몇 초 기다렸다가 다시 합니다.

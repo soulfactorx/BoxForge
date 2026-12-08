@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/soulfactorx/boxforge/internal/clirunner"
+	"github.com/soulfactorx/boxforge/internal/dockercli"
 )
 
 // Installing an engine where no WSL is involved.
@@ -174,6 +175,11 @@ func (in *Installer) runNative(ctx context.Context, o Options) (string, error) {
 		in.logf("brew install colima docker docker-compose docker-buildx")
 		if err := clirunner.Run(ctx, "", env, brew, []string{"install", "colima", "docker", "docker-compose", "docker-buildx"}, line); err != nil {
 			return "docker", fmt.Errorf("설치하지 못했습니다: %w", err)
+		}
+		// Homebrew's compose and buildx are where the docker command
+		// doesn't look on Apple silicon until told.
+		if dir, err := dockercli.FindBrewPlugins(); dir != "" {
+			in.logf("~/.docker/config.json: cliPluginsExtraDirs += %s (%v)", dir, err)
 		}
 		in.step("docker", "done", "")
 		in.step("start", "active", "작은 Linux 가상 머신을 만들고 엔진을 켜는 중입니다. 처음에는 몇 분 걸립니다.")
