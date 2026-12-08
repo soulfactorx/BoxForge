@@ -446,6 +446,8 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 				continue
 			}
 			_ = os.MkdirAll(dir, 0o755)
+			// What the engine makes as root is below what was made here.
+			fresh = firstMissing(to)
 		} else if rc, err := rt.Volumes().Archive(ctx, dir, base); err == nil {
 			rc.Close()
 			notes = append(notes, "folder-kept:"+to)
