@@ -315,6 +315,9 @@ func TestAgentRecipeEnv(t *testing.T) {
 	if !strings.HasPrefix(k.Update, "timeout -k 30 600 npm ") || !strings.Contains(k.Update, "--fetch-timeout=") {
 		t.Fatalf("%q", k.Update)
 	}
+	if h, _ := agentKind("hermes"); !strings.HasPrefix(h.Update, "timeout -k 30 900 hermes update") {
+		t.Fatalf("%q", h.Update)
+	}
 	c := agentFiles(AgentSpec{Name: "o", Agents: []string{"openclaw"}, Service: k.Service}, func(p string) string { return p })["compose.yaml"]
 	if strings.Count(c, `OPENCLAW_SUPERVISOR_MODE: "external"`) != 2 {
 		t.Fatalf("%s", c)

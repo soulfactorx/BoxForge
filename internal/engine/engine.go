@@ -178,6 +178,12 @@ type Session interface {
 	Resize(ctx context.Context, cols, rows uint) error
 }
 
+// Exited is a session that can say, once its output has ended, how what
+// ran in it ended (its exit code). ok is false when that can't be told.
+type Exited interface {
+	ExitCode(ctx context.Context) (code int, ok bool)
+}
+
 // Usage is disk space by kind of thing: what each takes, and how much of
 // that nothing is using (so could be freed).
 type Usage struct {

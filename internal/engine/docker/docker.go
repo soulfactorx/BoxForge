@@ -729,6 +729,27 @@ type session struct {
 func (s *session) Read(p []byte) (int, error)  { return s.r.Read(p) }
 func (s *session) Write(p []byte) (int, error) { return s.conn.Write(p) }
 func (s *session) Close() error                { return s.conn.Close() }
+
+// ExitCode asks the engine how the command ended: its output ends a moment
+// before the engine marks it done.
+func (s *session) ExitCode(ctx context.Context) (int, bool) {
+	for i := 0; i < 20; i++ {
+		r, err := s.cli.ContainerExecInspect(ctx, s.id)
+		if err != nil {
+			return 0, false
+		}
+		if !r.Running {
+			return r.ExitCode, true
+		}
+		select {
+		case <-ctx.Done():
+			return 0, false
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	return 0, false
+}
+
 func (s *session) Resize(ctx context.Context, cols, rows uint) error {
 	return s.cli.ContainerExecResize(ctx, s.id, container.ResizeOptions{Height: rows, Width: cols})
 }
