@@ -99,16 +99,23 @@ func colima(ctx context.Context, args ...string) (string, error) {
 }
 
 // ColimaDisks lists colima's machines and their disks, largest first.
-// Nothing when colima isn't installed.
+// Nothing when colima isn't installed, or doesn't answer.
 func ColimaDisks(ctx context.Context) []ColimaDisk {
+	disks, _ := ListColima(ctx)
+	return disks
+}
+
+// ListColima is ColimaDisks, with why colima didn't answer: nothing and
+// no error when colima isn't installed.
+func ListColima(ctx context.Context) ([]ColimaDisk, error) {
 	if _, ok := colimaTool(); !ok {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	out, err := colima(ctx, "list", "--json")
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("colima list: %w", err)
 	}
 	lima := filepath.Join(colimaHome(), "_lima")
 	var disks []ColimaDisk
@@ -132,7 +139,13 @@ func ColimaDisks(ctx context.Context) []ColimaDisk {
 		disks = append(disks, d)
 	}
 	sort.SliceStable(disks, func(i, j int) bool { return disks[i].Bytes > disks[j].Bytes })
-	return disks
+	return disks, nil
+}
+
+// ColimaInstalled reports whether colima is on this PC.
+func ColimaInstalled() bool {
+	_, ok := colimaTool()
+	return ok
 }
 
 // diskFiles is the disk files in a machine's folders and what they take
@@ -198,4 +211,48 @@ func CompactColima(ctx context.Context, profile string, say func(string)) (Compa
 		time.Sleep(time.Second)
 	}
 	return res, nil
+}
+
+// ResizeColima gives a colima machine a bigger disk: colima can only grow
+// one, and does it as the machine starts (colima start --disk). A running
+// machine is stopped first (its containers with it; those with a restart
+// policy come back with the engine). say is told each step and what
+// colima says.
+func ResizeColima(ctx context.Context, profile string, gb int, say func(string)) error {
+	var disk *ColimaDisk
+	for _, d := range ColimaDisks(ctx) {
+		if d.Profile == profile {
+			d := d
+			disk = &d
+		}
+	}
+	if disk == nil {
+		return fmt.Errorf("colima 프로필 %q를 찾지 못했습니다", profile)
+	}
+	if int64(gb)<<30 <= disk.Max {
+		return fmt.Errorf("디스크는 늘릴 수만 있습니다: 지금 최대 크기(%d GB)보다 크게 정해 주세요", disk.Max>>30)
+	}
+	p, ok := colimaTool()
+	if !ok {
+		return fmt.Errorf("colima를 찾지 못했습니다")
+	}
+	if disk.Running {
+		say("가상 머신을 멈추는 중 (colima stop)")
+		if _, err := colima(ctx, "stop", "-p", profile); err != nil {
+			return fmt.Errorf("멈추지 못했습니다: %w", err)
+		}
+	}
+	say(fmt.Sprintf("디스크를 %d GB로 늘려 켜는 중 (colima start --disk %d)", gb, gb))
+	var last string
+	err := clirunner.Run(ctx, "", nil, p, []string{"start", "-p", profile, "--disk", fmt.Sprint(gb)}, func(l string) {
+		last = l
+		say(l)
+	})
+	if err != nil {
+		if last != "" {
+			return fmt.Errorf("%s", last)
+		}
+		return err
+	}
+	return nil
 }

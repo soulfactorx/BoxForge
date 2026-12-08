@@ -43,6 +43,7 @@ echo "$*" >> ` + calls + `
 case "$1" in
   list) echo '{"name":"default","status":"Running","arch":"aarch64","cpus":2,"memory":2147483648,"disk":107374182400,"runtime":"docker"}'
         echo '{"name":"work","status":"Stopped","arch":"aarch64","cpus":2,"memory":2147483648,"disk":64424509440,"runtime":"docker"}' ;;
+  stop|start) ;;
   ssh) rm -f ` + data + `; fallocate -l 15M ` + data + `; echo "/mnt/lima-colima: 25 MiB (26214400 bytes) trimmed on /dev/vdb" ;;
 esac
 `
@@ -71,6 +72,17 @@ esac
 	}
 	said, _ := os.ReadFile(calls)
 	if !strings.Contains(string(said), "ssh -p default -- sudo fstrim -av") {
+		t.Fatal(string(said))
+	}
+
+	if err := ResizeColima(context.Background(), "default", 50, func(string) {}); err == nil || !strings.Contains(err.Error(), "늘릴 수만") {
+		t.Fatal(err)
+	}
+	if err := ResizeColima(context.Background(), "default", 150, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	said, _ = os.ReadFile(calls)
+	if !strings.Contains(string(said), "stop -p default\nstart -p default --disk 150") {
 		t.Fatal(string(said))
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/soulfactorx/boxforge/internal/desktop"
@@ -130,12 +131,39 @@ func (a *App) CompactWSLDisk(distro string) (provision.Compacted, error) {
 
 // ColimaDisks lists colima's virtual machines and their disks (macOS, and
 // Linux when colima is installed there).
-func (a *App) ColimaDisks() []provision.ColimaDisk {
-	disks := provision.ColimaDisks(context.Background())
+func (a *App) ColimaDisks() (ColimaState, error) {
+	disks, err := provision.ListColima(context.Background())
 	if disks == nil {
 		disks = []provision.ColimaDisk{}
 	}
-	return disks
+	st := ColimaState{Installed: provision.ColimaInstalled(), Disks: disks}
+	if err != nil {
+		st.Error = err.Error()
+	}
+	return st, nil
+}
+
+// ColimaState is colima on this PC: whether it is there, its machines'
+// disks, and why it couldn't list them.
+type ColimaState struct {
+	Installed bool                   `json:"installed"`
+	Disks     []provision.ColimaDisk `json:"disks"`
+	Error     string                 `json:"error,omitempty"`
+}
+
+// ResizeColimaDisk gives a colima machine a bigger disk (GB): it is
+// stopped and started again with it, its containers with it. Each step is
+// sent as a "disk-compact" event.
+func (a *App) ResizeColimaDisk(profile string, gb int) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	defer cancel()
+	a.emu.RLock()
+	onColima := strings.Contains(a.target.Host, "colima")
+	a.emu.RUnlock()
+	if onColima {
+		a.hangUp() // its engine stops with the machine
+	}
+	return provision.ResizeColima(ctx, profile, gb, func(text string) { a.emit("disk-compact", text) })
 }
 
 // CompactColimaDisk gives back what was deleted inside a colima machine

@@ -32,6 +32,9 @@ func main() {
 		// out: give it a moment, or it would be taken for a second copy.
 		time.Sleep(1500 * time.Millisecond)
 	}
+	// Opened from the Dock or a menu: docker, compose and colima are in
+	// folders only a terminal has.
+	desktop.FixPath()
 	a, err := app.New()
 	if err != nil {
 		log.Fatal(err)

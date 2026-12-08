@@ -32,6 +32,7 @@ echo "$*" >> ${calls}
 case "$1" in
   list) echo '{"name":"default","status":"Running","arch":"aarch64","cpus":2,"memory":2147483648,"disk":107374182400,"runtime":"docker"}'
         echo '{"name":"work","status":"Stopped","arch":"aarch64","cpus":2,"memory":2147483648,"disk":64424509440,"runtime":"docker"}' ;;
+  stop|start) ;;
   ssh) rm -f ${data}; fallocate -l 20M ${data}; echo "/mnt/lima-colima: 40 MiB (41943040 bytes) trimmed on /dev/vdb" ;;
 esac
 `,
@@ -79,4 +80,21 @@ test("a colima disk gives back what was deleted inside, the machine kept running
   expect(said).toContain("ssh -p default -- sudo fstrim -av");
   expect(said).not.toContain("stop");
   expect(existsSync(data)).toBe(true);
+});
+
+test("a colima disk's maximum size is grown: stopped, started again with --disk", async ({ page }) => {
+  await page.goto(base);
+  await page.getByTestId("nav-settings").click();
+  const def = page.getByTestId("colima-disks").getByTestId("colima-disk-default");
+  await def.getByRole("button", { name: "최대 크기 바꾸기" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toContainText("늘릴 수만");
+  await dlg.getByLabel("새 최대 크기 (GB)").fill("50");
+  await expect(dlg.getByRole("button", { name: "멈추고 늘리기" })).toBeDisabled();
+  await dlg.getByLabel("새 최대 크기 (GB)").fill("150");
+  await dlg.getByRole("button", { name: "멈추고 늘리기" }).click();
+  await expect(page.getByTestId("colima-grown")).toContainText("150 GB", { timeout: 30_000 });
+  await expect(page.getByTestId("cli")).toContainText("colima stop -p default && colima start -p default --disk 150");
+  const said = readFileSync(calls, "utf8");
+  expect(said).toContain("stop -p default\nstart -p default --disk 150");
 });

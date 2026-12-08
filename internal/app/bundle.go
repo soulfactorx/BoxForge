@@ -425,22 +425,32 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 			return notes, fmt.Errorf("volume %s: %w", name, err)
 		}
 	}
+	// Windows' folders brought to a Mac or Linux PC go to this PC's own
+	// folders (the user's home for the user's), where its Compose and the
+	// user can see them.
+	move := a.windowsMover()
 	// The folders, back at their paths on this engine's machine: where one
 	// has content already (the same PC's drive, or taken before), it is kept.
 	for _, f := range info.Folders {
-		dir, base := path.Split(f.Path)
+		to, moved := move(f.Path)
+		dir, base := path.Split(to)
 		dir = path.Clean(dir)
 		if rc, err := rt.Volumes().Archive(ctx, dir, base); err == nil {
 			rc.Close()
-			notes = append(notes, "folder-kept:"+f.Path)
+			notes = append(notes, "folder-kept:"+to)
 			continue
 		}
-		say(fmt.Sprintf("폴더 %s를 되살리는 중", f.Path))
+		if moved {
+			// The archive's entries are named by the folder's last name,
+			// which a move keeps; the folders above it are made here.
+			_ = os.MkdirAll(dir, 0o755)
+		}
+		say(fmt.Sprintf("폴더 %s를 되살리는 중", to))
 		in, err := zr.Open(f.Archive)
 		if err != nil {
 			return notes, fmt.Errorf("the bundle lacks %s", f.Archive)
 		}
-		fresh := firstMissing(f.Path)
+		fresh := firstMissing(to)
 		err = rt.Volumes().Put(ctx, dir, "/", in)
 		if err == nil {
 			giveToUser(ctx, rt, fresh)
@@ -449,7 +459,11 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		if err != nil {
 			return notes, fmt.Errorf("folder %s: %w", f.Path, err)
 		}
-		notes = append(notes, "folder-made:"+f.Path)
+		if moved {
+			notes = append(notes, "folder-moved:"+windowsName(f.Path)+"="+to)
+		} else {
+			notes = append(notes, "folder-made:"+f.Path)
+		}
 	}
 
 	names := map[string]bool{}
@@ -493,6 +507,7 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 			notes = append(notes, "container-kept:"+c.Name)
 			continue
 		}
+		raw = movePaths(raw, move)
 		say(c.Name + ": 컨테이너를 만드는 중")
 		id, more, err := rt.Containers().CreateFrom(ctx, raw, asOriginal(ctx, rt, c.Image, original))
 		if err != nil {
@@ -934,4 +949,143 @@ func (a *App) StopImportStart(key string) {
 	if v, ok := importStops.LoadAndDelete(key); ok {
 		close(v.(chan struct{}))
 	}
+}
+
+// windowsMover is where a bundle's Windows paths go on this PC: on a Mac or
+// Linux PC whose engine is here (colima shares the home folder with its
+// machine), C:\Users\<name>\x goes to ~/x and the rest of a drive to
+// ~/BoxForge-imported/<drive>/…, so that Compose (which runs here) finds
+// the project's files and the user can open them. Elsewhere, and for any
+// other path, a path stays as it is.
+func (a *App) windowsMover() func(string) (string, bool) {
+	keep := func(p string) (string, bool) { return p, false }
+	if runtime.GOOS == "windows" {
+		return keep
+	}
+	a.emu.RLock()
+	t := a.target
+	a.emu.RUnlock()
+	if t.Kind == "wsl" || t.Kind == "ssh" || strings.HasPrefix(t.Host, "tcp://") || strings.HasPrefix(t.Host, "ssh://") {
+		return keep
+	}
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return keep
+	}
+	return func(p string) (string, bool) { return homeFor(p, home) }
+}
+
+// homeFor is a Windows path (C:\…, C:/…, or WSL's /mnt/c/…) as a path in
+// home; anything else stays. A /mnt/<letter> that is a real folder here is
+// this PC's own.
+func homeFor(p, home string) (string, bool) {
+	q := enginePath(p)
+	if !strings.HasPrefix(q, "/mnt/") {
+		return p, false
+	}
+	parts := strings.Split(strings.TrimPrefix(q, "/mnt/"), "/")
+	if len(parts) < 2 || len(parts[0]) != 1 {
+		return p, false
+	}
+	if _, err := os.Stat("/mnt/" + parts[0]); err == nil {
+		return p, false
+	}
+	if len(parts) >= 3 && strings.EqualFold(parts[1], "users") {
+		return filepath.Join(append([]string{home}, parts[3:]...)...), true
+	}
+	return filepath.Join(append([]string{home, "BoxForge-imported", parts[0]}, parts[1:]...)...), true
+}
+
+// windowsName is a /mnt/c/… path as Windows writes it (C:\…), to say
+// where a folder came from.
+func windowsName(p string) string {
+	q := enginePath(p)
+	parts := strings.SplitN(strings.TrimPrefix(q, "/mnt/"), "/", 2)
+	if !strings.HasPrefix(q, "/mnt/") || len(parts) != 2 || len(parts[0]) != 1 {
+		return p
+	}
+	return strings.ToUpper(parts[0]) + ":\\" + strings.ReplaceAll(parts[1], "/", "\\")
+}
+
+// movePaths changes the paths of this PC in a container's description as
+// move says: what it mounts, and the Compose labels naming its project's
+// files and folder.
+func movePaths(raw []byte, move func(string) (string, bool)) []byte {
+	var d map[string]any
+	if json.Unmarshal(raw, &d) != nil {
+		return raw
+	}
+	changed := false
+	one := func(p string) string {
+		if to, ok := move(p); ok {
+			changed = true
+			return to
+		}
+		return p
+	}
+	if hc, ok := d["HostConfig"].(map[string]any); ok {
+		if binds, ok := hc["Binds"].([]any); ok {
+			for i, b := range binds {
+				if s, ok := b.(string); ok {
+					src, rest := bindSource(s)
+					binds[i] = one(src) + rest
+				}
+			}
+		}
+		if ms, ok := hc["Mounts"].([]any); ok {
+			for _, m := range ms {
+				if mm, ok := m.(map[string]any); ok && mm["Type"] == "bind" {
+					if s, ok := mm["Source"].(string); ok {
+						mm["Source"] = one(s)
+					}
+				}
+			}
+		}
+	}
+	if ms, ok := d["Mounts"].([]any); ok {
+		for _, m := range ms {
+			if mm, ok := m.(map[string]any); ok && mm["Type"] == "bind" {
+				if s, ok := mm["Source"].(string); ok {
+					mm["Source"] = one(s)
+				}
+			}
+		}
+	}
+	if cfg, ok := d["Config"].(map[string]any); ok {
+		if labels, ok := cfg["Labels"].(map[string]any); ok {
+			for _, key := range []string{"com.docker.compose.project.config_files", "com.docker.compose.project.environment_file", "com.docker.compose.project.working_dir"} {
+				s, ok := labels[key].(string)
+				if !ok || s == "" {
+					continue
+				}
+				list := strings.Split(s, ",")
+				for i, f := range list {
+					list[i] = one(strings.TrimSpace(f))
+				}
+				labels[key] = strings.Join(list, ",")
+			}
+		}
+	}
+	if !changed {
+		return raw
+	}
+	out, err := json.Marshal(d)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// bindSource splits a bind ("src:dst[:mode]") into its source and the
+// rest (":dst[:mode]"); a Windows source keeps its drive's colon.
+func bindSource(b string) (string, string) {
+	from := 0
+	if len(b) >= 3 && b[1] == ':' && (b[2] == '\\' || b[2] == '/') {
+		from = 2
+	}
+	i := strings.Index(b[from:], ":")
+	if i < 0 {
+		return b, ""
+	}
+	return b[:from+i], b[from+i:]
 }

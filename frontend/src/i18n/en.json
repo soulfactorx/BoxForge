@@ -2035,5 +2035,21 @@
  "프로필": "Profile",
  "\"{0}\"이 {1} 안에 끝나지 않아 멈췄습니다. 인터넷이 느리거나 끊겼을 수 있습니다. 터미널의 마지막 글에서 어디서 멈췄는지 보고, 연결을 확인한 뒤 다시 하세요.": "\"{0}\" did not finish within {1} and was stopped. The internet may be slow or down. See the terminal's last lines for where it stopped, check the connection, and try again.",
  "\"{0}\"이 실패했습니다(종료 코드 {1}). 터미널의 마지막 글에서 이유를 보고 다시 하세요.": "\"{0}\" failed (exit code {1}). See the terminal's last lines for why, and try again.",
- "셸이 끝났습니다(종료 코드 {0}). 탭을 다시 열면 새로 시작합니다.": "The shell ended (exit code {0}). Open the tab again to start anew."
+ "셸이 끝났습니다(종료 코드 {0}). 탭을 다시 열면 새로 시작합니다.": "The shell ended (exit code {0}). Open the tab again to start anew.",
+ "Windows의 폴더 {0} 를 이 PC의 {1} 에 되살리고, 컨테이너와 Compose 프로젝트가 그곳을 쓰게 했습니다.": "Restored the Windows folder {0} to {1} on this PC, and had the containers and the Compose project use it there.",
+ "colima {0}의 디스크 최대 크기": "colima {0}'s maximum disk size",
+ "colima는 디스크를 늘릴 수만 있고 줄일 수는 없습니다. 쓰지 않는 자리를 Mac에 돌려주려면 \"줄이기\"를 쓰세요.": "colima can only grow a disk, not shrink it. To give unused space back to the Mac, use \"Shrink\".",
+ "colima에게 가상 머신 목록을 받지 못했습니다: {0}": "colima did not list its virtual machines: {0}",
+ "{0}의 디스크 최대 크기를 {1} GB로 늘렸습니다.": "{0}'s maximum disk size is now {1} GB.",
+ "가상 머신을 멈추는 중 (colima stop)": "Stopping the virtual machine (colima stop)",
+ "가상 머신을 멈췄다가 새 크기로 다시 켭니다. 그동안 이 엔진의 컨테이너가 모두 멈추고, 다시 시작 정책이 있는 컨테이너만 엔진과 함께 다시 켜집니다. 1~2분 걸립니다.": "The virtual machine is stopped and started again with the new size. Meanwhile all of this engine's containers stop; only those with a restart policy start again with the engine. It takes a minute or two.",
+ "늘리고 켜기": "Grow and start",
+ "디스크는 늘릴 수만 있습니다: 지금 최대 크기({0} GB)보다 크게 정해 주세요": "A disk can only grow: give a size larger than the current maximum ({0} GB)",
+ "디스크를 {0} GB로 늘려 켜는 중 (colima start --disk {1})": "Starting with the disk grown to {0} GB (colima start --disk {1})",
+ "멈추고 늘리기": "Stop and grow",
+ "멈추지 못했습니다: {0}": "Could not stop it: {0}",
+ "새 최대 크기 (GB)": "New maximum size (GB)",
+ "지금 최대 {0}입니다. 가상 머신 안에서 이미지 · 컨테이너 · 볼륨이 쓸 수 있는 크기의 한도입니다. Mac의 공간은 실제로 쓴 만큼만 차지합니다.": "The maximum is now {0}: the limit for images, containers and volumes inside the virtual machine. On the Mac it takes only what is actually used.",
+ "차지하는 크기 / 최대": "Size on disk / max",
+ "최대 크기 바꾸기": "Change maximum size"
 }

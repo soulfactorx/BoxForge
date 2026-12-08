@@ -217,3 +217,36 @@ func writeConfig(cfg map[string]any) error {
 	}
 	return os.Rename(tmp, configPath())
 }
+
+// brewPluginDirs are where Homebrew puts the docker command's plugins
+// (compose, buildx) on a Mac with Apple silicon: the docker command doesn't
+// look there unless told to (Homebrew says to add it by hand).
+var brewPluginDirs = []string{"/opt/homebrew/lib/docker/cli-plugins"}
+
+// FindBrewPlugins has the docker command look in Homebrew's plugin folder
+// when compose is there and the folder isn't known yet. It returns the
+// folder it added, or "".
+func FindBrewPlugins() (string, error) {
+	cfg, err := readConfig()
+	if err != nil {
+		return "", err
+	}
+	known := map[string]bool{}
+	if list, ok := cfg["cliPluginsExtraDirs"].([]any); ok {
+		for _, d := range list {
+			if s, ok := d.(string); ok {
+				known[s] = true
+			}
+		}
+	}
+	for _, dir := range brewPluginDirs {
+		if known[dir] {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, "docker-compose")); err != nil {
+			continue
+		}
+		return dir, AddPluginDir(dir, true)
+	}
+	return "", nil
+}
