@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	goruntime "runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/soulfactorx/boxforge/frontend"
 	"github.com/soulfactorx/boxforge/internal/app"
 	"github.com/soulfactorx/boxforge/internal/desktop"
+	"github.com/soulfactorx/boxforge/internal/engines"
 )
 
 //go:embed build/appicon.png
@@ -49,6 +51,9 @@ func main() {
 	var quitting atomic.Bool
 	show := func() {
 		if c, ok := ctx.Load().(context.Context); ok {
+			if goruntime.GOOS == "darwin" {
+				runtime.Show(c) // the app, hidden by closing its window
+			}
 			runtime.WindowShow(c)
 			runtime.WindowUnminimise(c)
 		}
@@ -102,6 +107,10 @@ func main() {
 			runtime.WindowHide(c)
 		}
 	})
+	// macOS: the window's close button hides BoxForge (as Mac apps do: the
+	// Dock's icon or the menu bar's brings it back) and ⌘Q quits. Both
+	// reach the app as the same "close", so it is told apart here.
+	hideOnClose := goruntime.GOOS == "darwin" && tray && engines.Setting("tray.close") != "off"
 	err = wails.Run(&options.App{
 		StartHidden: hidden,
 		// Opening BoxForge while it is running (in the tray, perhaps)
@@ -113,15 +122,19 @@ func main() {
 		// Closing the window keeps BoxForge in the tray, when there is one
 		// and the user has not chosen otherwise.
 		OnBeforeClose: func(context.Context) bool {
+			if goruntime.GOOS == "darwin" {
+				return false // ⌘Q, the Dock's Quit, the menu bar's 종료
+			}
 			return !quitting.Load() && a.Closing()
 		},
-		Linux:       &linux.Options{Icon: icon, ProgramName: desktop.Name},
-		Title:       "BoxForge",
-		Width:       1280,
-		Height:      800,
-		MinWidth:    900,
-		MinHeight:   560,
-		AssetServer: &assetserver.Options{Assets: frontend.Dist},
+		HideWindowOnClose: hideOnClose,
+		Linux:             &linux.Options{Icon: icon, ProgramName: desktop.Name},
+		Title:             "BoxForge",
+		Width:             1280,
+		Height:            800,
+		MinWidth:          900,
+		MinHeight:         560,
+		AssetServer:       &assetserver.Options{Assets: frontend.Dist},
 		OnStartup: func(c context.Context) {
 			ctx.Store(c)
 			ctx := c

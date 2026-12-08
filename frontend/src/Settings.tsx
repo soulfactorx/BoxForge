@@ -70,7 +70,7 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
     }
     location.reload();
   };
-  const [tray, setTray] = useState<{ available: boolean; close: boolean } | null>(null);
+  const [tray, setTray] = useState<{ available: boolean; close: boolean; mac?: boolean } | null>(null);
   const [net, setNet] = useState<{ proxy: string; noProxy: string; canEngine: boolean; keep: boolean } | null>(null);
   const [proxy, setProxy] = useState("");
   const [noProxy, setNoProxy] = useState("");
@@ -246,7 +246,14 @@ export default function Settings({ run, theme, onTheme, autoUpdate, onAutoUpdate
           <label className="setting">
             <span>
               <strong>창을 닫아도 트레이에서 계속 실행</strong>
-              <span className="sub">닫기(X)를 눌러도 BoxForge가 꺼지지 않고 작업 표시줄의 트레이 아이콘으로 남습니다. 아이콘을 누르면 다시 열리고, 아이콘 메뉴의 "종료"로 완전히 끕니다.</span>
+              {tray.mac ? (
+                <span className="sub">
+                  창의 닫기(빨간 단추)를 눌러도 BoxForge가 꺼지지 않고 숨겨집니다. Dock의 아이콘이나 메뉴 막대의 아이콘 메뉴("BoxForge 열기")로 다시 엽니다. ⌘Q나 아이콘 메뉴의 "종료"로
+                  완전히 끕니다. 바꾸면 BoxForge를 다음에 열 때부터 적용됩니다.
+                </span>
+              ) : (
+                <span className="sub">닫기(X)를 눌러도 BoxForge가 꺼지지 않고 작업 표시줄의 트레이 아이콘으로 남습니다. 아이콘을 누르면 다시 열리고, 아이콘 메뉴의 "종료"로 완전히 끕니다.</span>
+              )}
             </span>
             <input
               type="checkbox"

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -259,11 +260,14 @@ func TrayCameUp() { trayThere.Store(true) }
 type TraySettings struct {
 	Available bool `json:"available"`
 	Close     bool `json:"close"` // closing the window keeps the app in the tray
+	// Mac: the icon is in the menu bar, and closing hides the app (the
+	// setting is read as the app starts).
+	Mac bool `json:"mac"`
 }
 
 // Tray returns the tray settings.
 func (a *App) Tray() TraySettings {
-	return TraySettings{Available: trayThere.Load(), Close: engines.Setting("tray.close") != "off"}
+	return TraySettings{Available: trayThere.Load(), Close: engines.Setting("tray.close") != "off", Mac: runtime.GOOS == "darwin"}
 }
 
 // SetCloseToTray sets whether closing the window keeps the app in the tray.

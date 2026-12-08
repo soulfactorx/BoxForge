@@ -1,4 +1,4 @@
-//go:build windows || linux
+//go:build windows || linux || darwin
 
 package main
 
@@ -15,6 +15,12 @@ var trayPNG []byte
 
 //go:embed build/trayicon.ico
 var trayICO []byte
+
+// trayTemplate is the menu bar's icon on macOS: black on clear, which
+// macOS colors for a light or dark menu bar.
+//
+//go:embed build/trayicon-template.png
+var trayTemplate []byte
 
 func init() {
 	// The tray's window (Windows) belongs to the thread that makes it, and
@@ -37,14 +43,22 @@ func startTray(show, quit func(), up *trayUpdate, wait time.Duration, came func(
 		trayArrives(came)
 	}
 	start, _ := systray.RunWithExternalLoop(func() {
-		if runtime.GOOS == "windows" {
+		switch runtime.GOOS {
+		case "windows":
 			systray.SetIcon(trayICO)
-		} else {
+		case "darwin":
+			systray.SetTemplateIcon(trayTemplate, trayPNG)
+		default:
 			systray.SetIcon(trayPNG)
 		}
-		systray.SetTitle("BoxForge")
 		systray.SetTooltip("BoxForge")
-		systray.SetOnTapped(show)
+		if runtime.GOOS != "darwin" {
+			// On macOS a title is written beside the icon in the menu
+			// bar, and a click there opens the menu, as with every other
+			// icon there.
+			systray.SetTitle("BoxForge")
+			systray.SetOnTapped(show)
+		}
 		open := systray.AddMenuItem("BoxForge 열기", "창을 다시 엽니다")
 		upd := systray.AddMenuItem("업데이트 확인", "새 버전이 있으면 받아서 설치합니다")
 		up.set = func(title string, enabled bool) {
