@@ -113,6 +113,7 @@ func TestRestarting(t *testing.T) {
 		{nil, "cannot exec in a stopped state", true},
 		{errors.New("Container abc is restarting, wait until the container is running"), "", true},
 		{errors.New("container abc is not running"), "", false},
+		{nil, `error validating "STDIN": error validating data: failed to download openapi: the server is currently unable to handle the request; if you choose to ignore these errors, turn validation off with --validate=false`, true},
 		{nil, "error: the server doesn't have a resource type", false},
 	} {
 		if got := restarting(c.err, c.stderr); got != c.want {

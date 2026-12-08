@@ -186,14 +186,16 @@ func (a *App) kubectl(ctx context.Context, stdin []byte, args ...string) (string
 }
 
 // restarting reports whether a command failed because the container was
-// stopped for a moment. The engine says so in the command's output (with
+// stopped for a moment, or the cluster in it is still coming up. The engine says so in the command's output (with
 // code 126), or as the error.
 func restarting(err error, stderr string) bool {
 	msg := stderr
 	if err != nil {
 		msg = err.Error() + " " + stderr
 	}
-	return strings.Contains(msg, "cannot exec in a stopped state") || strings.Contains(msg, "is restarting, wait until")
+	return strings.Contains(msg, "cannot exec in a stopped state") || strings.Contains(msg, "is restarting, wait until") ||
+		// Just (re)started, the cluster's API isn't whole yet (503).
+		strings.Contains(msg, "the server is currently unable to handle the request")
 }
 
 // errSaidNothing is kubectl failing with what it said lost on the way.
