@@ -123,3 +123,47 @@ func TestHubResyncsOnItsOwn(t *testing.T) {
 	}
 	c.waitFor(t, func(l []engine.Container) bool { return find(l, "a1") == nil })
 }
+
+func TestHubStoppedOnRequestIsNotFailed(t *testing.T) {
+	rt := fake.New()
+	var c collect
+	h := New(rt, c.emit)
+	h.Debounce = 5 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.Run(ctx)
+	c.waitFor(t, func(l []engine.Container) bool { return find(l, "a1") != nil })
+
+	// A program that handles the stop signal and returns 3 was stopped, not failed.
+	if err := rt.Exit("a1", 3, true); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor(t, func(l []engine.Container) bool {
+		it := find(l, "a1")
+		return it != nil && it.State == "exited" && !it.Failed
+	})
+
+	// Started again, the same code with no one asking is a failure.
+	if err := rt.Containers().Start(ctx, "a1"); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor(t, func(l []engine.Container) bool { it := find(l, "a1"); return it != nil && it.State == "running" })
+	if err := rt.Exit("a1", 3, false); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor(t, func(l []engine.Container) bool { it := find(l, "a1"); return it != nil && it.Failed })
+
+	// A stop from the app counts too, for engines that report no kill.
+	if err := rt.Containers().Start(ctx, "a1"); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor(t, func(l []engine.Container) bool { it := find(l, "a1"); return it != nil && it.State == "running" })
+	h.Stopping("a1")
+	if err := rt.Exit("a1", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	c.waitFor(t, func(l []engine.Container) bool {
+		it := find(l, "a1")
+		return it != nil && it.State == "exited" && !it.Failed
+	})
+}

@@ -314,6 +314,15 @@ func (a *App) ContainerAction(id, action string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 	defer cancel()
 	c := a.eng().Containers()
+	// What the container's program returns after a stop is not a failure.
+	if h := a.mirror(); h != nil {
+		switch action {
+		case "stop", "restart", "kill":
+			h.Stopping(id)
+		case "start":
+			h.Started(id)
+		}
+	}
 	switch action {
 	case "start":
 		return c.Start(ctx, id)

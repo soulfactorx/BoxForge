@@ -50,12 +50,17 @@ type Hub struct {
 	images     []engine.Image
 	volumes    []engine.Volume
 	networks   []engine.Network
+	// stopped holds the containers someone asked to stop (a kill or stop
+	// event, or a stop from the app) since they last started. A program
+	// that handles the stop signal can end with any code it likes (exit 1
+	// or 3 is common); that is not a failure.
+	stopped map[string]bool
 }
 
 func New(rt engine.Runtime, emit Emit) *Hub {
 	return &Hub{
 		rt: rt, emit: emit, containers: []engine.Container{}, images: []engine.Image{},
-		volumes: []engine.Volume{}, networks: []engine.Network{},
+		volumes: []engine.Volume{}, networks: []engine.Network{}, stopped: map[string]bool{},
 		Debounce: 150 * time.Millisecond, RetryMin: time.Second, RetryMax: 10 * time.Second, Resync: 20 * time.Second,
 	}
 }
@@ -154,6 +159,9 @@ func (h *Hub) session(ctx context.Context) error {
 			if !ok {
 				return <-errs
 			}
+			if ev.Type == "container" {
+				h.note(ev)
+			}
 			if !mirrored[ev.Type] || due != nil {
 				continue
 			}
@@ -210,6 +218,11 @@ func (h *Hub) reload(ctx context.Context) error {
 		networks = []engine.Network{}
 	}
 	h.mu.Lock()
+	for i := range list {
+		if list[i].Failed && list[i].State == "exited" && h.stopped[list[i].ID] {
+			list[i].Failed = false
+		}
+	}
 	h.containers = list
 	h.images = images
 	h.volumes = volumes
@@ -221,6 +234,35 @@ func (h *Hub) reload(ctx context.Context) error {
 	h.emit(EventVolumes, volumes)
 	h.emit(EventNetworks, networks)
 	return nil
+}
+
+// note remembers which containers were asked to stop, from engine events.
+func (h *Hub) note(ev engine.Event) {
+	switch ev.Action {
+	case "kill", "stop":
+		h.Stopping(ev.ID)
+	case "start", "destroy":
+		h.Started(ev.ID)
+	}
+}
+
+// Started forgets a stop request: the container runs again, and a later
+// end that no one asked for is the program's own.
+func (h *Hub) Started(id string) {
+	h.mu.Lock()
+	delete(h.stopped, id)
+	h.mu.Unlock()
+}
+
+// Stopping records that the app asked a container to stop, for engines
+// that don't report the stop as an event of its own.
+func (h *Hub) Stopping(id string) {
+	if id == "" {
+		return
+	}
+	h.mu.Lock()
+	h.stopped[id] = true
+	h.mu.Unlock()
 }
 
 // Refresh reloads everything now and pushes it to the UI, for an engine

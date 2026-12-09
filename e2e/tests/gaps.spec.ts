@@ -59,6 +59,22 @@ test("health is shown, and a failure is announced", async ({ page }) => {
   await expect(page.getByTestId("why")).toContainText("종료 코드 3");
 });
 
+test("a container stopped on request is not announced, though its program returns its own code", async ({ page }) => {
+  // The program answers the stop signal with exit 3, as many do.
+  sh(`docker run -d --name bfe2e-polite ${ALPINE} sh -c 'trap "exit 3" TERM; while true; do sleep 0.2; done'`);
+  sh(`docker run -d --name bfe2e-later ${ALPINE} sh -c 'sleep 8; exit 4'`);
+  await open(page);
+  await go(page, "containers");
+  await expect(page.locator("tr", { hasText: "bfe2e-polite" })).toBeVisible({ timeout: 30_000 });
+  // Stopped from a terminal: the engine reports the stop.
+  sh(`docker stop bfe2e-polite`);
+  expect(sh(`docker inspect bfe2e-polite --format '{{.State.ExitCode}}'`)).toBe("3");
+  // One that fails on its own afterwards is still announced, and only that one.
+  const alerts = page.getByTestId("alerts");
+  await expect(alerts).toContainText("bfe2e-later", { timeout: 30_000 });
+  await expect(alerts).not.toContainText("bfe2e-polite");
+});
+
 test("images BoxForge left behind can be cleared from home", async ({ page }) => {
   // An image of its own, as a cut-short copy leaves: nothing uses it.
   sh(`docker create --name bfe2e-left ${ALPINE} true`);

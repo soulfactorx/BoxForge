@@ -167,6 +167,18 @@ func (c containers) change(id, action string, f func(*engine.Container) error) e
 	return fmt.Errorf("No such container: %s", id)
 }
 
+// Exit ends a container with code, as its program would. stopped says
+// whether someone asked it to stop first (the engine reports a kill).
+func (r *Runtime) Exit(id string, code int, stopped bool) error {
+	c := containers{r}
+	if stopped {
+		if err := c.change(id, "kill", func(*engine.Container) error { return nil }); err != nil {
+			return err
+		}
+	}
+	return c.change(id, "die", set("exited", fmt.Sprintf("Exited (%d) 1 second ago", code)))
+}
+
 func set(state, status string) func(*engine.Container) error {
 	return func(c *engine.Container) error {
 		c.State, c.Status = state, status
