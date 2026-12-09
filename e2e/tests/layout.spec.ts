@@ -77,3 +77,41 @@ test.describe("menus", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(600);
   });
 });
+
+test("back and forward between screens, and the side menu folded to its icons", async ({ page }) => {
+  await open(page);
+  const back = page.getByRole("button", { name: "이전 화면 (Alt+←)" });
+  const forward = page.getByRole("button", { name: "다음 화면 (Alt+→)" });
+  await expect(back).toBeDisabled();
+  await go(page, "images");
+  await go(page, "volumes");
+  await back.click();
+  await expect(page.getByRole("heading", { name: "이미지", exact: true })).toBeVisible();
+  await expect(forward).toBeEnabled();
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page.getByTestId("nav-home")).toHaveClass(/active/);
+  await expect(back).toBeDisabled();
+  await page.keyboard.press("Alt+ArrowRight");
+  await expect(page.getByTestId("nav-images")).toHaveClass(/active/);
+  await forward.click();
+  await expect(page.getByTestId("nav-volumes")).toHaveClass(/active/);
+  await expect(forward).toBeDisabled();
+  // A new screen after going back drops what was ahead.
+  await back.click();
+  await go(page, "networks");
+  await expect(forward).toBeDisabled();
+
+  // Folded: icons only, named when pointed at; kept for the next start.
+  const side = page.locator("aside.sidebar");
+  const wide = (await side.boundingBox())!.width;
+  await page.getByRole("button", { name: "메뉴 접기" }).click();
+  await expect.poll(async () => (await side.boundingBox())!.width).toBeLessThan(80);
+  await expect(page.getByTestId("nav-images")).toHaveAttribute("title", "이미지");
+  await expect(page.getByTestId("nav-images").getByText("이미지")).toBeHidden();
+  await page.getByTestId("nav-images").click();
+  await expect(page.getByTestId("nav-images")).toHaveClass(/active/);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "메뉴 펼치기" })).toBeVisible();
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await expect.poll(async () => (await side.boundingBox())!.width).toBe(wide);
+});

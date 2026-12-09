@@ -48,7 +48,7 @@ export function statusText(c: Container) {
     return `${duration(up[1])}째 실행 중` + (note ? ` · ${note}` : "");
   }
   const exited = /^Exited \((-?\d+)\) (.+) ago$/.exec(c.status);
-  if (exited) return `${duration(exited[2])} 전 종료` + (exited[1] === "0" ? "" : ` · 종료 코드 ${exited[1]}`);
+  if (exited) return exited[1] === "0" ? `${duration(exited[2])} 전 종료` : `${duration(exited[2])} 전 종료 · 종료 코드 ${exited[1]}`;
   if (c.state === "created") return "시작한 적 없음";
   return c.status;
 }

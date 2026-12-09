@@ -6,6 +6,7 @@ import { call, openURL, type Container, type Run } from "./bridge";
 import { published } from "./Containers";
 import { ago, isUp, stateLabel, statusText } from "./format";
 import { IconButton } from "./ui";
+import { CodeEditor } from "./CodeEditor";
 
 export interface Project {
   name: string;
@@ -449,7 +450,7 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
   if (error)
     return (
       <p className="warn" role="alert">
-        {file}: {error}. 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다.
+        {file}: {error}. 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다. 다른 PC에서 내보낸 것을 가져왔다면 그 PC의 Compose 파일을 이 경로로 복사해 두면 고칠 수 있습니다.
       </p>
     );
   return (
@@ -507,7 +508,7 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
             그림에서 고친 내용({draft.what})을 파일의 글에 반영했습니다. 아직 저장하지 않았습니다. 아래에서 적용하면 일어날 일을 확인하고 저장하세요.
           </p>
         )}
-        <textarea ref={box} className="editor" aria-label="compose 파일 내용" spellCheck={false} value={text} onChange={(e) => setText(e.target.value)} />
+        <CodeEditor ref={box} className="editor" aria-label="compose 파일 내용" value={text} onChange={setText} />
         <div className="dialog-actions">
           <button disabled={!dirty} onClick={() => setText(saved ?? "")}>
             되돌리기

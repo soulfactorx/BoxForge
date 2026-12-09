@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { call } from "./bridge";
 import type { KubeMove } from "./Kubernetes";
 import { Dialog } from "./ui";
+import { CodeEditor } from "./CodeEditor";
 
 interface KubeVolume {
   volume: string;
@@ -113,7 +114,7 @@ export default function ComposeKube(props: { project: string; files: string[]; s
           <button type="button" className="link" onClick={() => setShowYaml(!showYaml)}>
             {showYaml ? "YAML 숨기기" : "만들어질 YAML 보기 · 고치기"}
           </button>
-          {showYaml && <textarea className="editor" aria-label="옮길 YAML" spellCheck={false} value={yaml} onChange={(e) => setYaml(e.target.value)} />}
+          {showYaml && <CodeEditor className="editor" aria-label="옮길 YAML" value={yaml} onChange={setYaml} />}
           <div className="dialog-actions">
             <button type="button" onClick={props.onClose}>
               취소

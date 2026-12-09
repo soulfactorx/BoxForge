@@ -49,6 +49,9 @@ type BundleInfo struct {
 	Containers []BundleContainer `json:"containers"`
 	Volumes    []string          `json:"volumes"`
 	Folders    []BundleFolder    `json:"folders,omitempty"`
+	// Missing are the folders and files that should have been kept but
+	// couldn't be read where the bundle was made.
+	Missing []string `json:"missing,omitempty"`
 }
 
 // BundleFolder is a folder or file of the machine the engine ran on, kept
@@ -296,10 +299,16 @@ func (a *App) ExportBundle(key string, ids []string, file string, o CopyOptions)
 	for i, f := range folders.list() {
 		say(fmt.Sprintf("폴더 %s를 담는 중", f.path))
 		dir, base := path.Split(f.path)
-		rc, err := rt.Volumes().Archive(ctx, path.Clean(dir), base)
+		// A Windows path is read on this PC itself when it is here (the
+		// engine may not see the drives), else through the engine.
+		rc, err := localArchive(f.path)
+		if rc == nil {
+			rc, err = rt.Volumes().Archive(ctx, path.Clean(dir), base)
+		}
 		if err != nil {
-			// Gone from the machine (or not readable): said in the notes
-			// of the import as a folder that isn't in the file.
+			// Gone from the machine (or not readable): listed, and said in
+			// the notes of the import.
+			info.Missing = append(info.Missing, f.path)
 			continue
 		}
 		bf := BundleFolder{Path: f.path, Archive: fmt.Sprintf("folders/%d.tar", i), Compose: f.compose}
@@ -480,6 +489,14 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		}
 	}
 	_, composeImages := composeFiles(zr, info)
+	said := map[string]bool{}
+	for _, m := range info.Missing {
+		to, _ := move(m)
+		if _, err := os.Stat(to); err != nil && !said[to] {
+			said[to] = true
+			notes = append(notes, "folder-missing:"+windowsName(m))
+		}
+	}
 	var made []madeContainer
 	for _, c := range info.Containers {
 		in, err := zr.Open(c.File)
@@ -498,6 +515,16 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 			}
 		}
 		_ = json.Unmarshal(raw, &desc)
+		// A project's Compose file that should be on this PC and isn't
+		// (not in the bundle: the PC it was made on couldn't read it).
+		for _, f := range strings.Split(desc.Config.Labels["com.docker.compose.project.config_files"], ",") {
+			if to, moved := move(strings.TrimSpace(f)); moved && !said[to] {
+				if _, err := os.Stat(to); err != nil {
+					said[to] = true
+					notes = append(notes, "compose-missing:"+windowsName(f)+"="+to)
+				}
+			}
+		}
 		original := desc.Config.Image
 		if journeyName(original) {
 			// Made from an image carried before (a bundle of a bundle):
@@ -1095,4 +1122,80 @@ func bindSource(b string) (string, string) {
 		return b, ""
 	}
 	return b[:from+i], b[from+i:]
+}
+
+// localPath is where a path of the engine's machine (/mnt/c/…) is on this
+// PC, when BoxForge runs on the Windows whose drives those are; "" when it
+// is not here. A variable for tests.
+var localPath = func(p string) string {
+	if runtime.GOOS != "windows" || !strings.HasPrefix(p, "/mnt/") {
+		return ""
+	}
+	return windowsName(p)
+}
+
+// localArchive is a folder or file of this PC as a tar whose entries are
+// named from its last name, as the engine's archive names them; nil when
+// it isn't on this PC.
+func localArchive(p string) (io.ReadCloser, error) {
+	local := localPath(p)
+	if local == "" {
+		return nil, nil
+	}
+	root, err := os.Lstat(local)
+	if err != nil {
+		return nil, nil
+	}
+	base := filepath.Base(local)
+	pr, pw := io.Pipe()
+	go func() {
+		tw := tar.NewWriter(pw)
+		one := func(file, name string, st os.FileInfo) error {
+			link := ""
+			if st.Mode()&os.ModeSymlink != 0 {
+				link, _ = os.Readlink(file)
+			} else if !st.Mode().IsRegular() && !st.IsDir() {
+				return nil // a pipe or device: not content
+			}
+			h, err := tar.FileInfoHeader(st, link)
+			if err != nil {
+				return err
+			}
+			h.Name = name
+			if st.IsDir() {
+				h.Name += "/"
+			}
+			if err := tw.WriteHeader(h); err != nil {
+				return err
+			}
+			if !st.Mode().IsRegular() {
+				return nil
+			}
+			f, err := os.Open(file)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			_, err = io.Copy(tw, f)
+			return err
+		}
+		err := one(local, base, root)
+		if err == nil && root.IsDir() {
+			err = filepath.Walk(local, func(file string, st os.FileInfo, err error) error {
+				if err != nil || file == local {
+					return err
+				}
+				rel, err := filepath.Rel(local, file)
+				if err != nil {
+					return err
+				}
+				return one(file, base+"/"+filepath.ToSlash(rel), st)
+			})
+		}
+		if err == nil {
+			err = tw.Close()
+		}
+		pw.CloseWithError(err)
+	}()
+	return pr, nil
 }

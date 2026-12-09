@@ -297,8 +297,48 @@ test("a Compose project from Windows comes to this PC's home folder, where Compo
     await page.getByRole("tab", { name: "Compose 파일" }).click();
     await expect(page.getByText("./config:/cfg").first()).toBeVisible();
     await expect(page.getByText("no such file")).toHaveCount(0);
+    // The file in colour: its keys apart from their values.
+    await expect(page.locator(".code-under .y-key").first()).toHaveText("services");
   } finally {
     sh(`docker compose -p ${name} down`, true);
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("a Compose file the exported bundle lacks is named on import, with where to put it", async ({ page }) => {
+  const name = `bfe2e-nofile-${Date.now()}`;
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-winsrc-"));
+  writeFileSync(join(dir, "compose.yaml"), `services:\n  app:\n    image: ${ALPINE}\n    command: sleep 1d\n`);
+  const compose = `docker compose -p ${name} -f ${join(dir, "compose.yaml")}`;
+  sh(`${compose} up -d`);
+  const out = mkdtempSync(join(tmpdir(), "bfe2e-bundle-"));
+  chmodSync(out, 0o777);
+  const file = join(out, "linux.boxforge");
+  const fromWindows = join(out, "windows.boxforge");
+  const home = join(homedir(), name);
+  try {
+    await open(page);
+    await go(page, "containers");
+    await page.locator("tr", { hasText: `${name}-app` }).getByRole("button", { name: "더보기" }).click();
+    await page.getByRole("menuitem", { name: "파일로 내보내기" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name, exact: true }).click();
+    await dlg.getByLabel("저장할 파일").fill(file);
+    await dlg.getByRole("button", { name: "내보내기", exact: true }).click();
+    await expect(page.getByText("파일로 내보냈습니다")).toBeVisible({ timeout: 90_000 });
+    sh(`${compose} down`);
+    // Made on a Windows PC that couldn't read the project's Compose file.
+    sh(`python3 ${join(__dirname, "..", "rewrite-bundle.py")} ${file} ${fromWindows} ${dir} 'C:\\Users\\someone\\${name}' drop-compose`);
+
+    await page.getByRole("button", { name: "가져오기", exact: true }).click();
+    await dlg.getByLabel("가져올 파일").fill(fromWindows);
+    await dlg.getByRole("button", { name: "열기" }).click();
+    await dlg.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(page.getByText(/가져왔습니다: /)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(`Compose 파일 C:\\Users\\someone\\${name}\\compose.yaml 이 내보낸 파일에 담기지 않아 이 PC의 ${join(home, "compose.yaml")} 에 없습니다`)).toBeVisible();
+    expect(existsSync(join(home, "compose.yaml"))).toBe(false);
+  } finally {
+    sh(`docker rm -f ${name}-app-1`, true);
     rmSync(home, { recursive: true, force: true });
   }
 });

@@ -7,6 +7,7 @@ import { published } from "./Containers";
 import { isUp, stateLabel } from "./format";
 import ComposeProject, { type Project } from "./ComposeProject";
 import { Dialog, IconButton, Progress } from "./ui";
+import { CodeEditor } from "./CodeEditor";
 
 interface Props {
   containers: Container[];
@@ -473,7 +474,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
             </fieldset>
             <label>
               compose.yaml
-              <textarea className="editor starter" aria-label="새 compose 파일 내용" spellCheck={false} rows={14} value={making.text} onChange={(e) => setMaking({ ...making, text: e.target.value })} />
+              <CodeEditor className="editor starter" aria-label="새 compose 파일 내용" rows={14} value={making.text} onChange={(t) => setMaking({ ...making, text: t })} />
             </label>
             {taken.length > 0 && (
               <p className="warn" data-testid="ports-taken">

@@ -5,6 +5,7 @@ import Terminal from "./Terminal";
 import { appliedDeployments, DataDialog, type Deploy, DeployDialog, DeployProgress, Flow, type Item, PvcDialog, podsOf, routes, useElapsed, whyPod } from "./KubeExtras";
 import ProjectCheck from "./ProjectCheck";
 import { Dialog, IconButton, Menu, Note, Progress } from "./ui";
+import { CodeEditor } from "./CodeEditor";
 
 interface KubeState {
   exists: boolean;
@@ -1321,7 +1322,7 @@ export default function Kubernetes({
               ? "지금 클러스터에 있는 그대로입니다. 고친 뒤 적용하면 지우지 않고 바뀝니다. 파드의 설정(이미지 · 환경변수 · 명령 등)을 바꾸면 새 파드로 하나씩 바뀝니다."
               : "만들거나 바꿀 것을 YAML로 적습니다. 아래는 nginx 두 개를 띄우고 이름을 붙이는 예시입니다. 같은 이름이 이미 있으면 내용이 바뀝니다."}
           </p>
-          <textarea className="editor" aria-label="적용할 YAML" spellCheck={false} value={applying} onChange={(e) => setApplying(e.target.value)} />
+          <CodeEditor className="editor" aria-label="적용할 YAML" value={applying} onChange={setApplying} />
           <div className="dialog-actions">
             <button onClick={() => setApplying(null)}>취소</button>
             <button className="primary" disabled={!applying.trim() || sendingSince !== null} onClick={apply}>

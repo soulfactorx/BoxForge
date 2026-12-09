@@ -1200,8 +1200,6 @@ textarea.editor.starter { min-height: 0; height: auto; font-size: 13px; }
 .map-hint { margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 /* The refresh button beside the app's name */
-.brand-refresh { margin-left: auto; display: inline-flex; }
-.brand-refresh .icon-btn { width: 28px; height: 28px; }
 .boot-log { width: 100%; display: grid; gap: 6px; justify-items: start; }
 .boot-log .log-box { width: 100%; max-height: 260px; overflow: auto; margin: 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .deploy-progress { display: grid; gap: 10px; margin-bottom: 12px; }
@@ -1431,3 +1429,70 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .issue-field > span { font-weight: 600; font-size: 13px; }
 .issue-field textarea { resize: vertical; }
 .issue-field textarea.mono { font-size: 12px; }
+
+/* ---- back · forward, and the side bar folded to its icons */
+.side-tools { display: flex; align-items: center; gap: 2px; padding: 0 2px 8px; }
+.side-tools .spacer { flex: 1; }
+.side-tools .icon-btn { width: 28px; height: 28px; border: none; background: none; box-shadow: none; color: var(--muted); }
+.side-tools .icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.side-tools .icon-btn:disabled { opacity: 0.35; }
+.side-move, .side-fold { display: contents; }
+@media (max-width: 760px) {
+  /* A strip across the top: the browser has its own back; refreshing stays. */
+  .sidebar { grid-template: "brand tools engine settings" auto "nav nav nav nav" auto / minmax(0, 1fr) auto auto auto; }
+  .side-tools { grid-area: tools; padding: 0; }
+  .side-move, .side-fold, .side-tools .spacer { display: none; }
+}
+@media (min-width: 761px) {
+  .shell.side-narrow { grid-template-columns: 60px minmax(0, 1fr); }
+  .side-narrow .sidebar { padding: 12px 8px 10px; overflow-x: hidden; }
+  .side-narrow .brand { justify-content: center; padding: 2px 0 10px; }
+  .side-narrow .brand > :not(img) { display: none; }
+  .side-narrow .side-tools { flex-direction: column; padding: 0 0 6px; }
+  .side-narrow .side-tools .spacer { display: none; }
+  .side-narrow .side-tools .icon-btn { width: 32px; height: 30px; }
+  .side-narrow .search-button { justify-content: center; padding: 0; }
+  .side-narrow .search-button span, .side-narrow .search-button kbd { display: none; }
+  .side-narrow .nav-item { justify-content: center; padding: 0; }
+  .side-narrow .nav-item > :not(.icon) { display: none; }
+  .side-narrow .nav-item.active::before { left: -8px; }
+  .side-narrow nav hr { margin: 7px 4px; }
+  .side-narrow button.engine-card { padding: 10px 0; display: grid; place-items: center; }
+  .side-narrow .engine-card > :not(.engine-head), .side-narrow .engine-head > :not(.dot) { display: none; }
+}
+@media (min-width: 761px) { .side-narrow .search-button { min-height: 32px; } }
+
+/* ---- YAML in colour: the textarea's text is clear, its copy in colour under it */
+.code-edit { position: relative; }
+.code-edit textarea.editor { position: relative; display: block; background: transparent !important; color: transparent; caret-color: var(--text); white-space: pre; overflow: auto; }
+.code-edit textarea.editor::selection { color: transparent; background: color-mix(in srgb, var(--accent) 28%, transparent); }
+.code-edit pre.code-under {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre;
+  pointer-events: none;
+  font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  padding: 6px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  tab-size: 4;
+  background: var(--bg);
+  color: var(--text);
+}
+.file-edit .code-edit pre.code-under { background: var(--panel); }
+.y-key { color: var(--accent); }
+.y-punct { color: var(--muted); }
+.y-str { color: #1f7a45; }
+.y-lit { color: #b45309; }
+.y-anchor, .y-var { color: #8b3fc7; }
+.y-com { color: var(--muted); font-style: italic; }
+:root[data-theme="dark"] .y-str { color: #6fcf97; }
+:root[data-theme="dark"] .y-lit { color: #f2a65a; }
+:root[data-theme="dark"] .y-anchor, :root[data-theme="dark"] .y-var { color: #c49bf0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .y-str { color: #6fcf97; }
+  :root:not([data-theme="light"]) .y-lit { color: #f2a65a; }
+  :root:not([data-theme="light"]) .y-anchor, :root:not([data-theme="light"]) .y-var { color: #c49bf0; }
+}

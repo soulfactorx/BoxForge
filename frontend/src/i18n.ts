@@ -113,7 +113,7 @@ export function translate(text: string): string {
 
 const LABELS = ["placeholder", "title", "aria-label", "alt"];
 // What the user or a program wrote is theirs: terminals, logs, editors.
-const SKIP = ".xterm, textarea, pre.log-box, [data-keep-text]";
+const SKIP = ".xterm, textarea, pre.log-box, pre.code-under, [data-keep-text]";
 
 function textNode(n: Text) {
   const v = n.nodeValue;

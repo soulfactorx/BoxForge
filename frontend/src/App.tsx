@@ -76,7 +76,76 @@ export default function App() {
   const [sizes, setSizes] = useState<Record<string, Size> | null>(null);
   const [volumes, setVolumes] = useState<Volume[]>([]);
   const [networks, setNetworks] = useState<Network[]>([]);
-  const [page, setPage] = useState<Page>("home");
+  // The page shown, and where it is in the window's history: the back and
+  // forward buttons, Alt+← / Alt+→ and a mouse's side buttons go through
+  // the history the browser (or the desktop window) keeps.
+  const [page, setShown] = useState<Page>("home");
+  const [place, setPlace] = useState({ at: 0, last: 0 });
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const setPage = useCallback((to: Page) => {
+    if (pageRef.current === to) return;
+    const at = placeRef.current.at + 1;
+    try {
+      window.history.pushState({ boxforge: to, at }, "");
+    } catch {
+      // no history here: the buttons stay off
+    }
+    pageRef.current = to;
+    placeRef.current = { at, last: at };
+    setPlace(placeRef.current);
+    setShown(to);
+  }, []);
+  useEffect(() => {
+    try {
+      window.history.replaceState({ boxforge: "home", at: 0 }, "");
+    } catch {}
+    const moved = (e: PopStateEvent) => {
+      const st = e.state as { boxforge?: Page; at?: number } | null;
+      if (!st?.boxforge) return;
+      setShown(st.boxforge);
+      setPlace((p) => ({ at: st.at ?? 0, last: Math.max(p.last, st.at ?? 0) }));
+    };
+    const back = () => placeRef.current.at > 0 && window.history.back();
+    const forward = () => placeRef.current.at < placeRef.current.last && window.history.forward();
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const left = (e.altKey && e.key === "ArrowLeft") || (e.metaKey && e.key === "[");
+      const right = (e.altKey && e.key === "ArrowRight") || (e.metaKey && e.key === "]");
+      if (!left && !right) return;
+      e.preventDefault();
+      left ? back() : forward();
+    };
+    // A mouse's side buttons (3: back, 4: forward); stopped here so that the
+    // window doesn't move as well.
+    const side = (e: MouseEvent) => {
+      if (e.button !== 3 && e.button !== 4) return;
+      e.preventDefault();
+      if (e.type === "mouseup") e.button === 3 ? back() : forward();
+    };
+    window.addEventListener("popstate", moved);
+    window.addEventListener("keydown", key);
+    window.addEventListener("mousedown", side);
+    window.addEventListener("mouseup", side);
+    return () => {
+      window.removeEventListener("popstate", moved);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("mousedown", side);
+      window.removeEventListener("mouseup", side);
+    };
+  }, []);
+  // The sidebar folded to its icons (the setting "side.narrow").
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    call<string>("Setting", "side.narrow").then((v) => setNarrow(v === "on"), () => {});
+  }, []);
+  const fold = (on: boolean) => {
+    setNarrow(on);
+    call("SetSetting", "side.narrow", on ? "on" : "off").catch(() => {});
+  };
   const [palette, setPalette] = useState(false);
   const [theme, setTheme] = useState<Theme>("system");
   const [autoUpdate, setAutoUpdate] = useState(true);
@@ -281,7 +350,7 @@ export default function App() {
   const openDetail = (id: string) => setDetail({ id, tab: "overview" });
 
   return (
-    <div className="shell">
+    <div className={"shell" + (narrow ? " side-narrow" : "")}>
       <aside className="sidebar">
         <div className="brand">
           <img src="./icon.svg" alt="" />
@@ -296,11 +365,19 @@ export default function App() {
               {/^\d/.test(appVersion) ? "v" + appVersion : appVersion}
             </span>
           )}
-          <span className="brand-refresh">
-            <IconButton icon="restart" label={refreshing ? "다시 읽는 중…" : "목록 새로 고침"} disabled={refreshing || !engine.connected} onClick={refresh} />
+        </div>
+        <div className="side-tools">
+          <span className="side-move">
+            <IconButton icon="back" label="이전 화면 (Alt+←)" disabled={place.at <= 0} onClick={() => window.history.back()} />
+            <IconButton icon="forward" label="다음 화면 (Alt+→)" disabled={place.at >= place.last} onClick={() => window.history.forward()} />
+          </span>
+          <IconButton icon="restart" label={refreshing ? "다시 읽는 중…" : "목록 새로 고침"} disabled={refreshing || !engine.connected} onClick={refresh} />
+          <span className="spacer" />
+          <span className="side-fold">
+            <IconButton icon={narrow ? "side-expand" : "side-collapse"} label={narrow ? "메뉴 펼치기" : "메뉴 접기"} onClick={() => fold(!narrow)} />
           </span>
         </div>
-        <button className="search-button" onClick={() => setPalette(true)} data-testid="palette-open">
+        <button className="search-button" onClick={() => setPalette(true)} data-testid="palette-open" title="찾기 · 명령 붙여넣기 (Ctrl K)">
           <Icon name="search" />
           <span>찾기 · 명령 붙여넣기</span>
           <kbd>Ctrl K</kbd>
@@ -310,7 +387,7 @@ export default function App() {
             m === null ? (
               <hr key={i} />
             ) : (
-              <button key={m.id} className={"nav-item" + (page === m.id ? " active" : "")} onClick={() => setPage(m.id)} data-testid={`nav-${m.id}`}>
+              <button key={m.id} className={"nav-item" + (page === m.id ? " active" : "")} onClick={() => setPage(m.id)} data-testid={`nav-${m.id}`} title={narrow ? m.label : undefined}>
                 <Icon name={m.icon} />
                 <span>{m.label}</span>
                 {counts[m.id] !== undefined && <span className="count">{counts[m.id]}</span>}
@@ -318,7 +395,7 @@ export default function App() {
             ),
           )}
         </nav>
-        <button className={"nav-item settings-link" + (page === "settings" ? " active" : "")} onClick={() => setPage("settings")} data-testid="nav-settings">
+        <button className={"nav-item settings-link" + (page === "settings" ? " active" : "")} onClick={() => setPage("settings")} data-testid="nav-settings" title={narrow ? "설정" : undefined}>
           <Icon name="gear" />
           <span>설정</span>
           {update?.available && <span className="badge">새 버전</span>}

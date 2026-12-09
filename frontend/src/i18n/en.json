@@ -52,7 +52,6 @@
  ", 보냄": ", sent",
  "--- 엔진이 60초 안에 준비되지 않았습니다. 엔진의 로그:": "--- The engine was not ready within 60 seconds. Engine logs:",
  "--- 엔진이 시작하자마자 끝났습니다. 엔진의 로그:": "--- The engine exited right after starting. Engine logs:",
- ". 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다.": ". If the file can't be seen from this PC (a project brought up on another PC or inside WSL), it can't be edited here.",
  ".localhost 로 끝나는 주소는 따로 설정하지 않아도 이 PC를 가리킵니다. \"주소\" 탭에서 내 PC로 연결하면 열립니다.": "Addresses ending in .localhost point to this PC without any setup. Connect them to this PC on the \"Addresses\" tab to open them.",
  "1분 전": "1 minute ago",
  "1이면 코어 하나만큼, 0.5면 그 절반까지 씁니다.": "1 means up to one core; 0.5 means half of one.",
@@ -2067,5 +2066,14 @@
  "최근에 바뀐 태그부터 보입니다.": "Most recently updated tags first.",
  "태그 없이 넣기(latest)": "Use without a tag (latest)",
  "태그 이름으로 거르기": "Filter by tag name",
- "태그가 없습니다.": "No tags."
+ "태그가 없습니다.": "No tags.",
+ "다음 화면 (Alt+→)": "Next screen (Alt+→)",
+ "메뉴 접기": "Collapse menu",
+ "메뉴 펼치기": "Expand menu",
+ "이전 화면 (Alt+←)": "Previous screen (Alt+←)",
+ "찾기 · 명령 붙여넣기 (Ctrl K)": "Find · paste a command (Ctrl K)",
+ ". 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다. 다른 PC에서 내보낸 것을 가져왔다면 그 PC의 Compose 파일을 이 경로로 복사해 두면 고칠 수 있습니다.": ". If the file can't be seen from this PC (a project brought up on another PC or inside WSL), it can't be edited here. If it was imported from another PC, copy that PC's Compose file to this path to edit it.",
+ "Compose 파일 {0} 이 내보낸 파일에 담기지 않아 이 PC의 {1} 에 없습니다. 컨테이너는 그대로 돌지만, Compose 화면에서 고치거나 다시 올리려면 내보낸 PC의 그 파일을 {2} 로 복사해 두세요(또는 BoxForge를 새 버전으로 올린 뒤 다시 내보내기).": "The Compose file {0} was not in the exported file, so it is not at {1} on this PC. The containers run as they are; to edit or bring the project up again from the Compose screen, copy that file from the PC it was exported on to {2} (or update BoxForge there and export again).",
+ "폴더(파일) {0} 는 내보낸 PC에서 읽지 못해 파일에 담기지 않았습니다. 필요하면 그 PC에서 직접 복사해 오세요.": "The folder (file) {0} couldn't be read on the PC it was exported on, so it is not in the file. Copy it from that PC yourself if it is needed.",
+ "{0} 전 종료 · 종료 코드 {1}": "Exited {0} ago · exit code {1}"
 }

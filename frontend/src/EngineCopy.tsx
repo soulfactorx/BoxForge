@@ -152,6 +152,11 @@ export function explain(notes: string[]) {
       const [from, to] = value.split("=");
       return `Windows의 폴더 ${from} 를 이 PC의 ${to} 에 되살리고, 컨테이너와 Compose 프로젝트가 그곳을 쓰게 했습니다.`;
     }
+    if (kind === "folder-missing") return `폴더(파일) ${value} 는 내보낸 PC에서 읽지 못해 파일에 담기지 않았습니다. 필요하면 그 PC에서 직접 복사해 오세요.`;
+    if (kind === "compose-missing") {
+      const [from, to] = value.split("=");
+      return `Compose 파일 ${from} 이 내보낸 파일에 담기지 않아 이 PC의 ${to} 에 없습니다. 컨테이너는 그대로 돌지만, Compose 화면에서 고치거나 다시 올리려면 내보낸 PC의 그 파일을 ${to} 로 복사해 두세요(또는 BoxForge를 새 버전으로 올린 뒤 다시 내보내기).`;
+    }
     if (kind === "folder-kept") return `폴더 ${value} 는 이 엔진의 컴퓨터에 이미 있어서 그대로 두었습니다(같은 PC의 드라이브이거나 전에 가져온 것).`;
     if (kind === "bind-moved") {
       const [from, to] = value.split("=");
