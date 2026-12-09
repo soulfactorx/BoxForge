@@ -530,6 +530,9 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
       .split("\n")
       .filter((l) => !l.includes("BoxForge:")) // the gateway's wait names the setup too
       .join("\n");
+  // Its setup running in the box: OpenClaw may rename its process to a bare
+  // "openclaw" (its arguments gone), and nothing else in the box is OpenClaw.
+  const setup = () => procs().split("\n").some((l) => /onboard/.test(l) || l.trim() === "openclaw");
   const panel = async () => {
     await go(page, "agents");
     await page.getByTestId("agent-bfe2e-oc").getByRole("button", { name: "제어판 열기" }).click();
@@ -570,9 +573,9 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
 
   // The page left half-way: its setup ends with it (else the next one
   // finds the last one still holding its lock).
-  await expect.poll(procs, { timeout: 60_000 }).toContain("onboard");
+  await expect.poll(setup, { timeout: 60_000 }).toBe(true);
   await page.reload();
-  await expect.poll(procs, { timeout: 30_000 }).not.toContain("onboard --mode");
+  await expect.poll(setup, { timeout: 30_000 }).toBe(false);
 
   // Opened again it starts its setup again; set up meanwhile (as its wizard
   // would, which may go on into OpenClaw's chat instead of ending): the screen
@@ -581,7 +584,7 @@ test("an OpenClaw box opens with its setup; its gateway waits for that, then sta
   await expect(page.getByTestId("setup-needed")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("agent-facts")).toContainText(/OpenClaw \(\d/, { timeout: 60_000 }); // its version
   await page.getByRole("button", { name: "OpenClaw 설정 닫기" }).click();
-  await expect.poll(procs, { timeout: 30_000 }).not.toContain("onboard --mode");
+  await expect.poll(setup, { timeout: 30_000 }).toBe(false);
   sh(`docker exec ${oc}-agent sh /opt/boxforge/run openclaw onboard --non-interactive --accept-risk --mode local --no-install-daemon --skip-health --auth-choice skip`);
   await expect(page.getByTestId("setup-done")).toContainText("OpenClaw 설정이 끝났습니다", { timeout: 30_000 });
   await expect(page.getByTestId("setup-needed")).toHaveCount(0);
