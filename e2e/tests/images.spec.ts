@@ -42,3 +42,51 @@ test("push to a registry", async ({ page }) => {
   await expect.poll(() => sh(`curl -s http://127.0.0.1:5055/v2/_catalog`, true)).toContain("bfe2e/alpine");
   sh(`docker rmi localhost:5055/bfe2e/alpine:1`, true);
 });
+
+test("an image found on Docker Hub is picked with its tag", async ({ page }) => {
+  await open(page);
+  await go(page, "images");
+  await page.getByLabel("이미지 받기").fill("nginx");
+  await page.getByRole("button", { name: "Docker Hub에서 찾기" }).click();
+  await expect(page.getByTestId("cli")).toContainText("docker search nginx");
+  await page.getByTestId("hub-list").getByRole("button", { name: /nginx/ }).click();
+
+  // Its tags, newest first; one with no image for this engine's machine says so.
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toContainText("nginx 의 태그 고르기");
+  const list = page.getByTestId("tag-list");
+  await expect(list.locator("li")).toHaveCount(3);
+  await expect(list.locator("li").first()).toContainText("1.27-alpine");
+  await expect(page.getByTestId("tag-1.27-alpine")).toContainText("amd64 · arm64");
+  await expect(page.getByTestId("tag-1.27-alpine")).not.toContainText("unknown");
+  await expect(page.getByTestId("tag-1.27-alpine")).toContainText("1일 전");
+  const arch = sh(`docker info --format '{{.Architecture}}'`);
+  if (arch === "x86_64") await expect(page.getByTestId("tag-1.27-arm64-only")).toContainText("이 엔진에서 돌지 않음");
+  await expect(page.getByTestId("tag-1.27-alpine")).not.toContainText("이 엔진에서 돌지 않음");
+  await expect(page.getByTestId("cli")).toContainText("hub.docker.com/v2/repositories/library/nginx/tags");
+
+  // More of them, and only those with a name.
+  await dlg.getByRole("button", { name: "더 보기" }).click();
+  await expect(list.locator("li")).toHaveCount(5);
+  await expect(dlg.getByRole("button", { name: "더 보기" })).toHaveCount(0);
+  await dlg.getByLabel("태그 이름으로 거르기").fill("alpine");
+  await dlg.getByRole("button", { name: "거르기" }).click();
+  await expect(list.locator("li")).toHaveCount(2);
+  await dlg.getByLabel("태그 이름으로 거르기").fill("nothing-like-it");
+  await dlg.getByRole("button", { name: "거르기" }).click();
+  await expect(dlg).toContainText('"nothing-like-it"이(가) 든 태그가 없습니다.');
+  await dlg.getByLabel("태그 이름으로 거르기").fill("");
+  await dlg.getByRole("button", { name: "거르기" }).click();
+
+  // Picked: the name with its tag goes into the pull box.
+  await page.getByTestId("tag-1.27").click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByLabel("이미지 받기")).toHaveValue("nginx:1.27");
+  await expect(page.getByTestId("cli")).toContainText("docker pull nginx:1.27");
+
+  // Or with no tag at all.
+  await page.getByRole("button", { name: "Docker Hub에서 찾기" }).click();
+  await page.getByTestId("hub-list").getByRole("button", { name: /nginx/ }).click();
+  await page.getByRole("button", { name: "태그 없이 넣기(latest)" }).click();
+  await expect(page.getByLabel("이미지 받기")).toHaveValue("nginx");
+});

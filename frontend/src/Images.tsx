@@ -252,7 +252,7 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
         <button className="primary" type="submit" disabled={!ref.trim() || !!pull}>
           받기
         </button>
-        <button type="button" onClick={() => setSearching(ref.trim())}>
+        <button type="button" onClick={() => setSearching(ref.trim().replace(/@.*$/, "").replace(/:[^/:]*$/, ""))}>
           Docker Hub에서 찾기
         </button>
       </form>

@@ -312,7 +312,7 @@ func viewerCheck(dir string) func(string) bool {
 var lookOnly = []string{
 	"Engine", "Engines", "EngineLabel", "MemoryUsed", "Version", "IssueInfo", "CheckUpdate", "Setting", "Network", "Tray", "SetupStatus", "DockerCLI",
 	"Containers", "InspectContainer", "StartLogs", "StopLogs", "StartStats", "StopStats", "ContainerSizes",
-	"Images", "ImageDefaults", "ImageHistory", "SearchImages", "Volumes", "VolumeSizes", "Networks", "DiskUsage", "Registries",
+	"Images", "ImageDefaults", "ImageHistory", "SearchImages", "ImageTags", "Volumes", "VolumeSizes", "Networks", "DiskUsage", "Registries",
 	"ComposeVersion", "ComposeLogs", "ComposeHints", "ComposeJobs",
 	"AgentCatalog", "AgentBoxes", "AgentAllowFor", "AgentConnections", "AgentSnapshots", "AgentPorts", "AgentServiceLog", "AgentSetupNeeded", "AgentGatewayCheck", "AgentVersions", "AgentSockets", "TrustedCertificates",
 	"Refresh", "ContainerTop", "InspectImage", "KubeStatus", "KubeLogTail", "KubeGet", "KubeYAML", "KubeDescribe", "KubeLogs", "KubeProjectLogs", "KubeForwards",

@@ -1092,6 +1092,8 @@ fieldset.plain legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .hub-list button:hover { background: var(--hover); border-color: var(--line); }
 .hub-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .hub-name .muted { font-weight: 400; font-size: 12.5px; }
+.hub-name code { font-size: 13px; }
+.badge.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
 .badge { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 @media (max-width: 760px) { .layers li { grid-template-columns: 60px 64px minmax(0, 1fr); } }
 

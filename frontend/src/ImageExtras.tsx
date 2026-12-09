@@ -96,12 +96,30 @@ interface Found {
   official: boolean;
 }
 
-/** Finds images on Docker Hub by name. */
+interface Tag {
+  name: string;
+  size: number;
+  updated: number;
+  archs: string[];
+  fits: boolean;
+}
+
+interface Tags {
+  tags: Tag[];
+  more: boolean;
+  arch: string;
+}
+
+/** Docker Hub's address for an image: "nginx" is "library/nginx". */
+const hubRepo = (name: string) => (name.includes("/") ? name : `library/${name}`);
+
+/** Finds images on Docker Hub by name, then one of an image's tags. */
 export function HubSearch({ query, showCli, onPick, onClose }: { query: string; showCli: (cmd: string) => void; onPick: (name: string) => void; onClose: () => void }) {
   const [text, setText] = useState(query);
   const [found, setFound] = useState<Found[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [repo, setRepo] = useState<string | null>(null);
   const search = async (q: string) => {
     if (!q.trim()) return;
     setBusy(true);
@@ -117,6 +135,22 @@ export function HubSearch({ query, showCli, onPick, onClose }: { query: string; 
   useEffect(() => {
     search(query);
   }, []);
+  if (repo !== null) {
+    return (
+      <Dialog title={`${repo} 의 태그 고르기`} onClose={onClose} wide>
+        <TagPicker name={repo} showCli={showCli} onPick={onPick} onBack={() => setRepo(null)} />
+        <div className="dialog-actions">
+          <button type="button" onClick={() => setRepo(null)}>
+            찾은 목록으로
+          </button>
+          <span className="spacer" />
+          <button type="button" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog title="Docker Hub에서 이미지 찾기" onClose={onClose} wide>
       <form
@@ -141,7 +175,7 @@ export function HubSearch({ query, showCli, onPick, onClose }: { query: string; 
         <ul className="hub-list" data-testid="hub-list">
           {found.map((f) => (
             <li key={f.name}>
-              <button type="button" onClick={() => onPick(f.name)}>
+              <button type="button" onClick={() => setRepo(f.name)}>
                 <span className="hub-name">
                   {f.name}
                   {f.official && <span className="badge">공식</span>}
@@ -154,13 +188,104 @@ export function HubSearch({ query, showCli, onPick, onClose }: { query: string; 
         </ul>
       )}
       <p className="muted footnote">
-        누르면 "이미지 받기" 칸에 이름이 들어갑니다. "공식"은 Docker가 관리하는 이미지입니다. 그 밖의 것은 누구나 올릴 수 있으므로 만든 곳을 확인하고 쓰세요. 검색어는
-        Docker Hub로 보내집니다.
+        누르면 그 이미지의 태그(버전)를 고를 수 있고, 고른 것이 "이미지 받기" 칸에 들어갑니다. "공식"은 Docker가 관리하는 이미지입니다. 그 밖의 것은 누구나 올릴 수
+        있으므로 만든 곳을 확인하고 쓰세요. 검색어는 Docker Hub로 보내집니다.
       </p>
       <div className="dialog-actions">
-        <button onClick={onClose}>닫기</button>
+        <button type="button" onClick={onClose}>
+          닫기
+        </button>
       </div>
     </Dialog>
+  );
+}
+
+/** One image's tags on Docker Hub, newest first, to pick one from. */
+function TagPicker({ name, showCli, onPick, onBack }: { name: string; showCli: (cmd: string) => void; onPick: (ref: string) => void; onBack: () => void }) {
+  const [filter, setFilter] = useState("");
+  const [shown, setShown] = useState<Tags | null>(null);
+  const [page, setPage] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = async (f: string, p: number) => {
+    setBusy(true);
+    setError("");
+    const q = new URLSearchParams({ page_size: "50", page: String(p), ordering: "last_updated" });
+    if (f.trim()) q.set("name", f.trim());
+    showCli(`curl -s "https://hub.docker.com/v2/repositories/${hubRepo(name)}/tags?${q}"  # docker 명령에는 태그 목록이 없어 Docker Hub에 직접 묻습니다`);
+    try {
+      const got = await call<Tags>("ImageTags", name, f, p);
+      setShown((before) => (p > 1 && before ? { ...got, tags: [...before.tags, ...got.tags] } : got));
+      setPage(p);
+    } catch (e: any) {
+      setError(e.message);
+    }
+    setBusy(false);
+  };
+  useEffect(() => {
+    load("", 1);
+  }, [name]);
+  const pick = (tag: string) => {
+    showCli(`docker pull ${name}:${tag}`);
+    onPick(`${name}:${tag}`);
+  };
+  return (
+    <>
+      <form
+        className="pair"
+        onSubmit={(e) => {
+          e.preventDefault();
+          load(filter, 1);
+        }}
+      >
+        <input autoFocus className="field" aria-label="태그 이름으로 거르기" placeholder="예: alpine, 1.27 (비우면 모두)" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <button className="primary" type="submit" disabled={busy}>
+          {busy ? "불러오는 중…" : "거르기"}
+        </button>
+      </form>
+      {error && (
+        <p className="warn" role="alert">
+          {error}
+        </p>
+      )}
+      <p className="muted">
+        최근에 바뀐 태그부터 보입니다.{" "}
+        <button type="button" className="link" onClick={() => onPick(name)}>
+          태그 없이 넣기(latest)
+        </button>
+        {" · "}
+        <button type="button" className="link" onClick={onBack}>
+          다른 이미지 고르기
+        </button>
+      </p>
+      {shown && shown.tags.length === 0 && <p className="muted">{filter.trim() ? `"${filter.trim()}"이(가) 든 태그가 없습니다.` : "태그가 없습니다."}</p>}
+      {shown && shown.tags.length > 0 && (
+        <ul className="hub-list" data-testid="tag-list">
+          {shown.tags.map((t) => (
+            <li key={t.name}>
+              <button type="button" data-testid={`tag-${t.name}`} onClick={() => pick(t.name)}>
+                <span className="hub-name">
+                  <code>{t.name}</code>
+                  {!t.fits && <span className="badge warn">이 엔진에서 돌지 않음</span>}
+                  <span className="muted">
+                    {t.updated > 0 ? ago(t.updated) : ""}
+                    {t.updated > 0 && t.size > 0 ? " · " : ""}
+                    {t.size > 0 ? bytes(t.size) : ""}
+                  </span>
+                </span>
+                {t.archs.length > 0 && <span className="sub">{t.archs.join(" · ")}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shown?.more && (
+        <button type="button" disabled={busy} onClick={() => load(filter, page + 1)}>
+          {busy ? "불러오는 중…" : "더 보기"}
+        </button>
+      )}
+      {shown && shown.arch && <p className="muted footnote">{`이 엔진은 ${shown.arch} 기계입니다. 그 기계용 이미지가 없는 태그는 받아도 돌지 않습니다. 크기는 받을 때의 압축된 크기입니다.`}</p>}
+    </>
   );
 }
 

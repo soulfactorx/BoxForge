@@ -21,6 +21,7 @@ import { defineConfig } from "@playwright/test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { hubPort } from "./hub-standin";
 
 const port = 34190;
 // A configuration of its own: the developer's chosen engine and settings
@@ -65,6 +66,9 @@ export default defineConfig({
       DOCKER_CONFIG: dockerConfig,
       BOXFORGE_DOCKER_BIN: join(tmpdir(), "bfe2e-docker-bin"),
       BOXFORGE_USER_PATH_FILE: join(tmpdir(), "bfe2e-user-path"),
+      // Docker Hub's search and tags: a stand-in (global-setup.ts).
+      BOXFORGE_HUB_SEARCH: `http://127.0.0.1:${hubPort}/search/`,
+      BOXFORGE_HUB_TAGS: `http://127.0.0.1:${hubPort}/repositories/`,
     },
   },
 });

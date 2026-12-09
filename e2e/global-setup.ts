@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { startHub } from "./hub-standin";
 import { ALPINE, REGISTRY, NGINX, sh, sweep } from "./tests/helpers";
 
 // Fetches the images the tests use, once, so that no test waits on a
@@ -17,4 +18,6 @@ export default async function setup() {
     }
   }
   sweep();
+  const hub = startHub();
+  return () => new Promise<void>((done) => hub.close(() => done()));
 }
