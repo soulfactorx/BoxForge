@@ -371,7 +371,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
           />
         ) : (
           <span className="name-line">
-            <button className="link name" onClick={() => onOpen(c.id)}>
+            <button className="link name" title={c.name} onClick={() => onOpen(c.id)}>
               {c.name}
             </button>
             <span className="hover-only">
