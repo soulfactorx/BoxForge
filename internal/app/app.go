@@ -8,6 +8,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -62,6 +63,9 @@ type App struct {
 	// boxTerms are the terminals open in AI agent boxes, by session ID:
 	// what one started is stopped when it is closed.
 	boxTerms map[string]boxTerm
+	// ctrTerms are the shells open in containers, by session ID, each
+	// marked so that closing it ends it (and what it started).
+	ctrTerms map[string]boxTerm
 	builds   map[string]context.CancelFunc // running builds, by the page's key
 	seq      int
 
@@ -791,11 +795,41 @@ var shell = []string{"/bin/sh", "-c", "command -v bash >/dev/null 2>&1 && exec b
 func (a *App) TermOpen(id string, cols, rows int) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 	defer cancel()
-	s, err := a.eng().Containers().Exec(ctx, id, shell, uint(max(cols, 1)), uint(max(rows, 1)))
+	// Marked, so that it can be found again to end it when the terminal
+	// closes: docker exec leaves it running when its connection closes.
+	mark := termMark()
+	cmd := []string{shell[0], shell[1], "BOXFORGE_TERM=" + mark + "; export BOXFORGE_TERM; " + shell[2]}
+	s, err := a.eng().Containers().Exec(ctx, id, cmd, uint(max(cols, 1)), uint(max(rows, 1)))
 	if err != nil {
 		return "", err
 	}
-	return a.attach(s), nil
+	session := a.attach(s)
+	a.mu.Lock()
+	if a.ctrTerms == nil {
+		a.ctrTerms = map[string]boxTerm{}
+	}
+	a.ctrTerms[session] = boxTerm{box: id, id: mark}
+	a.mu.Unlock()
+	return session, nil
+}
+
+func termMark() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// endCtrTerm ends a closed terminal's shell and what runs under it: the
+// processes that carry its mark, asked to end (HUP) as a closed terminal
+// asks, then made to.
+func (a *App) endCtrTerm(t boxTerm) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	script := `ps=""; for d in /proc/[0-9]*; do tr '\0' '\n' < "$d/environ" 2>/dev/null | grep -qx "BOXFORGE_TERM=$1" && ps="$ps ${d#/proc/}"; done
+[ -n "$ps" ] || exit 0
+kill -HUP $ps 2>/dev/null
+( sleep 2; kill -KILL $ps 2>/dev/null ) >/dev/null 2>&1 &`
+	_, _, _, _ = a.eng().Containers().Output(ctx, t.box, []string{"sh", "-c", script, "boxforge", t.id}, nil)
 }
 
 // attach gives a terminal session an ID and sends its output to the page.
@@ -820,6 +854,7 @@ func (a *App) attach(s engine.Session) string {
 		_, open := a.terms[session]
 		delete(a.terms, session)
 		delete(a.boxTerms, session) // ended by itself: nothing left to stop
+		delete(a.ctrTerms, session)
 		a.mu.Unlock()
 		end := TermData{Session: session, End: true}
 		if x, ok := s.(engine.Exited); ok && open {
@@ -875,7 +910,12 @@ func (a *App) TermClose(session string) {
 	delete(a.terms, session)
 	bt, inBox := a.boxTerms[session]
 	delete(a.boxTerms, session)
+	ct, inCtr := a.ctrTerms[session]
+	delete(a.ctrTerms, session)
 	a.mu.Unlock()
+	if inCtr {
+		go a.endCtrTerm(ct)
+	}
 	if s != nil {
 		_ = s.Close()
 	}

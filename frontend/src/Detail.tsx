@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { call, on, openURL, type Container, type LogChunk, type Run } from "./bridge";
 import Charts from "./Charts";
 import { published } from "./Containers";
-import Terminal from "./Terminal";
+import { TermsTab, type ContainerTerm } from "./ContainerTerms";
 import VolumeBrowser from "./VolumeBrowser";
 import { ago, shortId, stateLabel, statusText } from "./format";
 import { CopyButton, IconButton } from "./ui";
@@ -354,6 +354,11 @@ interface Props {
   run: Run;
   /** Opens the form that remakes the container with changed settings. */
   onEdit?: () => void;
+  /** The terminals opened from the detail, kept open across tabs and containers. */
+  terms: ContainerTerm[];
+  setTerms: (f: (t: ContainerTerm[]) => ContainerTerm[]) => void;
+  /** Shows another container's terminals. */
+  onGo: (id: string) => void;
 }
 
 /** What runs inside the container, read again every few seconds. */
@@ -406,7 +411,9 @@ function Processes({ c, showCli }: { c: Container; showCli: (cmd: string) => voi
   );
 }
 
-export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit }: Props) {
+export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo }: Props) {
+  // The terminal picked in the tab, kept while away from it.
+  const [activeTerm, setActiveTerm] = useState(0);
   const [raw, setRaw] = useState("");
   const [error, setError] = useState("");
 
@@ -442,6 +449,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit }:
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => onTab(id)}>
             {label}
+            {id === "terminal" && terms.some((t) => t.id === c.id) && <span className="count">{terms.filter((t) => t.id === c.id).length}</span>}
           </button>
         ))}
       </div>
@@ -452,7 +460,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit }:
         {tab === "logs" && <Logs c={c} showCli={showCli} />}
         {tab === "terminal" &&
           (c.state === "running" ? (
-            <Terminal id={c.id} name={c.name} showCli={showCli} run={run} />
+            <TermsTab key={c.id} c={c} terms={terms} setTerms={setTerms} active={activeTerm} setActive={setActiveTerm} showCli={showCli} onGo={onGo} />
           ) : (
             <p className="muted">터미널은 실행 중인 컨테이너에서만 열 수 있습니다. 먼저 컨테이너를 시작하세요.</p>
           ))}

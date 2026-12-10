@@ -6,6 +6,7 @@ import Builds from "./Builds";
 import Compose from "./Compose";
 import Containers, { settingsOf } from "./Containers";
 import Detail, { type Tab } from "./Detail";
+import { TermHost, type ContainerTerm } from "./ContainerTerms";
 import EngineDialog from "./EngineDialog";
 import Home from "./Home";
 import Palette from "./Palette";
@@ -153,6 +154,8 @@ export default function App() {
   const [updating, setUpdating] = useState("");
   const settled = useRef(false);
   const [detail, setDetail] = useState<{ id: string; tab: Tab } | null>(null);
+  // Terminals opened from the detail: open until closed, or the container stops.
+  const [terms, setTerms] = useState<ContainerTerm[]>([]);
   const [running, setRunning] = useState<RunInit | null>(null); // what the run dialog starts filled with
   const [toKube, setToKube] = useState<Partial<Deploy> | KubeMove | null>(null); // a container, to be deployed to Kubernetes
   const [history, setHistory] = useState<{ cmd: string; at: number }[]>([]);
@@ -348,6 +351,9 @@ export default function App() {
     networks: networks.length,
   };
   const openDetail = (id: string) => setDetail({ id, tab: "overview" });
+  useEffect(() => {
+    setTerms((all) => (all.every((t) => containers.some((c) => c.id === t.id && c.state === "running")) ? all : all.filter((t) => containers.some((c) => c.id === t.id && c.state === "running"))));
+  }, [containers]);
 
   return (
     <div className={"shell" + (narrow ? " side-narrow" : "")}>
@@ -551,8 +557,12 @@ export default function App() {
           showCli={showCli}
           run={run}
           onEdit={viewer() ? undefined : () => settingsOf(open).then(setRunning, () => {})}
+          terms={terms}
+          setTerms={setTerms}
+          onGo={(id) => setDetail({ id, tab: "terminal" })}
         />
       )}
+      <TermHost terms={terms} setTerms={setTerms} showCli={showCli} run={run} />
 
       <PathPicker />
       <Alerts containers={containers} engine={engineLabel ?? ""} onOpen={(id) => setDetail({ id, tab: "overview" })} />

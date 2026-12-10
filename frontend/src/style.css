@@ -1640,3 +1640,10 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .compose-badge .icon { width: 13px; height: 13px; }
 .grid tr.group strong { font-size: 14px; }
 .list-tools .search-box input { padding-left: 32px; }
+
+/* A container's terminals as tabs, each kept open while hidden. */
+.ctr-terms .term-tabs { margin-top: 0; }
+.ctr-terms .term-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ctr-terms .term-slot > .term-pane:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ctr-terms > .help { margin: 0; }
+.tabs [role="tab"] .count { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft, rgba(80,120,255,.15)); color: var(--accent); }

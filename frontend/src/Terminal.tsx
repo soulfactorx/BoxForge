@@ -47,9 +47,11 @@ interface Props {
   command?: string;
   /** Told when what runs in it has ended, with its exit code where known. */
   onEnd?: (code?: number) => void;
+  /** What to do for a new shell once it has ended. */
+  again?: string;
 }
 
-export default function Terminal({ id, name, showCli, run, open, command, onEnd }: Props) {
+export default function Terminal({ id, name, showCli, run, open, command, onEnd, again = "탭을 다시 열면 새로 시작합니다." }: Props) {
   const ended = useRef(onEnd);
   ended.current = onEnd;
   const box = useRef<HTMLDivElement>(null);
@@ -73,6 +75,7 @@ export default function Terminal({ id, name, showCli, run, open, command, onEnd 
     }
   };
   const [note, setNote] = useState("");
+  const [over, setEnded] = useState(false);
   // The menu a right click opens, where it opened; and pasting by hand where the clipboard can't be read.
   const [menu, setMenu] = useState<{ x: number; y: number; selected: boolean } | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -201,7 +204,8 @@ export default function Terminal({ id, name, showCli, run, open, command, onEnd 
     const show = (d: TermData) => {
       if (d.data) term.write(Uint8Array.from(atob(d.data), (ch) => ch.charCodeAt(0)));
       if (d.end) {
-        setNote(d.code ? `셸이 끝났습니다(종료 코드 ${d.code}). 탭을 다시 열면 새로 시작합니다.` : "셸이 끝났습니다. 탭을 다시 열면 새로 시작합니다.");
+        setNote(d.code ? `셸이 끝났습니다(종료 코드 ${d.code}).` : "셸이 끝났습니다.");
+        setEnded(true);
         ended.current?.(d.code);
       }
     };
@@ -555,7 +559,12 @@ export default function Terminal({ id, name, showCli, run, open, command, onEnd 
           }}
         />
       )}
-      {note && <p className="muted">{note}</p>}
+      {note && (
+        <p className="muted">
+          {note}
+          {over && <span> {again}</span>}
+        </p>
+      )}
     </div>
   );
 }

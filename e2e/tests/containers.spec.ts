@@ -247,3 +247,59 @@ test("Compose projects and standalone containers are two parts of the list, and 
     sh(`${compose} down`, true);
   }
 });
+
+test("terminals in the detail stay open across tabs, more can be opened, and each closed", async ({ page }) => {
+  // The shells running in the container.
+  const shells = () => sh(`docker exec bfe2e-terms ps -o args`).split("\n").filter((l) => /^(\/bin\/)?sh\b/.test(l.trim())).length;
+  sh(`docker rm -f bfe2e-terms 2>/dev/null || true`);
+  sh(`docker run -d --name bfe2e-terms ${ALPINE} sleep 1d`);
+  const errors = await open(page);
+  await go(page, "containers");
+  await page.locator("tr", { hasText: "bfe2e-terms" }).getByRole("button", { name: "bfe2e-terms" }).first().click();
+  const detail = page.getByTestId("detail");
+  await detail.getByRole("tab", { name: "터미널" }).click();
+  const tabs = detail.getByRole("tablist", { name: "열린 터미널" }).getByRole("tab");
+  await expect(tabs).toHaveCount(1);
+  const shown = detail.locator(".term-pane:not([hidden])");
+  await shown.locator(".xterm").click();
+  await page.waitForTimeout(1500);
+  await page.keyboard.type("K=kept-$((6*7)); echo $K\n");
+  await expect(shown.locator(".xterm-rows")).toContainText("kept-42");
+
+  // Away to the logs and back, then closing the detail and opening it again: the same shell.
+  await detail.getByRole("tab", { name: "로그" }).click();
+  await detail.getByRole("tab", { name: "터미널" }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect(shown.locator(".xterm-rows")).toContainText("kept-42");
+  await closeDetail(page);
+  await page.locator("tr", { hasText: "bfe2e-terms" }).getByRole("button", { name: "bfe2e-terms" }).first().click();
+  await detail.getByRole("tab", { name: "터미널" }).click();
+  await expect(tabs).toHaveCount(1);
+  await shown.locator(".xterm").click();
+  await page.keyboard.type("echo again-$K\n");
+  await expect(shown.locator(".xterm-rows")).toContainText("again-kept-42");
+
+  // A second terminal is a shell of its own; the first is still there.
+  await detail.getByRole("button", { name: "+ 새 터미널" }).click();
+  await expect(tabs).toHaveCount(2);
+  await expect(detail.locator(".tabs > [role=tab]", { hasText: "터미널" })).toHaveText("터미널2");
+  await shown.locator(".xterm").click();
+  await page.waitForTimeout(1500);
+  await page.keyboard.type("echo second-[$K]\n");
+  await expect(shown.locator(".xterm-rows")).toContainText("second-[]");
+  await expect.poll(() => shells()).toBe(2);
+  await tabs.filter({ hasText: "터미널 1" }).click();
+  await expect(shown.locator(".xterm-rows")).toContainText("again-kept-42");
+
+  // Closed, its shell ends.
+  await detail.getByRole("button", { name: "터미널 2 닫기" }).click();
+  await expect(tabs).toHaveCount(1);
+  await expect.poll(() => shells()).toBe(1);
+  await detail.getByRole("button", { name: "터미널 1 닫기" }).click();
+  await expect(tabs).toHaveCount(0);
+  await expect(detail.getByText("열린 터미널이 없습니다.")).toBeVisible();
+  await expect.poll(() => shells()).toBe(0);
+  await closeDetail(page);
+  sh(`docker rm -f bfe2e-terms`);
+  expect(errors).toEqual([]);
+});
