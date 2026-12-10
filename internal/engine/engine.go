@@ -12,16 +12,21 @@ import (
 
 // Container is the common view of a container across runtimes.
 type Container struct {
-	ID       string            `json:"id"`
-	Name     string            `json:"name"`
-	Image    string            `json:"image"`
-	ImageID  string            `json:"imageId"`
-	State    string            `json:"state"`    // running, exited, paused, created, restarting, dead
-	Status   string            `json:"status"`   // human text from the engine, e.g. "Up 4 minutes"
-	Failed   bool              `json:"failed"`   // ended by its own failure, see FailedStatus
-	Health   string            `json:"health"`   // healthy, unhealthy, starting; "" when the image has no health check
-	ExitCode int               `json:"exitCode"` // of a stopped container; 0 when unknown
-	System   bool              `json:"system"`   // a tool's own helper (a build worker), hidden by default
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Image    string `json:"image"`
+	ImageID  string `json:"imageId"`
+	State    string `json:"state"`    // running, exited, paused, created, restarting, dead
+	Status   string `json:"status"`   // human text from the engine, e.g. "Up 4 minutes"
+	Failed   bool   `json:"failed"`   // ended by its own failure, see FailedStatus
+	Health   string `json:"health"`   // healthy, unhealthy, starting; "" when the image has no health check
+	ExitCode int    `json:"exitCode"` // of a stopped container; 0 when unknown
+	// ExitKnown tells a known exit code (ExitCode) from an unknown one.
+	ExitKnown bool `json:"exitKnown,omitempty"`
+	// Asked: it stopped because it was asked to (the app or `docker stop`),
+	// not by itself. Set by the hub.
+	Asked    bool              `json:"asked,omitempty"`
+	System   bool              `json:"system"` // a tool's own helper (a build worker), hidden by default
 	Created  int64             `json:"created"`
 	Ports    []Port            `json:"ports"`
 	Project  string            `json:"project"`  // Compose project, "" when none
@@ -239,6 +244,9 @@ type Event struct {
 	Type   string `json:"type"`   // container, image, volume, network
 	Action string `json:"action"` // start, die, rename, destroy, ...
 	ID     string `json:"id"`
+	// Name and, for a container's "die", its exit code, where the engine says.
+	Name     string `json:"name,omitempty"`
+	ExitCode *int   `json:"exitCode,omitempty"`
 }
 
 // Capability names a feature an adapter supports. The UI hides what is absent.
@@ -431,18 +439,21 @@ func ExitCode(status string) (code int, ok bool) {
 	return code, err == nil
 }
 
-// FailedStatus reports whether a container ended by its own failure.
+// FailedStatus reports whether a container ended by its own failure, as
+// far as its list entry tells.
 func FailedStatus(state, status string) bool {
-	if state == "dead" {
-		return true
-	}
 	if state != "exited" {
+		// "dead" is mostly a container on its way out: one run with --rm is
+		// dead for a moment while the engine removes it, whatever its code
+		// was. The engine is asked for its code where it can be (Docker).
 		return false
 	}
 	code, ok := ExitCode(status)
-	if !ok {
-		return false
-	}
+	return ok && FailedCode(code)
+}
+
+// FailedCode reports whether a program's exit code is a failure of its own.
+func FailedCode(code int) bool {
 	switch code {
 	// 0 is success. 130, 137 and 143 are what a container reports when it
 	// was interrupted, killed or asked to stop, which is what `docker stop`

@@ -15,9 +15,12 @@ import (
 const (
 	EventEngine     = "engine"     // payload: Status
 	EventContainers = "containers" // payload: []engine.Container
-	EventImages     = "images"     // payload: []engine.Image
-	EventVolumes    = "volumes"    // payload: []engine.Volume
-	EventNetworks   = "networks"   // payload: []engine.Network
+	// EventEnded: a container's program ended, as the engine reports it
+	// (also one run with --rm, gone before a list would show it ended).
+	EventEnded    = "ended"    // payload: Ended
+	EventImages   = "images"   // payload: []engine.Image
+	EventVolumes  = "volumes"  // payload: []engine.Volume
+	EventNetworks = "networks" // payload: []engine.Network
 )
 
 // Status is whether the engine is reachable, and what it is.
@@ -198,8 +201,9 @@ func (h *Hub) reload(ctx context.Context) error {
 	// as "created" all that while; an action on it then left it out.
 	h.mu.Lock()
 	for i := range list {
-		if list[i].Failed && list[i].State == "exited" && h.stopped[list[i].ID] {
+		if (list[i].State == "exited" || list[i].State == "dead") && h.stopped[list[i].ID] {
 			list[i].Failed = false
+			list[i].Asked = true
 		}
 	}
 	h.containers = list
@@ -241,13 +245,32 @@ func (h *Hub) reload(ctx context.Context) error {
 	return nil
 }
 
-// note remembers which containers were asked to stop, from engine events.
+// Ended is how a container's program ended.
+type Ended struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Code   int    `json:"code"`
+	Failed bool   `json:"failed"`
+	// Asked: it was asked to stop (the app, `docker stop` or kill).
+	Asked bool `json:"asked"`
+}
+
+// note remembers which containers were asked to stop, from engine events,
+// and tells how each one's program ended.
 func (h *Hub) note(ev engine.Event) {
 	switch ev.Action {
 	case "kill", "stop":
 		h.Stopping(ev.ID)
 	case "start", "destroy":
 		h.Started(ev.ID)
+	case "die":
+		if ev.ExitCode == nil || engine.SystemName(ev.Name) {
+			return
+		}
+		h.mu.Lock()
+		asked := h.stopped[ev.ID]
+		h.mu.Unlock()
+		h.emit(EventEnded, Ended{ID: ev.ID, Name: ev.Name, Code: *ev.ExitCode, Failed: !asked && engine.FailedCode(*ev.ExitCode), Asked: asked})
 	}
 }
 

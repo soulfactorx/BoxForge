@@ -112,7 +112,12 @@ func (r *Runtime) Events(ctx context.Context) (<-chan engine.Event, <-chan error
 		for {
 			select {
 			case m := <-msgs:
-				ev := engine.Event{Type: string(m.Type), Action: string(m.Action), ID: m.Actor.ID}
+				ev := engine.Event{Type: string(m.Type), Action: string(m.Action), ID: m.Actor.ID, Name: m.Actor.Attributes["name"]}
+				if ev.Action == "die" {
+					if code, err := strconv.Atoi(m.Actor.Attributes["exitCode"]); err == nil {
+						ev.ExitCode = &code
+					}
+				}
 				select {
 				case out <- ev:
 				case <-ctx.Done():
@@ -210,25 +215,35 @@ func (c containers) List(ctx context.Context) ([]engine.Container, error) {
 		}
 		sort.Slice(nets, func(i, j int) bool { return nets[i].Network < nets[j].Network })
 		state := string(s.State)
-		code, _ := engine.ExitCode(s.Status)
+		code, known := engine.ExitCode(s.Status)
+		failed := engine.FailedStatus(state, s.Status)
+		// Dead: on its way out (run with --rm), or its removal failed. The
+		// list doesn't say how it ended; the container itself does while it is there.
+		if state == "dead" {
+			if in, err := c.cli.ContainerInspect(ctx, s.ID); err == nil && in.State != nil {
+				code, known = in.State.ExitCode, true
+				failed = engine.FailedCode(code)
+			}
+		}
 		out = append(out, engine.Container{
-			ID:       s.ID,
-			Name:     name,
-			Image:    s.Image,
-			ImageID:  s.ImageID,
-			State:    state,
-			Status:   s.Status,
-			Failed:   engine.FailedStatus(state, s.Status),
-			Health:   engine.HealthOf(s.Status),
-			ExitCode: code,
-			System:   engine.SystemName(name),
-			Created:  s.Created,
-			Ports:    ports,
-			Project:  s.Labels[engine.LabelComposeProject],
-			Service:  s.Labels[engine.LabelComposeService],
-			Volumes:  vols,
-			Networks: nets,
-			Labels:   s.Labels,
+			ID:        s.ID,
+			Name:      name,
+			Image:     s.Image,
+			ImageID:   s.ImageID,
+			State:     state,
+			Status:    s.Status,
+			Failed:    failed,
+			Health:    engine.HealthOf(s.Status),
+			ExitCode:  code,
+			ExitKnown: known,
+			System:    engine.SystemName(name),
+			Created:   s.Created,
+			Ports:     ports,
+			Project:   s.Labels[engine.LabelComposeProject],
+			Service:   s.Labels[engine.LabelComposeService],
+			Volumes:   vols,
+			Networks:  nets,
+			Labels:    s.Labels,
 		})
 	}
 	return out, nil

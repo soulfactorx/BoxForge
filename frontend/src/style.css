@@ -1658,3 +1658,8 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 @media (max-width: 760px) {
   .drawer-resize, .drawer-tools .icon-btn:first-child { display: none; }
 }
+
+/* A container that ended by itself with 0: a quiet, green note. */
+.alert.ok { border-color: #2f9e5b; }
+.alert.ok .alert-body > span:first-of-type { color: #2f9e5b; font-weight: 600; }
+.alert .alert-body:disabled { cursor: default; opacity: 1; }

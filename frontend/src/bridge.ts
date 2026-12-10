@@ -18,6 +18,10 @@ export interface Container {
   /** healthy, unhealthy, starting; "" when the image has no health check. */
   health?: string;
   exitCode: number;
+  /** Whether exitCode is known (else 0 stands for "unknown"). */
+  exitKnown?: boolean;
+  /** It stopped because it was asked to (the app or `docker stop`). */
+  asked?: boolean;
   system: boolean;
   imageId: string;
   created: number;

@@ -42,7 +42,7 @@ func New() *Runtime {
 		}
 		return engine.Container{
 			ID: id, Name: name, Image: image, ImageID: "sha256:" + image, State: state, Status: status,
-			Failed: engine.FailedStatus(state, status), Created: now - 3600,
+			Failed: engine.FailedStatus(state, status), Created: now - 3600, ExitKnown: state == "exited",
 			Volumes: []string{}, Networks: []engine.Attachment{{Network: "bridge", IP: "172.17.0.2"}},
 			Ports: ports, Project: project, Service: service, Labels: labels,
 		}
@@ -157,6 +157,7 @@ func (c containers) change(id, action string, f func(*engine.Container) error) e
 			return err
 		}
 		it.Failed = engine.FailedStatus(it.State, it.Status)
+		it.ExitCode, it.ExitKnown = engine.ExitCode(it.Status)
 		ev := engine.Event{Type: "container", Action: action, ID: it.ID}
 		if action == "destroy" {
 			c.r.list = append(c.r.list[:i], c.r.list[i+1:]...)

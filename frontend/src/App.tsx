@@ -565,7 +565,7 @@ export default function App() {
       <TermHost terms={terms} setTerms={setTerms} showCli={showCli} run={run} />
 
       <PathPicker />
-      <Alerts containers={containers} engine={engineLabel ?? ""} onOpen={(id) => setDetail({ id, tab: "overview" })} />
+      <Alerts containers={containers} engine={engineLabel ?? ""} onOpen={(id, tab = "overview") => setDetail({ id, tab })} />
       {closing && (
         <Dialog title="창을 닫으면 어떻게 할까요?" onClose={() => setClosing(false)}>
           <p>BoxForge는 창을 닫아도 작업 표시줄의 트레이 아이콘으로 남아 계속 실행될 수 있습니다. 트레이 아이콘을 누르면 창이 다시 열립니다.</p>

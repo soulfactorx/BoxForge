@@ -99,6 +99,8 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; screen: 
   const [edited, setEdited] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [sent, setSent] = useState("");
+  // The address, to open by hand in another browser: shown once asked for.
+  const [address, setAddress] = useState("");
   const [shots, setShots] = useState<Shot[]>([]);
   const [shooting, setShooting] = useState(true);
   const [shotNote, setShotNote] = useState("");
@@ -161,6 +163,22 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; screen: 
     reportBody({ kind, what, expected, spot: props.spot, commands: props.history.slice(-15), error: props.error, env, withCommands, withHtml, images: shots.length });
   const shownTitle = title ?? reportTitle(kind, props.spot, what);
   const repo = info?.repo ?? "soulfactorx/BoxForge";
+
+  // For a browser not signed in to GitHub, or another browser: the address
+  // to paste there, the report in it (as much as fits).
+  const copyAddress = async () => {
+    const { url, whole } = issueURL(repo, kind, shownTitle, body);
+    setAddress(url);
+    props.showCli(`# GitHub 이슈 쓰기 주소 복사: https://github.com/${repo}/issues/new (${kind === "bug" ? "bug" : "enhancement"})`);
+    const ok = await (navigator.clipboard?.writeText(url).then(() => true, () => false) ?? Promise.resolve(false));
+    const images = shots.length ? " 이미지는 아래의 \"복사\"나 \"파일로 저장\"으로 본문의 \"스크린샷\" 아래에 넣으세요." : "";
+    const how = ok ? "이슈 쓰기 주소를 클립보드에 복사했습니다." : "아래 주소를 골라 복사하세요.";
+    setSent(
+      whole
+        ? `${how} 쓰려는 브라우저의 주소 칸에 붙여넣어 여세요. 제목과 내용이 채워진 GitHub 이슈 쓰기 화면이 열립니다. 로그인하라고 나오면 로그인하세요: 로그인한 뒤 그 화면으로 돌아옵니다.${images} 확인하고 "Create"를 누르세요.`
+        : `${how} 보고서가 길어 주소에 내용을 다 담지 못했습니다. 주소를 브라우저에서 연 뒤, 이 창의 "내용만 복사"로 내용을 복사해 본문 칸의 안내 줄 대신 붙여넣으세요.${images} 확인하고 "Create"를 누르세요.`,
+    );
+  };
 
   const send = async () => {
     const { url, whole } = issueURL(repo, kind, shownTitle, body);
@@ -304,12 +322,21 @@ function IssueDialog(props: Props & { kind: "bug" | "idea"; spot: Spot; screen: 
             {sent}
           </p>
         )}
+        {address && (
+          <label className="issue-field">
+            <span>이슈 쓰기 주소</span>
+            <input className="field mono" readOnly value={address} aria-label="이슈 쓰기 주소" data-testid="issue-url" onFocus={(e) => e.target.select()} />
+          </label>
+        )}
         <div className="dialog-actions">
           <button type="button" onClick={props.onClose}>
             닫기
           </button>
           <button type="button" onClick={() => navigator.clipboard?.writeText(body).then(() => setSent("내용을 클립보드에 복사했습니다."), () => {})}>
             내용만 복사
+          </button>
+          <button type="button" disabled={!what.trim() && edited === null} onClick={copyAddress} title="GitHub에 로그인하지 않은 브라우저나 다른 브라우저에서 열 때">
+            주소 복사
           </button>
           <button type="button" className="primary" disabled={!what.trim() && edited === null} onClick={send}>
             GitHub에 이슈 쓰기

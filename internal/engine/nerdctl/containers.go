@@ -132,6 +132,11 @@ func (s containers) List(ctx context.Context) ([]engine.Container, error) {
 			out.Status = strings.ToUpper(out.State[:min(1, len(out.State))]) + out.State[min(1, len(out.State)):]
 		}
 		out.Failed = engine.FailedStatus(out.State, out.Status)
+		// Inspected: how it ended is known once it has.
+		out.ExitKnown = out.State == "exited" || out.State == "dead"
+		if out.State == "dead" {
+			out.Failed = engine.FailedCode(out.ExitCode)
+		}
 		for key, binds := range c.NetworkSettings.Ports {
 			num, proto, _ := strings.Cut(key, "/")
 			private, _ := strconv.Atoi(num)

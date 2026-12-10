@@ -134,3 +134,39 @@ test("issue report: a screenshot of the screen, images added, copied for pasting
   const [dl] = await Promise.all([page.waitForEvent("download"), dlg.getByTestId("issue-image-0").getByRole("button", { name: "파일로 저장" }).click()]);
   expect(dl.suggestedFilename()).toBe("boxforge-issue-1.png");
 });
+
+// For a browser not signed in to GitHub, or another browser: the address to
+// paste there, nothing opened.
+test("issue report: the new-issue address copied, to open in any browser", async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as any).__opened = [];
+    window.open = ((url: string) => ((window as any).__opened.push(url), null)) as any;
+  });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await go(page, "volumes");
+  await page.getByTestId("nav-images").click({ button: "right" });
+  await page.getByTestId("issue-menu").getByRole("menuitem", { name: "여기 개선 제안…" }).click();
+  const dlg = page.getByTestId("issue-dialog");
+  await dlg.getByTestId("issue-image-0").getByRole("button", { name: "빼기" }).click();
+  await expect(dlg.getByRole("button", { name: "주소 복사" })).toBeDisabled();
+  await dlg.getByLabel("무엇을 바라나요?").fill("이미지 목록을 크기로 정렬하고 싶습니다");
+  await dlg.getByRole("button", { name: "주소 복사" }).click();
+  await expect(dlg.getByTestId("issue-sent")).toContainText("이슈 쓰기 주소를 클립보드에 복사했습니다");
+  await expect(page.getByTestId("cli")).toContainText("# GitHub 이슈 쓰기 주소 복사: https://github.com/soulfactorx/BoxForge/issues/new (enhancement)");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  await expect(dlg.getByTestId("issue-url")).toHaveValue(copied);
+  const url = new URL(copied);
+  expect(url.origin + url.pathname).toBe("https://github.com/soulfactorx/BoxForge/issues/new");
+  expect(url.searchParams.get("labels")).toBe("enhancement");
+  expect(url.searchParams.get("body")).toContain("이미지 목록을 크기로 정렬하고 싶습니다");
+  expect(await page.evaluate(() => (window as any).__opened)).toHaveLength(0);
+
+  // Too long for an address: the address with a note, and the report copied apart.
+  await dlg.getByTestId("issue-body").fill("가".repeat(5000));
+  await dlg.getByRole("button", { name: "주소 복사" }).click();
+  await expect(dlg.getByTestId("issue-sent")).toContainText("보고서가 길어 주소에 내용을 다 담지 못했습니다");
+  expect(new URL(await page.evaluate(() => navigator.clipboard.readText())).searchParams.get("body")).toContain("붙여넣으세요");
+  await dlg.getByRole("button", { name: "내용만 복사" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("가".repeat(5000));
+});

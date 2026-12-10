@@ -75,6 +75,33 @@ test("a container stopped on request is not announced, though its program return
   await expect(alerts).not.toContainText("bfe2e-polite");
 });
 
+test("a container that ends by itself with 0 is a green note, not a failure, also one run with --rm (soulfactorx/BoxForge#2)", async ({ page }) => {
+  // --rm: dead for a moment while the engine removes it, its code not in the list.
+  sh(`docker run -d --rm --name bfe2e-done-rm ${ALPINE} sh -c 'sleep 8; dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; exit 0'`);
+  sh(`docker run -d --name bfe2e-done ${ALPINE} sh -c 'sleep 8; exit 0'`);
+  sh(`docker run -d --rm --name bfe2e-bad-rm ${ALPINE} sh -c 'sleep 8; dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; exit 5'`);
+  // Asked to stop, it ends with 0 too: nothing to say.
+  sh(`docker run -d --name bfe2e-asked ${ALPINE} sh -c 'trap "exit 0" TERM; while true; do sleep 0.2; done'`);
+  await open(page);
+  await go(page, "containers");
+  await expect(page.locator("tr", { hasText: "bfe2e-asked" })).toBeVisible({ timeout: 30_000 });
+  sh(`docker stop bfe2e-asked`);
+  const alerts = page.getByTestId("alerts");
+  const done = alerts.locator(".alert", { has: page.getByText("bfe2e-done", { exact: true }) });
+  await expect(done).toHaveAttribute("data-kind", "ok", { timeout: 30_000 });
+  await expect(done).toContainText("정상적으로 끝났습니다 (종료 코드 0)");
+  const rm = alerts.locator(".alert", { has: page.getByText("bfe2e-done-rm", { exact: true }) });
+  await expect(rm).toHaveAttribute("data-kind", "ok", { timeout: 30_000 });
+  await expect(rm).toContainText("(--rm)");
+  const bad = alerts.locator(".alert", { has: page.getByText("bfe2e-bad-rm", { exact: true }) });
+  await expect(bad).toHaveAttribute("data-kind", "fail", { timeout: 30_000 });
+  await expect(bad).toContainText("실패로 멈췄습니다 (종료 코드 5)");
+  await expect(alerts).not.toContainText("bfe2e-asked");
+  // The note opens the logs.
+  await done.locator(".alert-body").click();
+  await expect(page.getByTestId("detail").getByRole("tab", { name: "로그" })).toHaveAttribute("aria-selected", "true");
+});
+
 test("images BoxForge left behind can be cleared from home", async ({ page }) => {
   // An image of its own, as a cut-short copy leaves: nothing uses it.
   sh(`docker create --name bfe2e-left ${ALPINE} true`);

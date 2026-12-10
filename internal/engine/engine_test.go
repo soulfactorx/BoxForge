@@ -14,7 +14,7 @@ func TestFailedStatus(t *testing.T) {
 		{"exited", "Exited (143) 1 second ago", false},
 		{"exited", "Exited (127) 1 second ago", true},
 		{"created", "Created", false},
-		{"dead", "Dead", true},
+		{"dead", "Dead", false},
 		{"exited", "", false},
 		{"exited", "Exited (255) 13 hours ago", false},
 	} {

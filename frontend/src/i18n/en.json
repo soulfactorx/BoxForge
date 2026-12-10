@@ -2172,5 +2172,16 @@
  "터미널 {0}": "Terminal {0}",
  "+ 새 터미널": "+ New terminal",
  "끌어서 폭 조절 (두 번 누르면 원래 폭)": "Drag to resize (double-click for the usual width)",
- "상세 창 폭": "Detail panel width"
+ "상세 창 폭": "Detail panel width",
+ "눌러서 기록 보기": "Click to see its logs",
+ "정상적으로 끝났습니다 (종료 코드 0)": "Finished normally (exit code 0)",
+ "끝나면 지워지게 실행한 컨테이너(--rm)라 목록에서 사라졌습니다": "It was run to be removed when done (--rm), so it has left the list",
+ "# GitHub 이슈 쓰기 주소 복사: https://github.com/{0}/issues/new ({1})": "# Copy the GitHub new-issue address: https://github.com/{0}/issues/new ({1})",
+ "GitHub에 로그인하지 않은 브라우저나 다른 브라우저에서 열 때": "To open it in a browser not signed in to GitHub, or another browser",
+ "{0} 보고서가 길어 주소에 내용을 다 담지 못했습니다. 주소를 브라우저에서 연 뒤, 이 창의 \"내용만 복사\"로 내용을 복사해 본문 칸의 안내 줄 대신 붙여넣으세요.{1} 확인하고 \"Create\"를 누르세요.": "{0} The report is too long to fit in the address. Open the address in a browser, then copy the report with \"Copy text only\" here and paste it over the note in the body.{1} Check it and press \"Create\".",
+ "{0} 쓰려는 브라우저의 주소 칸에 붙여넣어 여세요. 제목과 내용이 채워진 GitHub 이슈 쓰기 화면이 열립니다. 로그인하라고 나오면 로그인하세요: 로그인한 뒤 그 화면으로 돌아옵니다.{1} 확인하고 \"Create\"를 누르세요.": "{0} Paste it into the address bar of the browser you want to use. GitHub's new-issue page opens with the title and report filled in. If it asks you to sign in, do: you come back to that page afterwards.{1} Check it and press \"Create\".",
+ "아래 주소를 골라 복사하세요.": "Select and copy the address below.",
+ "이미지는 아래의 \"복사\"나 \"파일로 저장\"으로 본문의 \"스크린샷\" 아래에 넣으세요.": "Put the images under \"Screenshots\" in the body with \"Copy\" or \"Save as file\" below.",
+ "이슈 쓰기 주소": "New-issue address",
+ "이슈 쓰기 주소를 클립보드에 복사했습니다.": "Copied the new-issue address to the clipboard."
 }
