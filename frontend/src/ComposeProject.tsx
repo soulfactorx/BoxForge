@@ -338,6 +338,26 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
   const [checking, setChecking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
+  // The editor takes the window's height that is left below it, so the
+  // buttons under it show without scrolling the page, however big the window.
+  const [tall, setTall] = useState(0);
+  useEffect(() => {
+    const fit = () => {
+      const t = box.current;
+      const main = t?.closest(".main") as HTMLElement | null;
+      if (!t || !main) return;
+      if (window.matchMedia("(max-width: 760px)").matches) return setTall(0);
+      const top = t.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop;
+      const pad = parseFloat(getComputedStyle(main).paddingBottom) || 0;
+      const below = (t.closest(".file-edit")?.querySelector(".dialog-actions") as HTMLElement | null)?.offsetHeight ?? 0;
+      const h = Math.max(200, Math.floor(main.clientHeight - top - pad - below - 10));
+      setTall((was) => (Math.abs(was - h) > 1 ? h : was));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
+
   // A file put back by an import is the engine's (root's): offered to the
   // user as soon as it is opened, before anything fails on it.
   const [notMine, setNotMine] = useState("");
@@ -508,7 +528,7 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
             그림에서 고친 내용({draft.what})을 파일의 글에 반영했습니다. 아직 저장하지 않았습니다. 아래에서 적용하면 일어날 일을 확인하고 저장하세요.
           </p>
         )}
-        <CodeEditor ref={box} className="editor" aria-label="compose 파일 내용" value={text} onChange={setText} />
+        <CodeEditor ref={box} className="editor" aria-label="compose 파일 내용" value={text} onChange={setText} style={tall ? { height: tall, minHeight: 0, boxSizing: "border-box" } : undefined} />
         <div className="dialog-actions">
           <button disabled={!dirty} onClick={() => setText(saved ?? "")}>
             되돌리기

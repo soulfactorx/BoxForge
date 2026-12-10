@@ -20,7 +20,7 @@ export default function Networks({ networks, containers, run, onOpen }: Props) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState<{ name: string; subnet: string } | null>(null);
   const [removing, setRemoving] = useState<Network | null>(null);
-  const [connecting, setConnecting] = useState<{ net: Network; id: string } | null>(null);
+  const [connecting, setConnecting] = useState<{ net: Network; id: string; find: string } | null>(null);
   const [pruning, setPruning] = useState(false);
 
   const rows = useMemo(() => {
@@ -184,7 +184,7 @@ export default function Networks({ networks, containers, run, onOpen }: Props) {
                 <td className="muted nowrap">{ago(n.created)}</td>
                 <td className="actions">
                   {n.name !== "host" && n.name !== "none" && (
-                    <IconButton icon="plus" label="컨테이너 연결" onClick={() => setConnecting({ net: n, id: "" })} />
+                    <IconButton icon="plus" label="컨테이너 연결" onClick={() => setConnecting({ net: n, id: "", find: "" })} />
                   )}
                   {!n.builtin && <IconButton icon="trash" label="삭제" tone="danger" onClick={() => setRemoving(n)} />}
                 </td>
@@ -230,17 +230,66 @@ export default function Networks({ networks, containers, run, onOpen }: Props) {
           <p>
             <strong>{connecting.net.name}</strong> 네트워크에 컨테이너를 연결합니다. 컨테이너는 여러 네트워크에 동시에 있을 수 있습니다.
           </p>
-          <select className="field" aria-label="연결할 컨테이너" value={connecting.id} onChange={(e) => setConnecting({ ...connecting, id: e.target.value })}>
-            <option value="">컨테이너 선택</option>
-            {containers
-              .filter((c) => !c.system && !c.networks.some((a) => a.network === connecting.net.name))
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name} {isUp(c) ? "" : "(멈춤)"}
-                </option>
-              ))}
-          </select>
+          {(() => {
+            const all = containers.filter((c) => !c.system && !c.networks.some((a) => a.network === connecting.net.name)).sort((a, b) => a.name.localeCompare(b.name));
+            const q = connecting.find.trim().toLowerCase();
+            const shown = q ? all.filter((c) => [c.name, c.image, c.project, c.service].some((t) => t?.toLowerCase().includes(q))) : all;
+            return (
+              <div className="connect-pick">
+                <input
+                  className="field"
+                  type="search"
+                  autoFocus
+                  aria-label="연결할 컨테이너 찾기"
+                  placeholder="이름 · 이미지 · Compose 프로젝트로 찾기"
+                  value={connecting.find}
+                  onChange={(e) => {
+                    const find = e.target.value;
+                    const t = find.trim().toLowerCase();
+                    const still = all.some((c) => c.id === connecting.id && (!t || [c.name, c.image, c.project, c.service].some((x) => x?.toLowerCase().includes(t))));
+                    setConnecting({ ...connecting, find, id: still ? connecting.id : "" });
+                  }}
+                  onKeyDown={(e) => {
+                    // Enter takes the only one found.
+                    if (e.key === "Enter" && shown.length === 1) {
+                      e.preventDefault();
+                      setConnecting({ ...connecting, id: shown[0].id });
+                    }
+                  }}
+                />
+                <div className="pick-list connect-list" role="listbox" aria-label="연결할 컨테이너">
+                  {all.length === 0 ? (
+                    <p className="muted">연결할 수 있는 컨테이너가 없습니다. 모두 이미 이 네트워크에 있습니다.</p>
+                  ) : shown.length === 0 ? (
+                    <p className="muted">{`"${connecting.find.trim()}"에 맞는 컨테이너가 없습니다.`}</p>
+                  ) : (
+                    shown.map((c) => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        role="option"
+                        aria-selected={connecting.id === c.id}
+                        className={"connect-option" + (connecting.id === c.id ? " on" : "")}
+                        onClick={() => setConnecting({ ...connecting, id: c.id })}
+                        onDoubleClick={() => setConnecting({ ...connecting, id: c.id })}
+                      >
+                        <span className={"dot" + (isUp(c) ? " ok" : "")} />
+                        <span className="connect-name">
+                          <strong>{c.name}</strong>
+                          <span className="sub">
+                            {c.project ? `Compose · ${c.project} · ` : ""}
+                            {c.image}
+                          </span>
+                        </span>
+                        {!isUp(c) && <span className="muted">멈춤</span>}
+                      </button>
+                    ))
+                  )}
+                </div>
+                <p className="muted sub">{q ? `${all.length}개 중 ${shown.length}개` : `${all.length}개`}</p>
+              </div>
+            );
+          })()}
           <div className="dialog-actions">
             <button onClick={() => setConnecting(null)}>취소</button>
             <button className="primary" disabled={!connecting.id} onClick={confirmConnect}>

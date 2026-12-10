@@ -517,9 +517,10 @@ pre.applied { margin: 0 0 12px; font: 13px/1.5 ui-monospace, "Cascadia Mono", Co
 .svc-index, .apply-plan { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 12px; display: grid; gap: 6px; }
 .svc-index button.link { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; text-align: left; color: var(--text); }
 .svc-index button.link .muted { font-size: 12px; }
-.file-edit { display: grid; gap: 8px; min-width: 0; }
+.file-edit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
 .file-bar { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; font-size: 12px; }
-.file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.file-bar > span { white-space: nowrap; flex: none; }
 .file-edit textarea.editor { min-height: 52vh; background: var(--panel); white-space: pre; overflow: auto; }
 .file-edit .dialog-actions { margin-top: 0; }
 ul.plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -750,7 +751,7 @@ button.engine-card:hover:not(:disabled) { border-color: var(--accent); box-shado
 .dot.bad, .state.failed .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent); }
 
 .main { padding: 22px 28px 20px; }
-.main > section, .main > div > section { max-width: 1320px; margin: 0 auto; }
+.main > section, .main > div > section { max-width: 1800px; margin: 0 auto; }
 .page-head { margin-bottom: 16px; gap: 12px; }
 .page-head h1 { font-size: 22px; font-weight: 700; }
 .lead { font-size: 13.5px; line-height: 1.6; }
@@ -794,7 +795,7 @@ button.engine-card:hover:not(:disabled) { border-color: var(--accent); box-shado
   background: color-mix(in srgb, var(--bad) 7%, var(--panel));
   border-radius: 12px;
   padding: 12px 16px;
-  max-width: 1320px;
+  max-width: 1800px;
   margin: 0 auto 16px;
 }
 .banner.good { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: var(--accent-soft); }
@@ -1563,3 +1564,14 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .images-grid .link.name, .images-grid .used button.link { white-space: normal; text-overflow: clip; text-align: left; max-width: 220px; }
 .images-grid .used button.link { max-width: 200px; }
 .images-grid .used button.link + button.link { margin-top: 2px; }
+/* Connecting a container to a network: a search box over the list. */
+.connect-pick { display: grid; gap: 8px; }
+.connect-list { max-height: 300px; padding: 4px; gap: 2px; }
+.connect-option { height: auto; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: none; box-shadow: none; text-align: left; font-weight: 400; }
+.connect-option:hover { background: var(--hover); }
+.connect-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.connect-option .dot { flex: none; background: var(--muted); }
+.connect-option .dot.ok { background: var(--ok); }
+.connect-name { display: grid; min-width: 0; flex: 1; }
+.connect-name strong, .connect-name .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-pick > p.sub { margin: 0; font-size: 12px; }

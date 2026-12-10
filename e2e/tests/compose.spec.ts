@@ -184,3 +184,46 @@ test("a service reached through host.docker.internal is offered its alias on pla
     sh(`${compose} down`, true);
   }
 });
+
+test("the file editor fills the window to its buttons, a flow list in colour", async ({ page }) => {
+  // The window as it first opens, then a big one: the buttons under the editor show without scrolling.
+  await page.setViewportSize({ width: 1264, height: 760 });
+  const where = mkdtempSync(join(tmpdir(), "bfe2e-fit-"));
+  writeFileSync(
+    join(where, "compose.yaml"),
+    `services:
+  web:
+    image: ${ALPINE}
+    command: ["sh", "-c",
+              "sleep 1d", "--port", "8080"]
+`,
+  );
+  const compose = `docker compose -p bfe2e-fit -f ${join(where, "compose.yaml")}`;
+  sh(`${compose} create`);
+  try {
+    await open(page);
+    await go(page, "compose");
+    await page.locator(".project", { hasText: "bfe2e-fit" }).getByRole("button", { name: "자세히" }).first().click();
+    await page.getByRole("tab", { name: "Compose 파일" }).click();
+    const under = page.locator(".code-under");
+    await expect(under.locator(".y-str", { hasText: '"sh"' })).toHaveCount(1);
+    await expect(under.locator(".y-str", { hasText: '"sleep 1d"' })).toHaveCount(1);
+    await expect(under.locator(".y-punct", { hasText: "[" })).toHaveCount(1);
+    for (const size of [{ width: 1264, height: 760 }, { width: 1904, height: 960 }]) {
+      await page.setViewportSize(size);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const main = document.querySelector(".main")!;
+            const apply = document.querySelector(".file-edit .dialog-actions")!.getBoundingClientRect();
+            const edit = document.querySelector(".file-edit")!.getBoundingClientRect();
+            const bar = document.querySelector(".file-bar")!.getBoundingClientRect();
+            return main.scrollHeight <= main.clientHeight + 1 && apply.bottom <= main.getBoundingClientRect().bottom && bar.width <= edit.width + 1;
+          }),
+        )
+        .toBe(true);
+    }
+  } finally {
+    sh(`${compose} down`, true);
+  }
+});

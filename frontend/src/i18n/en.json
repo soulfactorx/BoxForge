@@ -28,7 +28,6 @@
  "(내용 없음)": "(empty)",
  "(다시 시작 정책이 있는 컨테이너는 엔진과 함께 다시 켜집니다). 원래 파일은": "(containers with a restart policy come back with the engine). The original file is kept as",
  "(만드는 순서를 적은 파일)로 이미지를 만드는 일입니다. 만든 이미지는 이미지 화면에 나타나고, 바로 컨테이너로 실행할 수 있습니다.": "(a file that lists the steps) to make an image. The new image appears on the Images screen, and you can run it as a container right away.",
- "(멈춤)": "(stopped)",
  "(명령 기록 없음)": "(no command history)",
  "(엔진이 로그를 한 줄도 남기지 않았습니다)": "(the engine did not record a single log line)",
  "(이 폴더에서 빌드)": "(build from this folder)",
@@ -1318,7 +1317,6 @@
  "컨테이너 {0}개의 관계도": "Map of {0} containers",
  "컨테이너 · {0}": "Container · {0}",
  "컨테이너 삭제": "Delete container",
- "컨테이너 선택": "Choose a container",
  "컨테이너 안 경로": "Path in container",
  "컨테이너 안에서 바뀐 파일 포함": "Include files changed inside the container",
  "컨테이너 안에서 바뀐 파일도 가져가기": "Also take files changed inside the container",
@@ -2076,5 +2074,10 @@
  "Compose 파일 {0} 이 내보낸 파일에 담기지 않아 이 PC의 {1} 에 없습니다. 컨테이너는 그대로 돌지만, Compose 화면에서 고치거나 다시 올리려면 내보낸 PC의 그 파일을 {2} 로 복사해 두세요(또는 BoxForge를 새 버전으로 올린 뒤 다시 내보내기).": "The Compose file {0} was not in the exported file, so it is not at {1} on this PC. The containers run as they are; to edit or bring the project up again from the Compose screen, copy that file from the PC it was exported on to {2} (or update BoxForge there and export again).",
  "폴더(파일) {0} 는 내보낸 PC에서 읽지 못해 파일에 담기지 않았습니다. 필요하면 그 PC에서 직접 복사해 오세요.": "The folder (file) {0} couldn't be read on the PC it was exported on, so it is not in the file. Copy it from that PC yourself if it is needed.",
  "{0} 전 종료 · 종료 코드 {1}": "Exited {0} ago · exit code {1}",
- "태그 · ID": "Tag · ID"
+ "태그 · ID": "Tag · ID",
+ "\"{0}\"에 맞는 컨테이너가 없습니다.": "No container matches \"{0}\".",
+ "{0}개 중 {1}개": "{1} of {0}",
+ "연결할 수 있는 컨테이너가 없습니다. 모두 이미 이 네트워크에 있습니다.": "No containers to connect. They are all on this network already.",
+ "연결할 컨테이너 찾기": "Find a container to connect",
+ "이름 · 이미지 · Compose 프로젝트로 찾기": "Find by name · image · Compose project"
 }

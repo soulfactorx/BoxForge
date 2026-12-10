@@ -60,6 +60,12 @@ function valueParts(text: string, key: string): ReactNode[] {
   const lead = text.slice(0, text.indexOf(t[0]));
   const tail = text.slice(lead.length + t.length);
   out.push(lead);
+  // A flow list or map (command: ["java", "-cp", …]), or a line that goes on with one: each part in its own colour.
+  if (/^[[{]/.test(t) || (/^["']/.test(t) && !/^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')$/.test(t))) {
+    out.push(...flowParts(t, key));
+    out.push(tail);
+    return out;
+  }
   let cls = "";
   if (/^["']/.test(t)) cls = "y-str";
   else if (literal.test(t)) cls = "y-lit";
@@ -74,6 +80,26 @@ function valueParts(text: string, key: string): ReactNode[] {
     });
   }
   out.push(tail);
+  return out;
+}
+
+/** The parts of a flow collection: strings, the brackets and commas, numbers and words. */
+function flowParts(t: string, key: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  t.split(/("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?|[[\]{},]|:\s)/).forEach((part, i) => {
+    if (!part) return;
+    const k = `${key}f${i}`;
+    if (/^["']/.test(part)) out.push(<span key={k} className="y-str">{part}</span>);
+    else if (/^([[\]{},]|:\s)$/.test(part)) out.push(<span key={k} className="y-punct">{part}</span>);
+    else {
+      const w = part.trim();
+      if (!w) out.push(part);
+      else {
+        const lead = part.slice(0, part.indexOf(w[0]));
+        out.push(lead, <span key={k} className={literal.test(w) ? "y-lit" : "y-val"}>{w}</span>, part.slice(lead.length + w.length));
+      }
+    }
+  });
   return out;
 }
 
