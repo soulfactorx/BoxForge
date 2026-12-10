@@ -1575,3 +1575,40 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .connect-name { display: grid; min-width: 0; flex: 1; }
 .connect-name strong, .connect-name .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .connect-pick > p.sub { margin: 0; font-size: 12px; }
+/* The build screen as four numbered steps; a step that is ready shows a check. */
+.build-steps { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 0; }
+.bstep { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 14px; padding: 14px 0; border-top: 1px solid var(--line); }
+.bstep:first-child { border-top: none; padding-top: 6px; }
+.bnum { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: var(--hover); color: var(--muted); }
+.bstep.done .bnum { background: var(--ok); color: #fff; font-size: 0; }
+.bstep.done .bnum::after { content: "✓"; font-size: 14px; }
+.bstep.todo .bnum { background: var(--warn); color: #fff; }
+.bbody { display: grid; gap: 8px; min-width: 0; }
+.bbody h3 { margin: 3px 0 0; font-size: 15px; }
+.bbody > .help { margin: 0; }
+.bbody > .warn { margin: 0; }
+.bbody .dialog-actions { align-items: center; margin-top: 0; }
+.bbody .dialog-actions > .muted { margin-right: auto; }
+.folder-files { margin: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bstate { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); }
+.bstate > span { display: grid; gap: 2px; min-width: 0; }
+.bstate .sub { overflow-wrap: anywhere; }
+.bstate button { flex: none; }
+.bstate.ok { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); background: color-mix(in srgb, var(--ok) 7%, var(--panel)); }
+.bstate.missing { border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
+.bmore summary { font-size: 12px; color: var(--muted); cursor: pointer; }
+.bmore input { margin-top: 6px; width: 100%; }
+.build-next, .build-fail { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 8px 0; }
+.build-next > span, .build-fail { display: grid; gap: 4px; }
+.build-next button { flex: none; }
+.starter-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.starter { height: auto; display: grid; gap: 2px; text-align: left; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; box-shadow: none; font-weight: 400; background: var(--panel); }
+.starter strong { display: flex; align-items: center; gap: 6px; }
+.starter.on { border-color: var(--accent); background: var(--accent-soft); }
+.bbody .pair { margin-bottom: 0; }
+.starter-list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.starter { min-width: 0; padding: 7px 10px; }
+.starter .sub { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35; }
+.starter-list + textarea.editor { min-height: 0; height: 34vh; }
+.starter-list + textarea.editor { height: 24vh; min-height: 150px; }
+.starter strong { flex-wrap: wrap; }

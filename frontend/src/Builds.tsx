@@ -1,6 +1,7 @@
 import { pick } from "./PathPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, on, type Run } from "./bridge";
+import { BuildFolderInfo, buildHint, fitting, nameFromFolder, starters } from "./dockerfiles";
 import { shq } from "./format";
 import { Dialog, Note } from "./ui";
 
@@ -95,12 +96,16 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
   const [raw, setRaw] = useState(false);
   const [openStep, setOpenStep] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ text: string; original: string; isNew: boolean } | null>(null);
+  const [info, setInfo] = useState<BuildFolderInfo | null>(null);
+  const [looked, setLooked] = useState(0);
+  const [making, setMaking] = useState<{ kind: string; text: string } | null>(null);
   const [note, setNote] = useState("");
   const [pruning, setPruning] = useState(false);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [preset, setPreset] = useState("");
   const [naming, setNaming] = useState<string | null>(null);
   const serial = useRef(0);
+  const result = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     call<string>("DockerCLI").then(setCli, (e) => setMissing(e.message));
@@ -168,6 +173,21 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
     }
   }, [context, dockerfile, tag, args]);
 
+  // What the folder holds: whether its Dockerfile is there, and what kind of project it is.
+  useEffect(() => {
+    const dir = context.trim();
+    if (!dir) return setInfo(null);
+    const t = setTimeout(() => {
+      call<BuildFolderInfo>("BuildFolder", dir, dockerfile.trim()).then(setInfo, () => setInfo(null));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [context, dockerfile, looked]);
+
+  const badName = tag.trim() !== "" && !/^[a-z0-9]([a-z0-9._\/-]*[a-z0-9])?(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$/.test(tag.trim().replace(/^[^/]+\.[^/]+(:\d+)?\//, ""));
+  const noDockerfile = !!info?.folder && !info.hasDockerfile;
+  const noFolder = context.trim() !== "" && info !== null && !info.folder;
+  const blocked = !context.trim() ? "먼저 ① 폴더를 고르세요." : noFolder ? "① 폴더를 찾지 못했습니다." : noDockerfile ? "② Dockerfile이 아직 없습니다." : badName ? "③ 이미지 이름을 고치세요." : "";
+
   const argList = args.split("\n").map((l) => l.trim()).filter((l) => l.includes("="));
   const command = [
     "docker build",
@@ -185,13 +205,15 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
   const building = current?.state === "running";
 
   const build = async () => {
-    if (!context.trim() || building) return;
+    if (!context.trim() || building || blocked) return;
     const key = `b${++serial.current}`;
     const started = Date.now();
     const name = tag.trim();
     setNote("");
     setOpenStep(null);
     setCurrent({ key, tag: name, lines: [], state: "running", error: "", seconds: 0 });
+    // The progress shows below the form: bring it into sight.
+    setTimeout(() => result.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     const off = on("build", (l: { key: string; line: string }) => {
       if (l.key === key) setCurrent((c) => (c && c.key === key ? { ...c, lines: c.lines.concat(l.line).slice(-5000) } : c));
     });
@@ -207,6 +229,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
     off();
     const seconds = Math.round((Date.now() - started) / 1000);
     setCurrent((c) => (c && c.key === key ? { ...c, state: ok ? "ok" : "failed", error, seconds } : c));
+    setLooked((n) => n + 1);
     setPast((p) => [{ tag: name || "(이름 없음)", context: context.trim(), ok, seconds, at: Date.now() }, ...p].slice(0, 20));
   };
 
@@ -233,6 +256,23 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
     setEditor(null);
     if (await run(`# ${dockerfile.trim() || "Dockerfile"} 저장`, () => call("SaveDockerfile", context, dockerfile, text))) {
       setNote("Dockerfile을 저장했습니다.");
+      setLooked((n) => n + 1);
+    }
+  };
+
+  const startMaking = () => {
+    const s0 = fitting(info);
+    setMaking({ kind: s0.kind, text: s0.text(info ?? ({} as BuildFolderInfo)) });
+  };
+
+  const make = async () => {
+    if (!making) return;
+    const text = making.text;
+    setMaking(null);
+    if (await run(`# ${dockerfile.trim() || "Dockerfile"} 만들기`, () => call("SaveDockerfile", context, dockerfile, text))) {
+      setNote("Dockerfile을 만들었습니다. 필요하면 \"보기·편집\"으로 고친 뒤 ③ 이름을 정하고 빌드하세요.");
+      setLooked((n) => n + 1);
+      if (!tag.trim()) setTag(nameFromFolder(context));
     }
   };
 
@@ -299,65 +339,129 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
             새 빌드
           </button>
         </div>
-        <label>
-          폴더
-          <div className="pair">
-            <input placeholder="빌드에 쓸 파일이 있는 폴더 (예: C:\projects\myapp)" aria-label="빌드할 폴더" value={context} onChange={(e) => setContext(e.target.value)} />
-            <button type="button" onClick={browse}>
-              찾아보기
-            </button>
-          </div>
-        </label>
-        <div className="two">
-          <label>
-            이미지 이름
-            <input placeholder="예: myapp:1.0" aria-label="이미지 이름" value={tag} onChange={(e) => setTag(e.target.value)} />
-            <span className="help">만든 이미지를 부를 이름입니다. 비우면 이름 없는 이미지가 됩니다.</span>
-          </label>
-          <label>
-            Dockerfile
-            <div className="pair">
-              <input placeholder="비워 두면 폴더 안의 Dockerfile" aria-label="Dockerfile 경로" value={dockerfile} onChange={(e) => setDockerfile(e.target.value)} />
-              <button type="button" disabled={!context.trim()} onClick={edit}>
-                보기·편집
-              </button>
+
+        <ol className="build-steps">
+          <li className={"bstep" + (info?.folder ? " done" : "")} data-testid="bstep-folder">
+            <span className="bnum">1</span>
+            <div className="bbody">
+              <h3>폴더 고르기</h3>
+              <p className="help">이미지로 만들 프로그램의 파일이 든 폴더입니다. 빌드는 이 폴더 안의 파일만 쓸 수 있습니다.</p>
+              <div className="pair">
+                <input placeholder="예: C:\projects\myapp" aria-label="빌드할 폴더" value={context} onChange={(e) => setContext(e.target.value)} />
+                <button type="button" onClick={browse}>
+                  찾아보기
+                </button>
+              </div>
+              {noFolder && <p className="warn">이 경로에서 폴더를 찾지 못했습니다. 경로를 확인하거나 "찾아보기"로 고르세요.</p>}
+              {info?.folder && (
+                <p className="muted folder-files" data-testid="folder-files">
+                  {info.files?.length ? `안에 든 것: ${info.files.join(", ")}${info.more ? ` 외 ${info.more}개` : ""}` : "빈 폴더입니다."}
+                </p>
+              )}
             </div>
-          </label>
-        </div>
-        <details>
-          <summary>더 많은 설정</summary>
-          <label>
-            빌드 인자
-            <textarea rows={3} placeholder={"한 줄에 하나씩, 이름=값\n예: VERSION=1.2.3"} aria-label="빌드 인자" value={args} onChange={(e) => setArgs(e.target.value)} />
-            <span className="help">Dockerfile의 ARG에 넘기는 값입니다.</span>
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={noCache} onChange={(e) => setNoCache(e.target.checked)} />
-            캐시를 쓰지 않고 모든 단계를 다시 실행
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} />
-            기반 이미지의 새 버전이 있는지 확인
-          </label>
-        </details>
-        <div className="cli-preview">
-          <span className="muted">같은 일을 하는 명령</span>
-          <code data-testid="build-cli">{command}</code>
-        </div>
-        <div className="dialog-actions">
-          {building && (
-            <button type="button" onClick={() => current && call("CancelBuild", current.key)}>
-              취소
-            </button>
-          )}
-          <button className="primary" type="submit" disabled={!cli || !context.trim() || building}>
-            {building ? "빌드하는 중…" : "빌드"}
-          </button>
-        </div>
+          </li>
+
+          <li className={"bstep" + (info?.hasDockerfile ? " done" : noDockerfile ? " todo" : "")} data-testid="bstep-dockerfile">
+            <span className="bnum">2</span>
+            <div className="bbody">
+              <h3>Dockerfile 준비</h3>
+              <p className="help">Dockerfile은 이미지를 만드는 순서를 적은 글 파일입니다: 무엇에서 시작해(FROM) 어떤 파일을 넣고(COPY) 무엇을 설치해(RUN) 시작할 때 무엇을 실행할지(CMD).</p>
+              {!info?.folder ? (
+                <p className="muted">먼저 ① 폴더를 고르세요.</p>
+              ) : info.hasDockerfile ? (
+                <div className="bstate ok" data-testid="dockerfile-ok">
+                  <span>
+                    <strong>Dockerfile이 있습니다.</strong>
+                    <span className="sub">{info.dockerfile}</span>
+                  </span>
+                  <button type="button" onClick={edit}>
+                    보기·편집
+                  </button>
+                </div>
+              ) : (
+                <div className="bstate missing" data-testid="dockerfile-missing">
+                  <span>
+                    <strong>이 폴더에는 Dockerfile이 없습니다.</strong>
+                    <span className="sub">
+                      {info.kind ? `폴더를 살펴보니 ${fitting(info).title} 프로젝트로 보입니다. 그에 맞는 Dockerfile을 만들어 드립니다.` : "프로젝트 종류에 맞는 예시를 골라 Dockerfile을 만들 수 있습니다."}
+                    </span>
+                  </span>
+                  <button type="button" className="primary" onClick={startMaking}>
+                    Dockerfile 만들기
+                  </button>
+                </div>
+              )}
+              <details className="bmore" open={!!dockerfile.trim()}>
+                <summary>이름이 다른 Dockerfile 쓰기</summary>
+                <input placeholder="비워 두면 폴더 안의 Dockerfile (예: docker/Dockerfile.prod)" aria-label="Dockerfile 경로" value={dockerfile} onChange={(e) => setDockerfile(e.target.value)} />
+              </details>
+            </div>
+          </li>
+
+          <li className={"bstep" + (tag.trim() && !badName ? " done" : "")} data-testid="bstep-name">
+            <span className="bnum">3</span>
+            <div className="bbody">
+              <h3>이미지 이름 정하기</h3>
+              <p className="help">만든 이미지를 부를 이름입니다. "이름:버전" 꼴로, 영어 소문자 · 숫자 · - · _ 를 씁니다(예: myapp:1.0). 비우면 이름 없는 이미지가 됩니다.</p>
+              <div className="pair">
+                <input placeholder={nameFromFolder(context) || "예: myapp:1.0"} aria-label="이미지 이름" value={tag} onChange={(e) => setTag(e.target.value)} />
+                {!tag.trim() && nameFromFolder(context) && (
+                  <button type="button" onClick={() => setTag(nameFromFolder(context))}>
+                    {`${nameFromFolder(context)} 쓰기`}
+                  </button>
+                )}
+              </div>
+              {badName && <p className="warn">이미지 이름에는 영어 소문자 · 숫자 · - · _ · . 만 쓸 수 있습니다. 대문자나 빈칸은 안 됩니다.</p>}
+            </div>
+          </li>
+
+          <li className={"bstep" + (current?.state === "ok" ? " done" : "")} data-testid="bstep-build">
+            <span className="bnum">4</span>
+            <div className="bbody">
+              <h3>빌드</h3>
+              <p className="help">Dockerfile의 순서대로 이미지를 만듭니다. 처음에는 기반 이미지를 받느라 몇 분 걸릴 수 있고, 다음부터는 바뀐 단계만 다시 해서 빠릅니다.</p>
+              <details>
+                <summary>더 많은 설정</summary>
+                <label>
+                  빌드 인자
+                  <textarea rows={3} placeholder={"한 줄에 하나씩, 이름=값\n예: VERSION=1.2.3"} aria-label="빌드 인자" value={args} onChange={(e) => setArgs(e.target.value)} />
+                  <span className="help">Dockerfile의 ARG에 넘기는 값입니다.</span>
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={noCache} onChange={(e) => setNoCache(e.target.checked)} />
+                  캐시를 쓰지 않고 모든 단계를 다시 실행
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={pull} onChange={(e) => setPull(e.target.checked)} />
+                  기반 이미지의 새 버전이 있는지 확인
+                </label>
+              </details>
+              <div className="cli-preview">
+                <span className="muted">같은 일을 하는 명령</span>
+                <code data-testid="build-cli">{command}</code>
+              </div>
+              <div className="dialog-actions">
+                {blocked && !building && (
+                  <span className="muted" data-testid="build-blocked">
+                    {blocked}
+                  </span>
+                )}
+                {building && (
+                  <button type="button" onClick={() => current && call("CancelBuild", current.key)}>
+                    취소
+                  </button>
+                )}
+                <button className="primary" type="submit" disabled={!cli || !!blocked || building}>
+                  {building ? "빌드하는 중…" : "빌드"}
+                </button>
+              </div>
+            </div>
+          </li>
+        </ol>
       </form>
 
       {current && (
-        <div className="console" data-testid="build-result">
+        <div className="console" data-testid="build-result" ref={result}>
           <div className="console-head">
             <strong>
               {current.state === "running" && "빌드하는 중…"}
@@ -365,11 +469,6 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
               {current.state === "failed" && `빌드 실패 · ${current.seconds}초`}
             </strong>
             <span>
-              {current.state === "ok" && current.tag && (
-                <button className="link" onClick={() => onRun(current.tag)}>
-                  이 이미지로 컨테이너 실행
-                </button>
-              )}
               <button className="link" onClick={() => setRaw(!raw)}>
                 {raw ? "단계로 보기" : "전체 출력 보기"}
               </button>
@@ -381,9 +480,25 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
             </span>
           </div>
           {current.state === "failed" && (
-            <p className="warn" role="alert">
-              {current.error}
-            </p>
+            <div className="note-box build-fail" role="alert">
+              {buildHint(current.error, current.lines) && <strong data-testid="build-hint">{buildHint(current.error, current.lines)}</strong>}
+              <span className="sub">{current.error}</span>
+            </div>
+          )}
+          {current.state === "ok" && (
+            <div className="note-box build-next" data-testid="build-next">
+              <span>
+                <strong>{current.tag ? `이미지 ${current.tag}을(를) 만들었습니다.` : "이름 없는 이미지를 만들었습니다."}</strong>
+                <span className="sub">
+                  다음 단계: 이 이미지로 컨테이너를 실행하세요. 프로그램이 웹 서버라면 실행 창의 "포트" 칸에서 Dockerfile의 EXPOSE 포트를 PC의 포트에 이어 주면 브라우저로 열 수 있습니다. 만든 이미지는 이미지 화면에도 있습니다.
+                </span>
+              </span>
+              {current.tag && (
+                <button type="button" className="primary" onClick={() => onRun(current.tag)}>
+                  컨테이너로 실행
+                </button>
+              )}
+            </div>
           )}
           {raw || steps.length === 0 ? (
             <pre className="log-box">{current.lines.length ? current.lines.join("\n") : "…"}</pre>
@@ -442,6 +557,40 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
             <button onClick={() => setEditor(null)}>닫기</button>
             <button className="primary" disabled={editor.text === editor.original} onClick={save}>
               저장
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {making && (
+        <Dialog title="Dockerfile 만들기" onClose={() => setMaking(null)} wide>
+          <p className="muted">프로젝트 종류를 고르면 그에 맞는 Dockerfile 예시가 채워집니다. 줄마다 설명이 있으니 읽어 보고 필요하면 고친 뒤 만드세요.</p>
+          <div className="starter-list" role="radiogroup" aria-label="프로젝트 종류">
+            {starters.map((st) => (
+              <button
+                type="button"
+                key={st.kind || "plain"}
+                role="radio"
+                aria-checked={making.kind === st.kind}
+                className={"starter" + (making.kind === st.kind ? " on" : "")}
+                onClick={() => setMaking({ kind: st.kind, text: st.text(info ?? ({} as BuildFolderInfo)) })}
+              >
+                <strong>
+                  {st.title}
+                  {info?.kind === st.kind && st.kind && <span className="pill tag-inline">추천</span>}
+                </strong>
+                <span className="sub">{st.about}</span>
+              </button>
+            ))}
+          </div>
+          <textarea className="editor" aria-label="새 Dockerfile 내용" spellCheck={false} value={making.text} onChange={(e) => setMaking({ ...making, text: e.target.value })} />
+          <p className="muted sub">{`저장할 곳: ${info?.dockerfile ?? ""}`}</p>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => setMaking(null)}>
+              취소
+            </button>
+            <button type="button" className="primary" disabled={!making.text.trim()} onClick={make}>
+              만들기
             </button>
           </div>
         </Dialog>

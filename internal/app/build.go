@@ -192,3 +192,87 @@ func (a *App) PickFolder() (string, error) {
 	}
 	return folderPicker()
 }
+
+// BuildFolderInfo is what a folder to build from holds, so the page can
+// say what is missing and offer a Dockerfile that fits the project.
+type BuildFolderInfo struct {
+	Folder        bool     `json:"folder"`        // the path is a folder on this PC
+	HasDockerfile bool     `json:"hasDockerfile"` // the Dockerfile the build would use is there
+	Dockerfile    string   `json:"dockerfile"`    // where that Dockerfile is
+	Kind          string   `json:"kind"`          // maven, gradle, jar, node, python, go, static; "" when unknown
+	Jar           string   `json:"jar"`           // for "jar": the jar file, relative to the folder
+	Main          string   `json:"main"`          // for "python": the file to run
+	Files         []string `json:"files"`         // the folder's own entries (folders end in /), at most 40
+	More          int      `json:"more"`          // entries left out of Files
+	Ignore        bool     `json:"ignore"`        // there is a .dockerignore
+}
+
+// BuildFolder looks into a folder to build from.
+func (a *App) BuildFolder(contextDir, dockerfile string) BuildFolderInfo {
+	contextDir = strings.TrimSpace(contextDir)
+	info := BuildFolderInfo{Dockerfile: dockerfilePath(contextDir, strings.TrimSpace(dockerfile))}
+	if st, err := os.Stat(contextDir); contextDir == "" || err != nil || !st.IsDir() {
+		return info
+	}
+	info.Folder = true
+	if st, err := os.Stat(info.Dockerfile); err == nil && !st.IsDir() {
+		info.HasDockerfile = true
+	}
+	entries, _ := os.ReadDir(contextDir)
+	has := map[string]bool{}
+	var jars []string
+	for _, e := range entries {
+		name := e.Name()
+		has[strings.ToLower(name)] = true
+		if len(info.Files) < 40 {
+			if e.IsDir() {
+				info.Files = append(info.Files, name+"/")
+			} else {
+				info.Files = append(info.Files, name)
+			}
+		} else {
+			info.More++
+		}
+		if !e.IsDir() && strings.HasSuffix(strings.ToLower(name), ".jar") {
+			jars = append(jars, name)
+		}
+	}
+	info.Ignore = has[".dockerignore"]
+	// A jar already built, in the folder or where Maven and Gradle put it.
+	for _, sub := range []string{"target", filepath.Join("build", "libs")} {
+		if es, err := os.ReadDir(filepath.Join(contextDir, sub)); err == nil {
+			for _, e := range es {
+				n := strings.ToLower(e.Name())
+				if !e.IsDir() && strings.HasSuffix(n, ".jar") && !strings.HasSuffix(n, "-plain.jar") && !strings.HasSuffix(n, "-sources.jar") {
+					jars = append(jars, filepath.ToSlash(filepath.Join(sub, e.Name())))
+				}
+			}
+		}
+	}
+	switch {
+	case has["pom.xml"]:
+		info.Kind = "maven"
+	case has["build.gradle"] || has["build.gradle.kts"]:
+		info.Kind = "gradle"
+	case has["package.json"]:
+		info.Kind = "node"
+	case has["requirements.txt"] || has["pyproject.toml"] || has["app.py"] || has["main.py"]:
+		info.Kind = "python"
+		for _, m := range []string{"app.py", "main.py", "server.py", "manage.py"} {
+			if has[m] {
+				info.Main = m
+				break
+			}
+		}
+	case has["go.mod"]:
+		info.Kind = "go"
+	case len(jars) > 0:
+		info.Kind = "jar"
+	case has["index.html"]:
+		info.Kind = "static"
+	}
+	if len(jars) > 0 {
+		info.Jar = jars[0]
+	}
+	return info
+}

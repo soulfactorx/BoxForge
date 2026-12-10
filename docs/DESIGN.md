@@ -166,7 +166,7 @@ Docker가 어려운 이유는 대개 (a) 용어, (b) 플래그가 많은 `run`, 
 | 이미지 | 받기(진행 표시), Docker Hub에서 찾기(찾은 이미지를 누르면 태그 고르기: `ImageTags`가 Docker Hub의 `/v2/repositories/<이름>/tags`를 최근 바뀐 순으로 50개씩 묻고 `name`으로 거름, `docker` 명령에는 태그 목록이 없어 하단 표시줄에는 같은 일을 하는 `curl`; 태그마다 기계 종류 · 크기 · 바뀐 때, 엔진의 기계(`Info.Arch`: x86_64 → amd64, aarch64 → arm64)용 이미지가 없으면 "이 엔진에서 돌지 않음"; 고르면 `이름:태그`가 받기 칸에. 테스트는 `BOXFORGE_HUB_SEARCH` · `BOXFORGE_HUB_TAGS`로 대역 서버), 태그, 레지스트리에 올리기, 이미지 상세(이름을 누르면 열림: 레이어 = 만든 순서대로 단계 명령의 종류(FROM · RUN · COPY …)와 더한 크기 막대, 0인 단계 숨기기, 줄을 펼쳐 명령 전체 / 정보 = `docker image inspect`의 실행 설정 · 환경변수 · 라벨, 복사), 삭제, 정리, 사용처, 바로 실행, 다른 엔진으로 복사. 줄에는 실행 · 다시 받기 · 삭제 단추와 … 메뉴(태그 추가 · 다른 엔진으로 복사 · 레이어 · 정보 · 올리기)만 두고, 긴 이름과 사용처는 `/` · `-` 뒤에서 줄바꿈해(`Soft`) 처음 창 크기에서 표가 옆으로 넘치지 않는다 |
 | 볼륨 | 만들기, 삭제, 정리, 크기, 안의 파일 보기 · 내려받기, 다른 엔진으로 복사 |
 | 네트워크 | 만들기, 컨테이너 연결(찾기 칸: 이름 · 이미지 · Compose 프로젝트 · 서비스로 거름, 하나만 남으면 Enter로 고름; 이미 그 네트워크에 있는 것과 시스템 컨테이너는 뺌) · 해제, 삭제, 정리 |
-| 빌드 | 폴더와 Dockerfile로 이미지 만들기, 단계별 진행, Dockerfile 편집, 설정 저장, 빌드 캐시 정리 |
+| 빌드 | 폴더와 Dockerfile로 이미지 만들기. 화면은 번호 붙은 네 단계(폴더 · Dockerfile · 이름 · 빌드)이고, 준비된 단계에 ✓, 빌드 단추 옆에 아직 안 된 단계를 적는다. 폴더를 적으면 `BuildFolder`가 이 PC에서 폴더를 읽어(웹 서버에서는 서버의 폴더) 안에 든 것, Dockerfile이 있는지, 프로젝트 종류(pom.xml → Maven, build.gradle → Gradle, package.json → Node.js, requirements.txt · app.py → Python, go.mod → Go, .jar(폴더 · target · build/libs) → jar, index.html → 웹 페이지)를 알려 준다. 없으면 "Dockerfile 만들기"가 그 종류의 시작용 Dockerfile(`dockerfiles.ts`, 주석은 화면 언어로)을 골라 고친 뒤 `SaveDockerfile`로 만든다. 이미지 이름은 폴더 이름에서 제안하고 Docker가 받지 않는 이름은 미리 알린다. 실패는 흔한 원인(Dockerfile 없음, 기반 이미지 못 받음, COPY할 파일 없음, RUN 실패, 이름, 엔진)을 쉬운 말로(`buildHint`), 성공하면 "컨테이너로 실행". 단계별 진행, Dockerfile 편집, 설정 저장, 빌드 캐시 정리 |
 | Kubernetes | 7절 |
 | 설정 | 테마, 트레이, 업데이트, 엔진, 회사 네트워크, 레지스트리 로그인, (웹 서버일 때) 로그아웃 |
 
