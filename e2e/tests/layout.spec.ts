@@ -26,7 +26,10 @@ test.describe("the window as it first opens", () => {
   test.beforeAll(() => {
     // Long names are what push a table sideways.
     sh(`docker network create bfe2e-a-network-with-a-rather-long-name-for-the-table`, true);
-    sh(`docker run -d --name bfe2e-a-container-with-a-rather-long-name-for-the-table --network bfe2e-a-network-with-a-rather-long-name-for-the-table -p 18091:80 -p 18092:81 -p 18093:82 ${ALPINE} sleep 1d`, true);
+    sh(`docker tag ${ALPINE} bfe2e-agent/a-rather-long-image-name:24-bookworm-slim`, true);
+    for (const n of ["bfe2e-a-container-with-a-rather-long-name-for-the-table", "bfe2e-another-container-with-a-long-name"])
+      sh(`docker run -d --name ${n} --network bfe2e-a-network-with-a-rather-long-name-for-the-table bfe2e-agent/a-rather-long-image-name:24-bookworm-slim sleep 1d`, true);
+    sh(`docker run -d --name bfe2e-a-container-with-many-ports -p 18091:80 -p 18092:81 -p 18093:82 ${ALPINE} sleep 1d`, true);
   });
   /** Boxes that scroll sideways, the side menu if it scrolls at all. */
   const scrollers = () => {
@@ -36,6 +39,17 @@ test.describe("the window as it first opens", () => {
     for (const e of document.querySelectorAll(".main, .main *")) {
       const x = getComputedStyle(e).overflowX;
       if ((x === "auto" || x === "scroll") && e.scrollWidth > e.clientWidth + 1) out.push(`${e.tagName.toLowerCase()}.${e.className} ${e.scrollWidth - e.clientWidth}px`.slice(0, 80));
+    }
+    // Nothing in a table cell runs over the cell beside it.
+    for (const td of document.querySelectorAll(".main table td")) {
+      const t = td.getBoundingClientRect();
+      for (const c of td.querySelectorAll("*")) {
+        const a = c.getBoundingClientRect();
+        if (a.width > 0 && (a.left < t.left - 1 || a.right > t.right + 1)) {
+          out.push(`over the cell: ${c.textContent?.slice(0, 40)}`);
+          break;
+        }
+      }
     }
     return out;
   };

@@ -282,3 +282,18 @@ export function BulkBar(props: { count: number; onClear: () => void; children: R
     </div>
   );
 }
+
+/** A long name that may break onto the next line after "/", "-", "_" or "." (never in the middle of a word). */
+export function Soft({ text }: { text: string }) {
+  const parts = text.split(/(?<=[/\-_.])/);
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          {p}
+          {i < parts.length - 1 && <wbr />}
+        </span>
+      ))}
+    </>
+  );
+}

@@ -3,7 +3,7 @@ import { Avatar, splitRef } from "./brand";
 import { call, on, type Container, type Image, type PullState, type Run } from "./bridge";
 import { ago, bytes, isUp, shortId } from "./format";
 import { HubSearch, ImageDetail, PushDialog } from "./ImageExtras";
-import { BulkBar, Dialog, Icon, IconButton, Menu, Note, PickBox, Progress, useSelection } from "./ui";
+import { BulkBar, Dialog, Icon, IconButton, Menu, Note, PickBox, Progress, Soft, useSelection } from "./ui";
 
 interface Props {
   images: Image[];
@@ -275,7 +275,7 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
       {shown.length === 0 ? (
         <p className="empty">{images.length === 0 ? "이미지가 없습니다. 위에서 이름을 넣어 받아 보세요." : "조건에 맞는 이미지가 없습니다."}</p>
       ) : (
-        <table className="grid">
+        <table className="grid images-grid">
           <thead>
             <tr>
               <th className="pick">
@@ -304,12 +304,12 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                       title="레이어와 정보 보기"
                       onClick={() => setDetailOf({ image: r.ref || r.im.id, title: r.ref || shortId(r.im.id), tab: "layers" })}
                     >
-                      {r.repo}
+                      <Soft text={r.repo} />
                     </button>
                   </div>
                 </td>
                 <td>
-                  {r.tag ? <span className="pill">{r.tag}</span> : <span className="muted">—</span>}
+                  {r.tag ? <span className="pill" title={r.tag}>{r.tag}</span> : <span className="muted">—</span>}
                   <code className="sub image-id">{shortId(r.im.id)}</code>
                 </td>
                 <td>
@@ -319,7 +319,7 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                     <span className="used">
                       {r.users.slice(0, 3).map((c) => (
                         <button key={c.id} className="link" title="이 컨테이너의 상세 보기" onClick={() => onOpen(c.id)}>
-                          {c.name}
+                          <Soft text={c.name} />
                         </button>
                       ))}
                       {r.users.length > 3 && <span className="muted">외 {r.users.length - 3}개</span>}
@@ -338,11 +338,11 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                 <td className="actions">
                   {r.ref && <IconButton icon="play" label="이 이미지로 컨테이너 실행" tone="go" onClick={() => onRun(r.ref)} />}
                   {r.ref && <IconButton icon="download" label="다시 받기 (새 버전 확인)" disabled={!!pull} onClick={() => doPull(r.ref)} />}
-                  <IconButton icon="tag" label="태그 추가" onClick={() => setTagging({ row: r, draft: "" })} />
-                  {r.ref && <IconButton icon="send" label="다른 엔진으로 복사" onClick={() => openCopy(r)} />}
                   <IconButton icon="trash" label="삭제" tone="danger" onClick={() => setRemoving(r)} />
                   <Menu
                     items={[
+                      { label: "태그 추가", onClick: () => setTagging({ row: r, draft: "" }) },
+                      ...(r.ref ? [{ label: "다른 엔진으로 복사", onClick: () => openCopy(r) }] : []),
                       { label: "레이어 보기", onClick: () => setDetailOf({ image: r.ref || r.im.id, title: r.ref || shortId(r.im.id), tab: "layers" }) },
                       { label: "정보 보기", onClick: () => setDetailOf({ image: r.ref || r.im.id, title: r.ref || shortId(r.im.id), tab: "info" }) },
                       ...(r.ref ? [{ label: "레지스트리에 올리기 (push)", onClick: () => setPushing([r.ref, ...r.im.tags.filter((t) => t !== r.ref)]) }] : []),
