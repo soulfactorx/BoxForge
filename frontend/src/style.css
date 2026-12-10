@@ -1647,3 +1647,14 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .ctr-terms .term-slot > .term-pane:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ctr-terms > .help { margin: 0; }
 .tabs [role="tab"] .count { margin-left: 6px; font-size: 11px; padding: 0 6px; border-radius: 999px; background: var(--accent-soft, rgba(80,120,255,.15)); color: var(--accent); }
+
+/* The detail: its width dragged by its left edge, or over the whole window. */
+.drawer-resize { position: absolute; top: 0; bottom: 0; left: -4px; width: 8px; cursor: ew-resize; z-index: 1; touch-action: none; }
+.drawer-resize:hover, .drawer-resize:focus-visible { background: linear-gradient(var(--accent), var(--accent)) center / 2px 100% no-repeat; outline: none; }
+body.resizing-x { cursor: ew-resize; user-select: none; }
+body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
+.drawer-tools { display: inline-flex; gap: 4px; flex: none; }
+.drawer.big { left: 0; width: auto; z-index: 20; animation: none; }
+@media (max-width: 760px) {
+  .drawer-resize, .drawer-tools .icon-btn:first-child { display: none; }
+}

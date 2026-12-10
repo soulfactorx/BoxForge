@@ -411,7 +411,59 @@ function Processes({ c, showCli }: { c: Container; showCli: (cmd: string) => voi
   );
 }
 
+// The detail's width, dragged by its left edge: kept for next time.
+const WIDE = 620;
+const MIN_W = 420;
+const roomFor = () => Math.max(MIN_W, window.innerWidth - 160);
+const savedWidth = () => {
+  try {
+    const v = Number(localStorage.getItem("bf.detailWidth"));
+    return v >= MIN_W ? v : WIDE;
+  } catch {
+    return WIDE;
+  }
+};
+
 export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo }: Props) {
+  const [width, setWidthNow] = useState(savedWidth);
+  const setWidth = (w: number) => {
+    const v = Math.round(Math.min(roomFor(), Math.max(MIN_W, w)));
+    setWidthNow(v);
+    try {
+      localStorage.setItem("bf.detailWidth", String(v));
+    } catch {
+      /* for this time only */
+    }
+  };
+  // Over the whole window, for a terminal or logs; back again with the same button or Shift+Esc.
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!big) return;
+    const key = (e: KeyboardEvent) => e.key === "Escape" && e.shiftKey && setBig(false);
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [big]);
+  // A smaller window gives it less room.
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    const again = () => redraw((n) => n + 1);
+    window.addEventListener("resize", again);
+    return () => window.removeEventListener("resize", again);
+  }, []);
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const move = (m: PointerEvent) => setWidth(window.innerWidth - m.clientX);
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      document.body.classList.remove("resizing-x");
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    document.body.classList.add("resizing-x");
+  };
   // The terminal picked in the tab, kept while away from it.
   const [activeTerm, setActiveTerm] = useState(0);
   const [raw, setRaw] = useState("");
@@ -440,10 +492,33 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
     ["inspect", "원본"],
   ];
   return (
-    <aside className="drawer" data-testid="detail">
+    <aside className={"drawer" + (big ? " big" : "")} data-testid="detail" style={big ? undefined : { width: Math.min(width, roomFor()) }}>
+      {!big && (
+        <div
+          className="drawer-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="상세 창 폭"
+          aria-valuenow={Math.min(width, roomFor())}
+          aria-valuemin={MIN_W}
+          aria-valuemax={roomFor()}
+          tabIndex={0}
+          title="끌어서 폭 조절 (두 번 누르면 원래 폭)"
+          data-testid="detail-resize"
+          onPointerDown={drag}
+          onDoubleClick={() => setWidth(WIDE)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft") (e.preventDefault(), setWidth(width + 40));
+            if (e.key === "ArrowRight") (e.preventDefault(), setWidth(width - 40));
+          }}
+        />
+      )}
       <header>
         <h2>{c.name}</h2>
-        <IconButton icon="close" label="닫기" onClick={onClose} />
+        <span className="drawer-tools">
+          <IconButton icon={big ? "shrink" : "expand"} label={big ? "원래 크기로 (Shift+Esc)" : "크게 보기"} onClick={() => setBig(!big)} />
+          <IconButton icon="close" label="닫기" onClick={onClose} />
+        </span>
       </header>
       <div className="tabs" role="tablist">
         {tabs.map(([id, label]) => (

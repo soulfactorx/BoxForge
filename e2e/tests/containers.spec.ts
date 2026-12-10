@@ -303,3 +303,48 @@ test("terminals in the detail stay open across tabs, more can be opened, and eac
   sh(`docker rm -f bfe2e-terms`);
   expect(errors).toEqual([]);
 });
+
+test("the detail is widened by its left edge, remembered, and shown over the whole window", async ({ page }) => {
+  sh(`docker rm -f bfe2e-wide 2>/dev/null || true`);
+  sh(`docker run -d --name bfe2e-wide ${ALPINE} sleep 1d`);
+  const errors = await open(page);
+  await go(page, "containers");
+  const opened = () => page.locator("tr", { hasText: "bfe2e-wide" }).getByRole("button", { name: "bfe2e-wide" }).first().click();
+  await opened();
+  const detail = page.getByTestId("detail");
+  const width = async () => (await detail.boundingBox())!.width;
+  // Still sliding in for a moment.
+  await page.waitForTimeout(400);
+  const before = await width();
+  const edge = (await page.getByTestId("detail-resize").boundingBox())!;
+  await page.mouse.move(edge.x + edge.width / 2, edge.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(edge.x - 200, edge.y + 200, { steps: 5 });
+  await page.mouse.up();
+  const wider = await width();
+  expect(wider).toBeGreaterThan(before + 150);
+
+  // Kept for the next time it opens.
+  await closeDetail(page);
+  await page.reload();
+  await go(page, "containers");
+  await opened();
+  expect(Math.abs((await width()) - wider)).toBeLessThan(3);
+
+  // Over the whole window, and back.
+  const view = page.viewportSize()!;
+  await detail.getByRole("button", { name: "크게 보기" }).click();
+  await expect.poll(width).toBeGreaterThan(view.width - 4);
+  await page.keyboard.press("Shift+Escape");
+  await expect.poll(width).toBeLessThan(wider + 3);
+  await detail.getByRole("button", { name: "크게 보기" }).click();
+  await detail.getByRole("button", { name: "원래 크기로 (Shift+Esc)" }).click();
+  await expect.poll(width).toBeLessThan(wider + 3);
+
+  // Double-click: the usual width again.
+  await page.getByTestId("detail-resize").dblclick();
+  await expect.poll(width).toBeLessThan(wider - 100);
+  await closeDetail(page);
+  sh(`docker rm -f bfe2e-wide`);
+  expect(errors).toEqual([]);
+});
