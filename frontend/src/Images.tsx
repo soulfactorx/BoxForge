@@ -282,9 +282,8 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                 <PickBox label="보이는 이미지 모두 고르기" state={pick.state(shown.map(keyOf))} onChange={(on) => pick.setMany(shown.map(keyOf), on)} />
               </th>
               <th>{head("name", "리포지토리")}</th>
-              <th>태그</th>
+              <th>태그 · ID</th>
               <th>사용처</th>
-              <th>ID</th>
               <th className="num">{head("size", "크기")}</th>
               <th>{head("created", "만든 때")}</th>
               <th className="actions">작업</th>
@@ -309,7 +308,10 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                     </button>
                   </div>
                 </td>
-                <td>{r.tag ? <span className="pill">{r.tag}</span> : <span className="muted">—</span>}</td>
+                <td>
+                  {r.tag ? <span className="pill">{r.tag}</span> : <span className="muted">—</span>}
+                  <code className="sub image-id">{shortId(r.im.id)}</code>
+                </td>
                 <td>
                   {r.users.length === 0 ? (
                     <span className="muted">사용 안 함</span>
@@ -323,9 +325,6 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
                       {r.users.length > 3 && <span className="muted">외 {r.users.length - 3}개</span>}
                     </span>
                   )}
-                </td>
-                <td>
-                  <code className="muted">{shortId(r.im.id)}</code>
                 </td>
                 <td className="num nowrap">
                   {bytes(r.im.size)}

@@ -20,6 +20,52 @@ const spill = () => {
   return out.slice(0, 5);
 };
 
+test.describe("the window as it first opens", () => {
+  // main.go opens 1280×800; this is what is left inside the window's frame.
+  test.use({ viewport: { width: 1264, height: 760 }, locale: "ko-KR" });
+  test.beforeAll(() => {
+    // Long names are what push a table sideways.
+    sh(`docker network create bfe2e-a-network-with-a-rather-long-name-for-the-table`, true);
+    sh(`docker run -d --name bfe2e-a-container-with-a-rather-long-name-for-the-table --network bfe2e-a-network-with-a-rather-long-name-for-the-table -p 18091:80 -p 18092:81 -p 18093:82 ${ALPINE} sleep 1d`, true);
+  });
+  /** Boxes that scroll sideways, the side menu if it scrolls at all. */
+  const scrollers = () => {
+    const out: string[] = [];
+    const side = document.querySelector(".sidebar");
+    if (side && side.scrollHeight > side.clientHeight + 1) out.push(`side menu ${side.scrollHeight - side.clientHeight}px`);
+    for (const e of document.querySelectorAll(".main, .main *")) {
+      const x = getComputedStyle(e).overflowX;
+      if ((x === "auto" || x === "scroll") && e.scrollWidth > e.clientWidth + 1) out.push(`${e.tagName.toLowerCase()}.${e.className} ${e.scrollWidth - e.clientWidth}px`.slice(0, 80));
+    }
+    return out;
+  };
+  for (const id of pages) {
+    test(`${id}: no sideways scrollbar, the side menu fits`, async ({ page }) => {
+      await open(page);
+      await go(page, id);
+      await page.waitForTimeout(800);
+      expect(await page.evaluate(scrollers)).toEqual([]);
+      if (id === "home") {
+        // However many failures are listed above it, the rest of the home screen fits without scrolling.
+        const over = await page.evaluate(() => {
+          const m = document.querySelector(".main")!;
+          const extra = (document.querySelector("[data-testid=attention]") as HTMLElement | null)?.offsetHeight ?? 0;
+          const leftovers = (document.querySelector("[data-testid=leftovers]") as HTMLElement | null)?.offsetHeight ?? 0;
+          return m.scrollHeight - extra - leftovers - m.clientHeight;
+        });
+        expect(over).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+  test("the glossary opens from the home screen", async ({ page }) => {
+    await open(page);
+    await page.getByTestId("glossary-open").click();
+    await expect(page.getByRole("dialog")).toContainText("이미지");
+    await page.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 test.describe("phone, upright", () => {
   const { viewport, deviceScaleFactor, isMobile, hasTouch, userAgent } = devices["Pixel 7"];
   test.use({ viewport, deviceScaleFactor, isMobile, hasTouch, userAgent, locale: "ko-KR" });

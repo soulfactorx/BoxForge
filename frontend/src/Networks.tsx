@@ -117,7 +117,7 @@ export default function Networks({ networks, containers, run, onOpen }: Props) {
       {rows.length === 0 ? (
         <p className="empty">{networks.length === 0 ? "네트워크가 없습니다." : "조건에 맞는 네트워크가 없습니다."}</p>
       ) : (
-        <table className="grid">
+        <table className="grid networks-grid">
           <thead>
             <tr>
               <th className="pick">

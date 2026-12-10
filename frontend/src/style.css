@@ -749,7 +749,7 @@ button.engine-card:hover:not(:disabled) { border-color: var(--accent); box-shado
 .dot.ok, .state.running .dot, .step.done .dot, .state.kube-ok .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
 .dot.bad, .state.failed .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent); }
 
-.main { padding: 22px 28px 28px; }
+.main { padding: 22px 28px 20px; }
 .main > section, .main > div > section { max-width: 1320px; margin: 0 auto; }
 .page-head { margin-bottom: 16px; gap: 12px; }
 .page-head h1 { font-size: 22px; font-weight: 700; }
@@ -894,7 +894,7 @@ p.warn[role="alert"], .dialog p.warn { background: color-mix(in srgb, var(--warn
 @media (max-width: 1080px) { .tiles { grid-template-columns: repeat(2, 1fr); } .two-up { grid-template-columns: 1fr; } }
 
 /* ---- settings */
-.settings .panel { max-width: 820px; }
+.settings .panel { max-width: none; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); }
 .panel h2 + .setting { border-top: none; }
 .setting > span:first-child { min-width: 0; }
@@ -973,6 +973,8 @@ button.link.add-remote { padding: 0; }
 .forward .spacer { flex: 1; }
 
 .grid .state, .grid td .sub { white-space: nowrap; }
+/* Where the window is narrow for every column, a cell's second line wraps. */
+.grid td:not(.name-cell) .sub { white-space: normal; min-width: 64px; }
 .grid th { white-space: nowrap; }
 
 .brand-version { font-size: 11.5px; font-weight: 500; letter-spacing: 0; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin-left: -2px; }
@@ -1495,4 +1497,57 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   :root:not([data-theme="light"]) .y-str { color: #6fcf97; }
   :root:not([data-theme="light"]) .y-lit { color: #f2a65a; }
   :root:not([data-theme="light"]) .y-anchor, :root:not([data-theme="light"]) .y-var { color: #c49bf0; }
+}
+
+/* ---- the default window (1280 × 800) shows the whole side bar without
+   scrolling: its rows a little closer on a window of that height. */
+@media (min-width: 761px) and (max-height: 900px) {
+  .sidebar { padding-top: 12px; padding-bottom: 10px; gap: 2px; }
+  .brand { padding-bottom: 8px; }
+  .side-tools { padding-bottom: 4px; }
+  .search-button { height: 32px; margin-bottom: 6px; }
+  .nav-item, .settings-link { height: 31px; }
+  .sidebar nav hr { margin: 4px 8px; }
+  .settings-link { margin: 2px 0 6px; }
+  button.engine-card { padding: 9px 12px; }
+  .engine-card dl { margin-top: 6px; gap: 2px 8px; }
+}
+/* The networks' own notes wrap rather than widen the table. */
+.networks-grid td.name-cell .sub { white-space: normal; min-width: 160px; }
+/* Long names don't widen the lists past the window: cut with "…". */
+.grid .name-text { max-width: 260px; }
+.grid .name-text .sub { overflow: hidden; text-overflow: ellipsis; }
+.grid .link.name { display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.used button.link, .member button.link { display: inline-block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.grid td code.image-id { margin-top: 3px; font-size: 11.5px; white-space: nowrap; }
+/* Home in the default window: the counts in a row, the ways two by two. */
+.tile { grid-template: "icon value" auto "icon label" auto / auto 1fr; gap: 0 12px; padding: 13px 16px; }
+.tile .icon { align-self: center; }
+.tile strong { line-height: 1.15; }
+.tile > span { font-size: 13px; }
+/* "더 해 보기" as a plain list: one short row per way, so the panel is no taller than the disk panel beside it. */
+.ways { gap: 2px; margin-top: 6px; }
+.ways button { padding: 6px 8px; border-color: transparent; border-radius: 10px; }
+.ways .icon { width: 30px; height: 30px; padding: 7px; }
+.ways .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 761px) {
+  .home .hero { margin-bottom: 14px; }
+  .home .tiles { gap: 12px; margin-bottom: 12px; }
+  .home .panel, .home .two-up { margin-bottom: 12px; }
+  .home .two-up { gap: 12px; margin-bottom: 0; }
+  .home .two-up .panel { margin-bottom: 0; }
+  .home .panel { padding: 14px 18px; }
+  .home .panel > p.muted { margin-bottom: 10px; }
+  .home .attention { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 18px; align-items: center; padding-top: 8px; padding-bottom: 8px; }
+  .home .attention h2 { grid-row: 1 / span 5; align-self: start; margin: 8px 0 0; }
+  .home .attention-row { padding: 6px 4px; }
+  .home .tile { padding: 11px 16px; }
+  .home .recipe { padding: 7px 12px; }
+  .home .ways { gap: 0; margin-top: 4px; }
+  .home .ways button { padding: 4px 8px; }
+  .home .hero { margin-top: 0; }
+  .home .hero h1 { font-size: 24px; }
+  .home .quick h2, .home .quick > p.muted { display: inline-block; margin: 0 12px 10px 0; }
+  .home .disk-row button { height: 28px; padding: 0 10px; }
+  .home .disk { gap: 8px; }
 }

@@ -2075,5 +2075,6 @@
  ". 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다. 다른 PC에서 내보낸 것을 가져왔다면 그 PC의 Compose 파일을 이 경로로 복사해 두면 고칠 수 있습니다.": ". If the file can't be seen from this PC (a project brought up on another PC or inside WSL), it can't be edited here. If it was imported from another PC, copy that PC's Compose file to this path to edit it.",
  "Compose 파일 {0} 이 내보낸 파일에 담기지 않아 이 PC의 {1} 에 없습니다. 컨테이너는 그대로 돌지만, Compose 화면에서 고치거나 다시 올리려면 내보낸 PC의 그 파일을 {2} 로 복사해 두세요(또는 BoxForge를 새 버전으로 올린 뒤 다시 내보내기).": "The Compose file {0} was not in the exported file, so it is not at {1} on this PC. The containers run as they are; to edit or bring the project up again from the Compose screen, copy that file from the PC it was exported on to {2} (or update BoxForge there and export again).",
  "폴더(파일) {0} 는 내보낸 PC에서 읽지 못해 파일에 담기지 않았습니다. 필요하면 그 PC에서 직접 복사해 오세요.": "The folder (file) {0} couldn't be read on the PC it was exported on, so it is not in the file. Copy it from that PC yourself if it is needed.",
- "{0} 전 종료 · 종료 코드 {1}": "Exited {0} ago · exit code {1}"
+ "{0} 전 종료 · 종료 코드 {1}": "Exited {0} ago · exit code {1}",
+ "태그 · ID": "Tag · ID"
 }
