@@ -6,7 +6,7 @@ import { ExportDialog, ImportDialog } from "./Bundle";
 import type { RunInit } from "./recipes";
 import { type Deploy, kubeName } from "./KubeExtras";
 import EngineCopy, { explain } from "./EngineCopy";
-import { BulkBar, Dialog, IconButton, Menu, PickBox, useSelection, type MenuItem } from "./ui";
+import { BulkBar, Dialog, Icon, IconButton, Menu, PickBox, useSelection, type MenuItem } from "./ui";
 
 type Filter = "all" | "running" | "stopped" | "failed";
 
@@ -187,6 +187,8 @@ export async function settingsOf(c: Container): Promise<RunInit> {
 export default function Containers({ containers, sizes, images, run, onOpen, onNew, onRecreate, onKube }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  // Compose projects' containers, the ones on their own, or both.
+  const [kind, setKind] = useState<"all" | "compose" | "single">("all");
   const [showSystem, setShowSystem] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<{ id: string; draft: string } | null>(null);
@@ -232,7 +234,8 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
     const shown = visible.filter(
       (c) =>
         (filter === "all" || bucket(c) === filter) &&
-        (!q || c.name.toLowerCase().includes(q) || c.image.toLowerCase().includes(q) || c.project.toLowerCase().includes(q)),
+        (kind === "all" || (kind === "compose") === !!c.project) &&
+        (!q || [c.name, c.image, c.project, c.service].some((t) => t?.toLowerCase().includes(q))),
     );
     const groups = new Map<string, Item>();
     const out: Item[] = [];
@@ -250,7 +253,13 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
       g.members.push(c);
     }
     out.forEach((g) => g.members.sort((a, b) => a.name.localeCompare(b.name)));
-    return out.sort((a, b) => a.key.localeCompare(b.key));
+    // Compose projects first, then the containers on their own: two parts of the list.
+    return out.sort((a, b) => (a.project ? 0 : 1) - (b.project ? 0 : 1) || a.key.localeCompare(b.key));
+  }, [visible, filter, query, kind]);
+  const kinds = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const inState = visible.filter((c) => (filter === "all" || bucket(c) === filter) && (!q || [c.name, c.image, c.project, c.service].some((t) => t?.toLowerCase().includes(q))));
+    return { all: inState.length, compose: inState.filter((c) => c.project).length, single: inState.filter((c) => !c.project).length };
   }, [visible, filter, query]);
 
   // Rows picked for one action on them all.
@@ -346,8 +355,8 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
     return items;
   };
 
-  const row = (c: Container, nested: boolean) => (
-    <tr key={c.id} className={(nested ? "nested" : "") + (pick.has(c.id) ? " picked" : "")} data-testid={`row-${c.name}`}>
+  const row = (c: Container, nested: boolean, last = false) => (
+    <tr key={c.id} className={(nested ? "nested" : "") + (last ? " last" : "") + (pick.has(c.id) ? " picked" : "")} data-testid={`row-${c.name}`}>
       <td className="pick">
         <PickBox label={`${c.name} 고르기`} state={pick.has(c.id)} onChange={() => pick.toggle(c.id)} />
       </td>
@@ -484,13 +493,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
           {chip("stopped", "중지")}
           {chip("failed", "실패")}
         </div>
-        <input
-          className="search"
-          type="search"
-          placeholder="이름·이미지·프로젝트 검색"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <span className="spacer" />
         <button onClick={() => setImporting(true)}>가져오기</button>
         <button disabled={containers.length === 0} onClick={() => setExporting([])}>
           내보내기
@@ -499,6 +502,28 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
           새 컨테이너 실행
         </button>
       </header>
+
+      <div className="list-tools">
+        <div className="seg" role="group" aria-label="컨테이너 종류">
+          {(
+            [
+              ["all", "모두"],
+              ["compose", "Compose"],
+              ["single", "일반 컨테이너"],
+            ] as const
+          ).map(([k, label]) => (
+            <button type="button" key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)} data-testid={`kind-${k}`}>
+              {k === "compose" && <Icon name="compose" />}
+              {k === "single" && <Icon name="box" />}
+              {label} <span className="count">{kinds[k]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="search-box">
+          <Icon name="search" />
+          <input type="search" aria-label="컨테이너 검색" placeholder="이름·이미지·프로젝트 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      </div>
 
       <BulkBar count={pick.size} onClear={pick.clear}>
         {picked.some((c) => c.project) && (
@@ -541,12 +566,29 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
             </tr>
           </thead>
           <tbody>
-            {items.flatMap((g) => {
-              if (!g.project) return [row(g.members[0], false)];
+            {items.flatMap((g, i) => {
+              const first = i === 0 || !!items[i - 1].project !== !!g.project;
+              const singles = items.filter((x) => !x.project).length;
+              const projects = items.length - singles;
+              // Where the list has both, a heading names each part.
+              const head =
+                first && singles > 0 && projects > 0
+                  ? [
+                      <tr key={g.project ? "s:compose" : "s:single"} className="section-row" data-testid={g.project ? "section-compose" : "section-single"}>
+                        <td colSpan={7}>
+                          <Icon name={g.project ? "compose" : "box"} />
+                          {g.project ? `Compose 프로젝트 ${projects}개` : `일반 컨테이너 ${singles}개`}
+                          <span className="muted">{g.project ? " · 파일 하나로 함께 올리고 내리는 묶음" : " · 하나씩 따로 실행한 컨테이너"}</span>
+                        </td>
+                      </tr>,
+                    ]
+                  : [];
+              if (!g.project) return [...head, row(g.members[0], false)];
               const up = g.members.filter(isUp).length;
               const open = !collapsed.has(g.project);
               return [
-                <tr key={"g:" + g.project} className="group" data-testid={`group-${g.project}`}>
+                ...head,
+                <tr key={"g:" + g.project} className={"group" + (open ? " open" : "")} data-testid={`group-${g.project}`}>
                   <td className="pick">
                     <PickBox label={`${g.project} 프로젝트 모두 고르기`} state={pick.state(g.members.map((c) => c.id))} onChange={(on) => pick.setMany(g.members.map((c) => c.id), on)} />
                   </td>
@@ -554,9 +596,13 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
                     <button className="twisty" aria-expanded={open} aria-label={open ? "접기" : "펼치기"} onClick={() => toggle(g.project)}>
                       {open ? "▾" : "▸"}
                     </button>
+                    <span className="compose-badge">
+                      <Icon name="compose" />
+                      Compose
+                    </span>
                     <strong>{g.project}</strong>
                     <span className="sub inline">
-                      Compose · {g.members.length}개 중 {up}개 실행
+                      {g.members.length}개 중 {up}개 실행
                     </span>
                   </td>
                   <td className="actions">
@@ -564,7 +610,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
                     {up > 0 && <IconButton icon="stop" label="모두 중지" tone="danger" onClick={() => actAll(g, "stop")} />}
                   </td>
                 </tr>,
-                ...(open ? g.members.map((c) => row(c, true)) : []),
+                ...(open ? g.members.map((c, k) => row(c, true, k === g.members.length - 1)) : []),
               ];
             })}
           </tbody>

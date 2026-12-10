@@ -1612,3 +1612,31 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .starter-list + textarea.editor { min-height: 0; height: 34vh; }
 .starter-list + textarea.editor { height: 24vh; min-height: 150px; }
 .starter strong { flex-wrap: wrap; }
+/* Containers: the kind of container and the search, in a row above the list. */
+.list-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); padding: 2px; gap: 2px; }
+.seg button { height: 28px; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border: none; border-radius: 7px; background: none; box-shadow: none; color: var(--muted); font-weight: 500; }
+.seg button .icon { width: 15px; height: 15px; }
+.seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.seg .count { font-variant-numeric: tabular-nums; }
+.search-box { position: relative; display: flex; align-items: center; flex: 1 1 240px; max-width: 380px; margin: 0; }
+.search-box .icon { position: absolute; left: 10px; width: 16px; height: 16px; color: var(--muted); pointer-events: none; }
+.search-box input { width: 100%; padding-left: 32px; }
+/* A Compose project stands out from the containers run on their own: a tinted header with a badge, and its
+   containers joined to it by a line down the left. */
+.grid tr.section-row td { background: none; padding: 14px 12px 6px; font-size: 12.5px; font-weight: 700; color: var(--text); border-bottom: 1px solid var(--line); }
+.grid tr.section-row td .icon { width: 15px; height: 15px; vertical-align: -3px; margin-right: 6px; color: var(--muted); }
+.grid tr.section-row td .muted { font-weight: 400; }
+.grid tr.section-row:not(:first-child) td { padding-top: 22px; }
+.grid tr.group td { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); border-top: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line)); }
+.grid tr.group td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.grid tr.nested td:first-child { box-shadow: inset 4px 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+.grid tr.nested td { background: color-mix(in srgb, var(--accent) 2.5%, var(--panel)); }
+.grid tr.nested .name-cell { position: relative; padding-left: 44px; }
+.grid tr.nested .name-cell::before { content: ""; position: absolute; left: 22px; top: 0; bottom: 0; border-left: 2px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.grid tr.nested.last .name-cell::before { bottom: 50%; }
+.grid tr.nested .name-cell::after { content: ""; position: absolute; left: 22px; width: 14px; top: 50%; border-top: 2px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.compose-badge { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; margin-right: 8px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font-size: 11.5px; font-weight: 600; vertical-align: 1px; }
+.compose-badge .icon { width: 13px; height: 13px; }
+.grid tr.group strong { font-size: 14px; }
+.list-tools .search-box input { padding-left: 32px; }

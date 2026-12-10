@@ -193,6 +193,18 @@ func (h *Hub) reload(ctx context.Context) error {
 	if list == nil {
 		list = []engine.Container{}
 	}
+	// The containers go out first: listing images, volumes and networks can
+	// take seconds (many volumes), and a container just started would show
+	// as "created" all that while; an action on it then left it out.
+	h.mu.Lock()
+	for i := range list {
+		if list[i].Failed && list[i].State == "exited" && h.stopped[list[i].ID] {
+			list[i].Failed = false
+		}
+	}
+	h.containers = list
+	h.mu.Unlock()
+	h.emit(EventContainers, list)
 	images, err := h.rt.Images().List(ctx)
 	if err != nil {
 		return err
@@ -218,18 +230,11 @@ func (h *Hub) reload(ctx context.Context) error {
 		networks = []engine.Network{}
 	}
 	h.mu.Lock()
-	for i := range list {
-		if list[i].Failed && list[i].State == "exited" && h.stopped[list[i].ID] {
-			list[i].Failed = false
-		}
-	}
-	h.containers = list
 	h.images = images
 	h.volumes = volumes
 	h.networks = networks
 	h.mu.Unlock()
 	h.setStatus(Status{Connected: true, Info: &info})
-	h.emit(EventContainers, list)
 	h.emit(EventImages, images)
 	h.emit(EventVolumes, volumes)
 	h.emit(EventNetworks, networks)

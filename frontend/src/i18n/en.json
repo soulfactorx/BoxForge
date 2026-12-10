@@ -2152,5 +2152,13 @@
  "프로젝트 종류에 맞는 예시를 골라 Dockerfile을 만들 수 있습니다.": "Pick an example for your kind of project to make a Dockerfile.",
  "4) 프로그램이 쓰는 포트(문서용). 실행할 때 \"포트\" 칸에서 PC의 포트에 잇습니다.": "4) The port the program uses (for the record). Map it to a PC port under \"Ports\" when running.",
  "다음 단계: 이 이미지로 컨테이너를 실행하세요. 프로그램이 웹 서버라면 실행 창의 \"포트\" 칸에서 Dockerfile의 EXPOSE 포트를 PC의 포트에 이어 주면 브라우저로 열 수 있습니다. 만든 이미지는 이미지 화면에도 있습니다.": "Next: run a container from this image. If the program is a web server, map the Dockerfile's EXPOSE port to a PC port under \"Ports\" in the run window to open it in the browser. The image is also on the Images screen.",
- "Dockerfile을 만들었습니다. 필요하면 \"보기·편집\"으로 고친 뒤 ③ 이름을 정하고 빌드하세요.": "The Dockerfile is created. Change it with \"View·edit\" if needed, then name the image in ③ and build."
+ "Dockerfile을 만들었습니다. 필요하면 \"보기·편집\"으로 고친 뒤 ③ 이름을 정하고 빌드하세요.": "The Dockerfile is created. Change it with \"View·edit\" if needed, then name the image in ③ and build.",
+ "Compose 프로젝트 {0}개": "{0} Compose project(s)",
+ "· 파일 하나로 함께 올리고 내리는 묶음": "· groups started and stopped together from one file",
+ "· 하나씩 따로 실행한 컨테이너": "· containers run on their own",
+ "모두": "All",
+ "일반 컨테이너": "Standalone",
+ "일반 컨테이너 {0}개": "{0} standalone container(s)",
+ "컨테이너 검색": "Search containers",
+ "컨테이너 종류": "Kind of container"
 }

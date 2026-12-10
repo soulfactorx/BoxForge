@@ -209,3 +209,41 @@ test("a Compose project's start-all on the containers screen keeps its order, as
     sh(`${compose} down`, true);
   }
 });
+
+test("Compose projects and standalone containers are two parts of the list, and either can be shown alone", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-kinds-"));
+  writeFileSync(join(dir, "compose.yaml"), `services:\n  web:\n    image: ${ALPINE}\n    command: sleep 1d\n`);
+  const compose = `docker compose -p bfe2e-kinds -f ${join(dir, "compose.yaml")}`;
+  sh(`${compose} up -d`);
+  sh(`docker run -d --name bfe2e-kinds-solo ${ALPINE} sleep 1d`);
+  try {
+    await open(page);
+    await go(page, "containers");
+    const search = page.getByLabel("컨테이너 검색");
+    await search.fill("bfe2e-kinds");
+    // Both parts, each under its heading; the project's header says it is a Compose project.
+    await expect(page.getByTestId("section-compose")).toContainText("Compose 프로젝트 1개");
+    await expect(page.getByTestId("section-single")).toContainText("일반 컨테이너 1개");
+    await expect(page.getByTestId("group-bfe2e-kinds")).toContainText("Compose");
+    await expect(page.getByTestId("row-bfe2e-kinds-web-1")).toHaveClass(/nested/);
+    await expect(page.getByTestId("kind-compose")).toContainText("1");
+    await expect(page.getByTestId("kind-single")).toContainText("1");
+
+    await page.getByTestId("kind-single").click();
+    await expect(page.getByTestId("row-bfe2e-kinds-solo")).toBeVisible();
+    await expect(page.getByTestId("group-bfe2e-kinds")).toHaveCount(0);
+    await expect(page.getByTestId("section-single")).toHaveCount(0);
+
+    await page.getByTestId("kind-compose").click();
+    await expect(page.getByTestId("group-bfe2e-kinds")).toBeVisible();
+    await expect(page.getByTestId("row-bfe2e-kinds-solo")).toHaveCount(0);
+
+    // The search goes by name, and by the service's name too.
+    await page.getByTestId("kind-all").click();
+    await search.fill("solo");
+    await expect(page.getByTestId("row-bfe2e-kinds-solo")).toBeVisible();
+    await expect(page.getByTestId("group-bfe2e-kinds")).toHaveCount(0);
+  } finally {
+    sh(`${compose} down`, true);
+  }
+});
