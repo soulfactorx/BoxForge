@@ -113,7 +113,9 @@ test("a Compose project is exported with its folders and files, and comes back w
     await expect(dlg.getByTestId("bundle-folders")).toContainText("compose.yaml");
     await dlg.getByRole("checkbox", { name: /가져온 뒤 바로 시작/ }).check();
     await dlg.getByRole("button", { name: "가져오기", exact: true }).click();
-    await expect(page.getByText(/가져왔습니다: /)).toBeVisible({ timeout: 90_000 });
+    // Started, and said so: not "made stopped".
+    await expect(page.getByText(/가져와서 시작했습니다: /)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/멈춘 상태로 만들어졌으니/)).toHaveCount(0);
     await expect(page.getByText(`폴더 ${join(dir, "config")} 를 같은 경로에 되살렸습니다.`)).toBeVisible();
 
     // Running, reading its folder; and Compose knows the project from its file again.
@@ -243,6 +245,7 @@ test("starting after an import can be given up while it waits, the imported thin
     await expect(dlg.getByText(/bfe2e-never-db-1가 준비\(healthy\)되기를 기다리는 중/)).toBeVisible({ timeout: 90_000 });
     await dlg.getByRole("button", { name: "시작 그만두기" }).click();
     await expect(page.getByText("시작을 그만두었습니다")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/가져와서 시작했습니다/)).toHaveCount(0);
     expect(sh(`docker inspect -f '{{.State.Running}}' bfe2e-never-db-1 bfe2e-never-app-1`)).toBe("false\nfalse");
   } finally {
     sh(`${compose} down`, true);
@@ -281,7 +284,7 @@ test("a Compose project from Windows comes to this PC's home folder, where Compo
     await dlg.getByRole("button", { name: "열기" }).click();
     await dlg.getByRole("checkbox", { name: /가져온 뒤 바로 시작/ }).check();
     await dlg.getByRole("button", { name: "가져오기", exact: true }).click();
-    await expect(page.getByText(/가져왔습니다: /)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/가져와서 시작했습니다: /)).toBeVisible({ timeout: 90_000 });
     await expect(page.getByText(`Windows의 폴더 C:\\Users\\someone\\${name}\\config 를 이 PC의 ${join(home, "config")} 에`)).toBeVisible();
 
     // In the home folder, used from there; Compose knows the project from its file.

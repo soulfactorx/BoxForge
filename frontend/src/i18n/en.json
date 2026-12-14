@@ -83,7 +83,6 @@
  "BoxForge는 비밀번호를 저장하지 않고 docker 명령에 바로 넘깁니다.": "BoxForge does not store the password; it passes it straight to the docker command.",
  "BoxForge는 창을 닫아도 작업 표시줄의 트레이 아이콘으로 남아 계속 실행될 수 있습니다. 트레이 아이콘을 누르면 창이 다시 열립니다.": "BoxForge can keep running as a tray icon in the taskbar after you close the window. Click the tray icon to open the window again.",
  "BoxForge를 완전히 끕니다": "Quit BoxForge completely",
- "BoxForge에서 내보낸 파일(.boxforge)을 열어, 담긴 컨테이너를 지금 엔진에 만듭니다. 만들어진 컨테이너는 멈춘 상태이며, 확인한 뒤 시작하면 됩니다.": "Opens a file exported from BoxForge (.boxforge) and creates the containers in it on the current engine. They are created stopped, so you can check them and then start them.",
  "BoxForge에서 내보낸 파일(.boxforge)이 아니거나 손상된 파일입니다.": "This is not a file exported from BoxForge (.boxforge), or the file is damaged.",
  "BoxForge에서 한 일을 터미널에서 하려면 치는 명령입니다. 최근 것이 위에 있습니다.": "These are the commands you would type in a terminal to do what you did in BoxForge. The newest is at the top.",
  "CPU (개)": "CPUs",
@@ -2185,5 +2184,10 @@
  "이슈 쓰기 주소": "New-issue address",
  "이슈 쓰기 주소를 클립보드에 복사했습니다.": "Copied the new-issue address to the clipboard.",
  "{0} 볼륨의 내용": "Contents of the volume {0}",
- "내 PC에 저장": "Save to this PC"
+ "내 PC에 저장": "Save to this PC",
+ "BoxForge에서 내보낸 파일(.boxforge)을 열어, 담긴 컨테이너를 지금 엔진에 만듭니다. \"가져온 뒤 바로 시작\"을 켜지 않으면 멈춘 상태로 만들어지니, 확인한 뒤 시작하면 됩니다.": "Opens a file exported by BoxForge (.boxforge) and makes the containers in it on this engine. Unless \"Start right after importing\" is on, they are made stopped: check them, then start them.",
+ "가져와서 시작했습니다: {0}.": "Imported and started: {0}.",
+ "가져왔습니다: {0}.": "Imported: {0}.",
+ "가져왔습니다: {0}. 시작하지 못했습니다: 이유는 아래를 보세요.": "Imported: {0}. They could not be started: see why below.",
+ "가져왔습니다: {0}. 시작한 것: {1}. 시작하지 못한 것은 아래를 보세요.": "Imported: {0}. Started: {1}. See below for those that could not be started."
 }

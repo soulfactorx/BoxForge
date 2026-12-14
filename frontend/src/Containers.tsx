@@ -661,8 +661,18 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
         <ImportDialog
           run={run}
           onClose={() => setImporting(false)}
-          onDone={(names, notes) => {
-            setCopied({ text: `가져왔습니다: ${names.join(", ")}. 멈춘 상태로 만들어졌으니 확인한 뒤 시작하세요.`, notes });
+          onDone={(names, notes, started) => {
+            // As it went: made stopped, started, or partly (the notes say why).
+            const text = !started
+              ? `가져왔습니다: ${names.join(", ")}. 멈춘 상태로 만들어졌으니 확인한 뒤 시작하세요.`
+              : started === "stopped"
+                ? `가져왔습니다: ${names.join(", ")}.`
+                : started.failed.length === 0
+                ? `가져와서 시작했습니다: ${names.join(", ")}.`
+                : started.ok.length
+                  ? `가져왔습니다: ${names.join(", ")}. 시작한 것: ${started.ok.join(", ")}. 시작하지 못한 것은 아래를 보세요.`
+                  : `가져왔습니다: ${names.join(", ")}. 시작하지 못했습니다: 이유는 아래를 보세요.`;
+            setCopied({ text, notes });
             setImporting(false);
           }}
         />

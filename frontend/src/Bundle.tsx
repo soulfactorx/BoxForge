@@ -210,7 +210,8 @@ export function ExportDialog({ containers, picked, run, onClose, onDone }: Expor
 interface ImportProps {
   run: Run;
   onClose: () => void;
-  onDone: (names: string[], notes: string[]) => void;
+  /** started: what was started when that was asked for; "stopped" when it was called off; null when not asked. */
+  onDone: (names: string[], notes: string[], started: { ok: string[]; failed: string[] } | "stopped" | null) => void;
 }
 
 /** Opens a bundle file, shows what it holds, and makes it here. */
@@ -290,13 +291,17 @@ export function ImportDialog({ run, onClose, onDone }: ImportProps) {
       }
     });
     setBusy(false);
-    if (ok) onDone(info.containers.map((c) => c.name), importNotes(notes));
+    const names = info.containers.map((c) => c.name);
+    // Started, unless called off: all but those that failed to start.
+    const unstarted = notes.filter((n) => n.startsWith("start-failed:")).map((n) => n.slice(13).split("=")[0]);
+    const started = !start ? null : notes.includes("start-stopped") ? "stopped" : { ok: names.filter((n) => !unstarted.includes(n)), failed: unstarted };
+    if (ok) onDone(names, importNotes(notes), started);
     else setError(failed);
   };
 
   return (
     <Dialog title="파일에서 가져오기" onClose={busy ? () => {} : onClose} wide>
-      <p>BoxForge에서 내보낸 파일(.boxforge)을 열어, 담긴 컨테이너를 지금 엔진에 만듭니다. 만들어진 컨테이너는 멈춘 상태이며, 확인한 뒤 시작하면 됩니다.</p>
+      <p>BoxForge에서 내보낸 파일(.boxforge)을 열어, 담긴 컨테이너를 지금 엔진에 만듭니다. "가져온 뒤 바로 시작"을 켜지 않으면 멈춘 상태로 만들어지니, 확인한 뒤 시작하면 됩니다.</p>
       {remote() && (
         <label className="file-line">
           가져올 파일
