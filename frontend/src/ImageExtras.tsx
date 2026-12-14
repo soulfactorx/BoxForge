@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { call, on, type Run } from "./bridge";
 import { ago, bytes } from "./format";
-import { CopyButton, Dialog, IconButton } from "./ui";
+import { CopyButton, Dialog } from "./ui";
+import Drawer from "./Drawer";
 
 interface Layer {
   command: string;
@@ -462,16 +463,18 @@ function ImageInfo({ image, showCli }: { image: string; showCli: (cmd: string) =
 export function ImageDetail(props: { image: string; title: string; tab?: "layers" | "info"; showCli: (cmd: string) => void; onRun?: () => void; onClose: () => void }) {
   const [tab, setTab] = useState<"layers" | "info">(props.tab ?? "layers");
   return (
-    <aside className="drawer" data-testid="image-detail">
-      <header>
-        <h2>{props.title}</h2>
-        {props.onRun && (
+    <Drawer
+      testid="image-detail"
+      title={props.title}
+      onClose={props.onClose}
+      tools={
+        props.onRun && (
           <button type="button" className="primary" onClick={props.onRun}>
             실행
           </button>
-        )}
-        <IconButton icon="close" label="닫기" onClick={props.onClose} />
-      </header>
+        )
+      }
+    >
       <div className="tabs" role="tablist">
         {(
           [
@@ -485,6 +488,6 @@ export function ImageDetail(props: { image: string; title: string; tab?: "layers
         ))}
       </div>
       <div className="drawer-body">{tab === "layers" ? <LayerList image={props.image} showCli={props.showCli} /> : <ImageInfo image={props.image} showCli={props.showCli} />}</div>
-    </aside>
+    </Drawer>
   );
 }

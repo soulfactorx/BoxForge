@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { call, type Run, inWindow, upload, viewer } from "./bridge";
 import { ago, bytes, shq } from "./format";
 import { Icon, IconButton } from "./ui";
+import Drawer from "./Drawer";
 
 interface Entry {
   name: string;
@@ -294,12 +295,8 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     );
   }
   return (
-    <aside className="drawer" data-testid="volume-browser">
-      <header>
-        <h2>{label} 볼륨의 내용</h2>
-        <IconButton icon="close" label="닫기" onClick={() => onClose?.()} />
-      </header>
+    <Drawer testid="volume-browser" title={`${label} 볼륨의 내용`} onClose={() => onClose?.()}>
       <div className="drawer-body">{body}</div>
-    </aside>
+    </Drawer>
   );
 }

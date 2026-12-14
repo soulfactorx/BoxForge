@@ -476,11 +476,24 @@ func (a *App) PickComposeFile() (string, error) {
 // Windows names its files C:\…; a project taken to Linux in a BoxForge
 // bundle has them put back under /mnt/c/… (where WSL sees that drive, and
 // so where the engine looked for them), and they are found there.
+//
+// On Windows it is the other way: a project brought up through WSL (an AI
+// agent's box, a WSL engine) has its files named /mnt/c/… in its labels,
+// which Windows knows as C:\….
 func localFile(f string) string {
-	if runtime.GOOS == "windows" {
+	return localFileOn(runtime.GOOS == "windows", "", f)
+}
+
+// localFileOn is localFile on Windows or not, with the machine's root at
+// root (for tests).
+func localFileOn(windows bool, root, f string) string {
+	if windows {
+		if strings.HasPrefix(f, "/mnt/") {
+			return windowsName(f)
+		}
 		return f
 	}
-	return localFileIn("", f)
+	return localFileIn(root, f)
 }
 
 // localFileIn is localFile with the machine's root at root (for tests).

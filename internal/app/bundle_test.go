@@ -109,6 +109,21 @@ func TestLocalFile(t *testing.T) {
 	}
 }
 
+// On Windows, a project brought up through WSL (an AI agent's box) names
+// its files /mnt/c/…: Windows reads them as C:\….
+func TestLocalFileOnWindows(t *testing.T) {
+	for in, want := range map[string]string{
+		"/mnt/c/Users/07912/AppData/Roaming/BoxForge/agents/pi-box/compose.yaml": `C:\Users\07912\AppData\Roaming\BoxForge\agents\pi-box\compose.yaml`,
+		"/mnt/d/work/app/docker-compose.yml":                                     `D:\work\app\docker-compose.yml`,
+		`C:\Users\07912\proj\compose.yaml`:                                       `C:\Users\07912\proj\compose.yaml`,
+		"/home/me/proj/compose.yaml":                                             "/home/me/proj/compose.yaml",
+	} {
+		if got := localFileOn(true, "", in); got != want {
+			t.Errorf("localFileOn(windows, %q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 // What putting a folder back makes: its highest folder not there yet.
 func TestFirstMissing(t *testing.T) {
 	root := t.TempDir()

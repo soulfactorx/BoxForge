@@ -2183,5 +2183,6 @@
  "아래 주소를 골라 복사하세요.": "Select and copy the address below.",
  "이미지는 아래의 \"복사\"나 \"파일로 저장\"으로 본문의 \"스크린샷\" 아래에 넣으세요.": "Put the images under \"Screenshots\" in the body with \"Copy\" or \"Save as file\" below.",
  "이슈 쓰기 주소": "New-issue address",
- "이슈 쓰기 주소를 클립보드에 복사했습니다.": "Copied the new-issue address to the clipboard."
+ "이슈 쓰기 주소를 클립보드에 복사했습니다.": "Copied the new-issue address to the clipboard.",
+ "{0} 볼륨의 내용": "Contents of the volume {0}"
 }
