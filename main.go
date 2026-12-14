@@ -157,6 +157,9 @@ func main() {
 					return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{Title: "가져올 파일", Filters: bundles})
 				},
 			)
+			app.SetSavePicker(func(dir, name string) (string, error) {
+				return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{Title: "내 PC에 저장", DefaultDirectory: dir, DefaultFilename: name})
+			})
 			app.SetFolderPicker(func() (string, error) {
 				return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{Title: "빌드할 폴더 선택"})
 			})

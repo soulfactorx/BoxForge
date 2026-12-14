@@ -1198,8 +1198,21 @@ func downloads() (string, error) {
 	return dir, os.MkdirAll(dir, 0o755)
 }
 
-// saveOut copies what get returns for item into the Downloads folder; top
-// names the result when item is the top folder itself.
+// saveAs asks where to save a file, proposing a name and a folder; ""
+// when the user cancelled. The desktop shell sets it; without it (a
+// browser) files go to the Downloads folder.
+var saveAs func(dir, name string) (string, error)
+
+// lastSaveDir is the folder a file was last saved into, proposed next.
+var lastSaveDir string
+
+// SetSavePicker gives the app the shell's save dialog.
+func SetSavePicker(f func(dir, name string) (string, error)) { saveAs = f }
+
+// saveOut copies what get returns for item into a folder of this PC: one
+// the user picks (the desktop app; the Downloads folder proposed), else the
+// Downloads folder. top names the result when item is the top folder
+// itself. It returns where the file went; "" when the user cancelled.
 func saveOut(get archiver, item, top string) (string, error) {
 	dir, err := downloads()
 	if err != nil {
@@ -1207,47 +1220,71 @@ func saveOut(get archiver, item, top string) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
 	defer cancel()
-	rc, err := get(ctx, item)
-	if err != nil {
-		return "", err
-	}
-	defer rc.Close()
-
 	leaf := path.Base(path.Clean("/" + item))
 	if leaf == "/" || leaf == "." {
 		leaf = top
 	}
 	// What the engine sends is a tar either way. A lone file is taken out
-	// of it; a directory is kept as the tar it is.
-	tr := tar.NewReader(rc)
-	h, err := tr.Next()
+	// of it; a directory is kept as the tar it is. Which it is decides the
+	// name, asked for before it is fetched again to be written.
+	rc, err := get(ctx, item)
 	if err != nil {
 		return "", err
 	}
-	var src io.Reader
+	h, err := tar.NewReader(rc).Next()
+	rc.Close()
+	if err != nil {
+		return "", err
+	}
+	lone := h.Typeflag == tar.TypeReg
+	if !lone {
+		leaf += ".tar"
+	}
 	target := freePath(dir, leaf)
-	if h.Typeflag == tar.TypeReg {
-		src = tr
-	} else {
-		rc.Close()
-		again, err := get(ctx, item)
-		if err != nil {
+	if saveAs != nil && outbox == "" {
+		from := dir
+		if lastSaveDir != "" {
+			from = lastSaveDir
+		}
+		if target, err = saveAs(from, leaf); err != nil || target == "" {
 			return "", err
 		}
-		defer again.Close()
-		src = again
-		target = freePath(dir, leaf+".tar")
+		lastSaveDir = filepath.Dir(target)
 	}
-	f, err := os.Create(target)
+	rc, err = get(ctx, item)
+	if err != nil {
+		return "", err
+	}
+	defer rc.Close()
+	var src io.Reader = rc
+	if lone {
+		tr := tar.NewReader(rc)
+		if _, err := tr.Next(); err != nil {
+			return "", err
+		}
+		src = tr
+	}
+	// Written beside and put in place at the end: a picked file that is
+	// there already is only replaced once the new one is whole.
+	part := target + ".boxforge-part"
+	f, err := os.Create(part)
 	if err != nil {
 		return "", err
 	}
 	if _, err := io.Copy(f, src); err != nil {
 		f.Close()
-		os.Remove(target)
+		os.Remove(part)
 		return "", err
 	}
-	return target, f.Close()
+	if err := f.Close(); err != nil {
+		os.Remove(part)
+		return "", err
+	}
+	if err := os.Rename(part, target); err != nil {
+		os.Remove(part)
+		return "", err
+	}
+	return target, nil
 }
 
 var containerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]*$`)
