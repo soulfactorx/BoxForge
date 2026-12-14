@@ -1,4 +1,5 @@
 import { CodeEditor } from "./CodeEditor";
+import { DockerfileEditor } from "./DockerfileGui";
 import { pick } from "./PathPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, on, type Run } from "./bridge";
@@ -599,7 +600,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
       {editor && (
         <Dialog title={editor.isNew ? "새 Dockerfile" : dockerfile.trim() || "Dockerfile"} onClose={() => setEditor(null)} wide resizable>
           {editor.isNew && <p className="muted">이 폴더에는 아직 Dockerfile이 없습니다. 아래는 시작용 예시이고, 저장하면 파일이 만들어집니다.</p>}
-          <CodeEditor lang="dockerfile" className="editor" aria-label="Dockerfile 내용" value={editor.text} onChange={(text) => setEditor({ ...editor, text })} />
+          <DockerfileEditor label="Dockerfile 내용" value={editor.text} onChange={(text) => setEditor({ ...editor, text })} />
           <div className="dialog-actions">
             <button onClick={() => setEditor(null)}>닫기</button>
             <button className="primary" disabled={editor.text === editor.original} onClick={save}>
@@ -650,7 +651,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
               </button>
             ))}
           </div>
-          <CodeEditor lang="dockerfile" className="editor" aria-label="새 Dockerfile 내용" value={making.text} onChange={(text) => setMaking({ ...making, text })} />
+          <DockerfileEditor label="새 Dockerfile 내용" value={making.text} onChange={(text) => setMaking({ ...making, text })} />
           <p className="muted sub">{`저장할 곳: ${info?.dockerfile ?? ""}`}</p>
           <div className="dialog-actions">
             <button type="button" onClick={() => setMaking(null)}>

@@ -32,6 +32,9 @@ test("a first build, step by step: a folder, a Dockerfile made for it, a name, t
   const dlg = page.getByRole("dialog");
   await expect(dlg.getByRole("radio", { name: /Java \(만들어 둔 jar 파일\)/ })).toHaveAttribute("aria-checked", "true");
   await expect(dlg.getByRole("radio", { name: /Java \(만들어 둔 jar 파일\)/ })).toContainText("추천");
+  // The cards come first; the text is a tab away.
+  await expect(dlg.getByTestId("df-step").first()).toContainText("기반 이미지");
+  await dlg.getByRole("tab", { name: "Dockerfile 글" }).click();
   const text = dlg.getByLabel("새 Dockerfile 내용");
   await expect(text).toHaveValue(/COPY server\.jar app\.jar/);
   await expect(text).toHaveValue(/# 1\) 기반 이미지/);
@@ -145,4 +148,72 @@ test(".dockerignore: made to fit the project, edited, and what it lists stays ou
   expect(files).not.toContain("secret.txt");
   expect(files).not.toContain(".env");
   expect(files).not.toContain("node_modules");
+});
+
+test("a Dockerfile made with cards: steps filled in, added and moved, the text shown beside it, then built and run", async ({ page }) => {
+  const dir = join(mkdtempSync(join(tmpdir(), "bfe2e-gui-")), "bfe2e-cards");
+  sh(`mkdir -p ${dir}`);
+  writeFileSync(join(dir, "hello.txt"), "hi");
+  await open(page);
+  await go(page, "builds");
+  const newBuild = page.getByRole("button", { name: "새 빌드" });
+  if (await newBuild.isEnabled()) await newBuild.click();
+  await page.getByLabel("빌드할 폴더").fill(dir);
+  await page.getByTestId("dockerfile-missing").getByRole("button", { name: "Dockerfile 만들기" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByRole("radio", { name: /빈 예시/ }).click();
+  await expect(dlg.getByRole("tab", { name: "쉬운 편집" })).toHaveAttribute("aria-selected", "true");
+
+  // The starter, as cards: FROM, WORKDIR, COPY, CMD, each with its line.
+  const cards = dlg.getByTestId("df-step");
+  await expect(cards).toHaveCount(4);
+  const from = dlg.getByRole("listitem", { name: "1. 기반 이미지" });
+  await expect(from.getByLabel("이미지", { exact: true })).toHaveValue("alpine:3");
+  await expect(from.getByLabel("메모 (선택)")).toHaveValue(/^1\) 기반 이미지/);
+  await from.getByLabel("이미지", { exact: true }).fill(ALPINE);
+  await expect(from.getByLabel("이 단계의 Dockerfile 줄")).toHaveText(`FROM ${ALPINE}`);
+
+  // A step added goes before the start command.
+  await dlg.getByRole("button", { name: "+ 단계 더하기" }).click();
+  await dlg.getByRole("menuitem", { name: /환경 변수/ }).click();
+  const env = dlg.getByRole("listitem", { name: "4. 환경 변수" });
+  await env.getByLabel("이름=값", { exact: true }).fill("GREETING=안녕 하세요");
+  await expect(env.getByLabel("이 단계의 Dockerfile 줄")).toHaveText('ENV GREETING="안녕 하세요"');
+  await expect(dlg.getByRole("listitem", { name: "5. 시작 명령" })).toBeVisible();
+  const cmd = dlg.getByRole("listitem", { name: "5. 시작 명령" }).getByLabel("실행할 명령", { exact: true });
+  await expect(cmd).toHaveValue('sh -c "echo hello; ls -la"');
+  await cmd.fill('sh -c "echo $GREETING; ls /app"');
+  // Moved: the variable up above the folder.
+  await env.getByRole("button", { name: "위로" }).click();
+  await expect(dlg.getByRole("listitem", { name: "3. 환경 변수" })).toBeVisible();
+  await expect(dlg.getByTestId("df-warns")).toHaveCount(0);
+
+  // The text says the same; what is changed there shows on the cards.
+  await dlg.getByRole("tab", { name: "Dockerfile 글" }).click();
+  const text = dlg.getByLabel("새 Dockerfile 내용");
+  const written = await text.inputValue();
+  expect(written).toContain(`FROM ${ALPINE}\nWORKDIR /app`);
+  expect(written).toMatch(/ENV GREETING="안녕 하세요"\n+(# .*\n)?COPY \. \./);
+  expect(written).toContain('CMD ["sh", "-c", "echo $GREETING; ls /app"]');
+  expect(written).toContain("# 2) 내 폴더의 파일을 이미지 안으로 복사합니다.");
+  await text.fill(written.replace("WORKDIR /app", "WORKDIR /app\nEXPOSE 9000"));
+  await dlg.getByRole("tab", { name: "쉬운 편집" }).click();
+  await expect(dlg.getByRole("listitem", { name: "3. 포트 알리기" }).getByLabel("포트", { exact: true })).toHaveValue("9000");
+  // Without a FROM it says so.
+  await dlg.getByRole("listitem", { name: "1. 기반 이미지" }).getByRole("button", { name: "이 단계 빼기" }).click();
+  await expect(dlg.getByTestId("df-warns")).toContainText("기반 이미지");
+  await dlg.getByRole("tab", { name: "Dockerfile 글" }).click();
+  await text.fill(written);
+  await dlg.getByRole("tab", { name: "쉬운 편집" }).click();
+  await expect(cards).toHaveCount(5);
+
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page.getByTestId("dockerfile-ok")).toBeVisible();
+  expect(readFileSync(join(dir, "Dockerfile"), "utf8")).toBe(written);
+  await page.getByLabel("이미지 이름").fill("bfe2e-cards:1");
+  await page.locator("form.build-form button[type=submit]").click();
+  await expect(page.getByTestId("build-next")).toBeVisible({ timeout: 120_000 });
+  const out = sh(`docker run --rm bfe2e-cards:1`);
+  expect(out).toContain("안녕 하세요");
+  expect(out).toContain("hello.txt");
 });

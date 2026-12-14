@@ -1668,7 +1668,7 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 
 /* A window whose size is dragged by its lower right corner (the Dockerfile
    editors): the editor in it takes the room. */
-.dialog.wide.resizable { resize: both; overflow: auto; display: flex; flex-direction: column; width: min(760px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); min-width: 420px; min-height: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+.dialog.wide.resizable { resize: both; overflow: auto; display: flex; flex-direction: column; width: min(860px, calc(100vw - 32px)); height: min(820px, calc(100vh - 48px)); min-width: 420px; min-height: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
 .dialog.resizable > * { flex: none; }
 .dialog.resizable > .code-edit { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
 .dialog.resizable > .code-edit textarea.editor { flex: 1 1 auto; height: auto !important; min-height: 0 !important; resize: none; }
@@ -1677,3 +1677,35 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 }
 .bstate.ignore { margin-top: 8px; }
 .bstate.ignore:not(.ok) { background: var(--panel); }
+/* Dockerfile: cards or text */
+.df-edit { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.df-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.df-tabs > button { border-radius: 8px; padding: 5px 12px; }
+.df-tabs > button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.df-tabs > .sub { margin-left: 8px; }
+.df-gui { overflow: auto; min-height: 0; max-height: 52vh; padding: 2px 4px 4px 2px; }
+.df-warns { margin: 0 0 8px; padding: 8px 12px 8px 28px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 9%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); font-size: 13px; }
+.df-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.df-step { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 8px 12px 10px; background: var(--panel); }
+.df-step.k-from { border-left-color: var(--ok); }
+.df-step.k-cmd, .df-step.k-entrypoint { border-left-color: var(--warn); }
+.df-step.k-other { border-left-color: var(--line); }
+.df-head { display: flex; align-items: center; gap: 8px; }
+.df-head button.df-btn { padding: 1px 8px; min-width: 0; height: 24px; line-height: 1; font-size: 13px; border-radius: 6px; }
+.df-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); font-size: 12px; font-weight: 600; }
+.df-ins { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--accent); font-weight: 600; margin-left: 6px; }
+.df-step > .help { margin: 4px 0 6px; }
+.df-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 12px; }
+.df-field { display: grid; gap: 3px; font-size: 13px; }
+.df-field input, .df-field textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: 13px; width: 100%; }
+.df-field textarea { resize: vertical; white-space: pre; }
+.df-fields > .df-field:last-child, .df-step.k-run .df-field:first-child, .df-step.k-env .df-field:first-child, .df-step.k-other .df-field:first-child { grid-column: 1 / -1; }
+.df-line { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: var(--bg); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.df-add { margin-top: 10px; }
+.df-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-top: 8px; }
+.dialog.resizable > .df-edit { flex: 1 1 auto; min-height: 180px; }
+.dialog.resizable > .df-edit > .df-gui { flex: 1 1 auto; max-height: none; }
+.dialog.resizable > .df-edit > .code-edit { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+.dialog.resizable > .df-edit > .code-edit textarea.editor { flex: 1 1 auto; height: auto !important; min-height: 0 !important; resize: none; }
+.starter-list + .df-edit .code-edit textarea.editor { min-height: 150px; height: 24vh; }
+.dialog.resizable > .starter-list { max-height: 168px; overflow: auto; }
