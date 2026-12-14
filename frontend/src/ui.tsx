@@ -175,7 +175,8 @@ export function Menu({ items, label = "더보기" }: { items: MenuItem[]; label?
   );
 }
 
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+/** A window over the page. resizable: its size dragged by its lower right corner, a text editor in it filling it. */
+export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; resizable?: boolean }) {
   const overlay = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Of windows opened one over another, Escape closes only the one on top.
@@ -188,7 +189,7 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
   });
   return (
     <div className="overlay" ref={overlay} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className={"dialog" + (props.wide ? " wide" : "")} role="dialog" aria-modal="true" aria-label={props.title}>
+      <div className={"dialog" + (props.wide ? " wide" : "") + (props.resizable ? " resizable" : "")} role="dialog" aria-modal="true" aria-label={props.title}>
         <h2>{props.title}</h2>
         {props.children}
       </div>

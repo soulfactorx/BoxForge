@@ -61,3 +61,27 @@ func TestBuildFolder(t *testing.T) {
 		t.Errorf("a missing Dockerfile read as there: %+v", got)
 	}
 }
+
+func TestDockerIgnore(t *testing.T) {
+	a := &App{}
+	dir := t.TempDir()
+	// None yet: empty, no error.
+	if text, err := a.DockerIgnore(dir); err != nil || text != "" {
+		t.Fatalf("no file: %q %v", text, err)
+	}
+	if err := a.SaveDockerIgnore(dir, ".git\nnode_modules\n"); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := a.DockerIgnore(dir); err != nil || text != ".git\nnode_modules\n" {
+		t.Fatalf("after save: %q %v", text, err)
+	}
+	if info := a.BuildFolder(dir, ""); !info.Ignore {
+		t.Fatal("the folder should say it has a .dockerignore")
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".dockerignore.boxforge-tmp")); !os.IsNotExist(err) {
+		t.Fatal("the temporary file was left behind")
+	}
+	if err := a.SaveDockerIgnore(filepath.Join(dir, "nope"), "x"); err == nil {
+		t.Fatal("a missing folder should be refused")
+	}
+}

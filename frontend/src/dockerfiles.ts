@@ -196,12 +196,48 @@ export function nameFromFolder(path: string): string {
 /** A build's error in plain words, with what to do; "" when there is nothing to add. */
 export function buildHint(error: string, lines: string[]): string {
   const all = error + "\n" + lines.slice(-80).join("\n");
-  if (/no Dockerfile|Dockerfile: no such file|failed to read dockerfile/i.test(all)) return "폴더에 Dockerfile이 없습니다. 위의 ② 단계에서 \"Dockerfile 만들기\"로 만드세요.";
-  if (/pull access denied|not found: manifest unknown|manifest for .* not found|repository does not exist/i.test(all)) return "FROM에 적은 기반 이미지를 받지 못했습니다. 이미지 이름과 태그가 맞는지(오타, 없는 버전) 확인하세요.";
-  if (/(COPY|ADD) failed|failed to compute cache key|"\/[^"]*": not found/i.test(all)) return "COPY할 파일을 폴더에서 찾지 못했습니다. 파일 이름과 위치가 Dockerfile과 맞는지, .dockerignore에서 빼지 않았는지 확인하세요. 경로는 고른 폴더를 기준으로 적습니다.";
+  if (/no Dockerfile|Dockerfile: no such file|failed to read dockerfile/i.test(all)) return '폴더에 Dockerfile이 없습니다. 위의 ② 단계에서 "Dockerfile 만들기"로 만드세요.';
+  if (/pull access denied|not found: manifest unknown|manifest for .* not found|repository does not exist/i.test(all))
+    return "FROM에 적은 기반 이미지를 받지 못했습니다. 이미지 이름과 태그가 맞는지(오타, 없는 버전) 확인하세요.";
+  if (/(COPY|ADD) failed|failed to compute cache key|"\/[^"]*": not found/i.test(all))
+    return "COPY할 파일을 폴더에서 찾지 못했습니다. 파일 이름과 위치가 Dockerfile과 맞는지, .dockerignore에서 빼지 않았는지 확인하세요. 경로는 고른 폴더를 기준으로 적습니다.";
   if (/did not complete successfully|returned a non-zero code/i.test(all)) return "Dockerfile의 RUN 명령이 실패했습니다. 아래 단계 중 실패로 표시된 것을 눌러 그 명령의 출력을 보세요.";
   if (/invalid reference format|invalid tag/i.test(all)) return "이미지 이름에 쓸 수 없는 글자가 있습니다. 영어 소문자 · 숫자 · - · _ · . 만 쓰고, 버전은 :1.0처럼 뒤에 붙입니다.";
   if (/unable to prepare context|path .* not found|no such file or directory/i.test(all)) return "고른 폴더를 찾지 못했습니다. 폴더 경로가 맞는지 확인하세요.";
   if (/Cannot connect to the Docker daemon|error during connect/i.test(all)) return "엔진에 연결하지 못했습니다. 왼쪽 아래 엔진이 실행 중인지 확인하세요.";
   return "";
+}
+
+/**
+ * A starting .dockerignore: what a build should not send to Docker. Files
+ * kept out make the build faster and keep secrets out of the image.
+ */
+export function ignoreStarter(f: BuildFolderInfo | null): string {
+  const kind = f?.kind ?? "";
+  const lines = [
+    c(".dockerignore: 빌드할 때 Docker에 보내지 않을 파일과 폴더입니다."),
+    c('한 줄에 하나씩 적습니다. * 는 아무 글자, ** 는 아무 폴더, 앞의 ! 는 "그래도 넣기"입니다.'),
+    "",
+    c("버전 관리와 편집기 파일"),
+    ".git",
+    ".gitignore",
+    ".idea",
+    ".vscode",
+    "",
+    c("비밀 값: 이미지에 들어가면 누구나 꺼내 볼 수 있습니다."),
+    ".env",
+    "*.pem",
+    "",
+    c("기록과 임시 파일"),
+    "*.log",
+    "tmp/",
+    "",
+  ];
+  if (kind === "node") lines.push(c("Node.js: 이미지 안에서 npm install로 다시 받습니다."), "node_modules", "npm-debug.log*", "");
+  if (kind === "python") lines.push(c("Python: 이미지 안에서 다시 만듭니다."), "__pycache__", "*.pyc", ".venv", "venv", "");
+  if (kind === "maven") lines.push(c("Maven: 이미지 안에서 다시 빌드합니다."), "target", "");
+  if (kind === "gradle") lines.push(c("Gradle: 이미지 안에서 다시 빌드합니다."), ".gradle", "build", "");
+  if (kind === "go") lines.push(c("Go: 이미지 안에서 다시 빌드합니다."), "bin", "");
+  lines.push(c("Dockerfile 자신은 보내지 않아도 빌드됩니다."), "Dockerfile*", ".dockerignore", "");
+  return lines.join("\n");
 }

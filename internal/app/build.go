@@ -157,7 +157,39 @@ func (a *App) SaveDockerfile(contextDir, dockerfile, text string) error {
 	if st, err := os.Stat(contextDir); err != nil || !st.IsDir() {
 		return fmt.Errorf("%s is not a folder on this PC", contextDir)
 	}
-	file := dockerfilePath(contextDir, strings.TrimSpace(dockerfile))
+	return writeText(dockerfilePath(contextDir, strings.TrimSpace(dockerfile)), text)
+}
+
+// DockerIgnore returns the text of the folder's .dockerignore, "" when it
+// has none.
+func (a *App) DockerIgnore(contextDir string) (string, error) {
+	file := filepath.Join(strings.TrimSpace(contextDir), ".dockerignore")
+	st, err := os.Stat(file)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if st.IsDir() || st.Size() > dockerfileLimit {
+		return "", fmt.Errorf("%s can't be opened as a .dockerignore", file)
+	}
+	b, err := os.ReadFile(file)
+	return string(b), err
+}
+
+// SaveDockerIgnore writes the folder's .dockerignore, creating it when the
+// folder has none yet.
+func (a *App) SaveDockerIgnore(contextDir, text string) error {
+	contextDir = strings.TrimSpace(contextDir)
+	if st, err := os.Stat(contextDir); err != nil || !st.IsDir() {
+		return fmt.Errorf("%s is not a folder on this PC", contextDir)
+	}
+	return writeText(filepath.Join(contextDir, ".dockerignore"), text)
+}
+
+// writeText writes a text file, keeping its permissions when it is there.
+func writeText(file, text string) error {
 	mode := os.FileMode(0o644)
 	if st, err := os.Stat(file); err == nil {
 		if st.IsDir() {

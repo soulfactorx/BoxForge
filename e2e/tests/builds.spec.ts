@@ -35,6 +35,27 @@ test("a first build, step by step: a folder, a Dockerfile made for it, a name, t
   const text = dlg.getByLabel("새 Dockerfile 내용");
   await expect(text).toHaveValue(/COPY server\.jar app\.jar/);
   await expect(text).toHaveValue(/# 1\) 기반 이미지/);
+  // In colour: instructions, comments, the JSON form's strings.
+  const under = dlg.locator(".code-under");
+  await expect(under.locator(".d-ins", { hasText: /^FROM$/ }).first()).toBeVisible();
+  await expect(under.locator(".d-ins", { hasText: /^COPY$/ }).first()).toBeVisible();
+  await expect(under.locator(".y-com").first()).toContainText("#");
+  await expect(under.locator(".y-str", { hasText: '"app.jar"' }).first()).toBeAttached();
+  // Its size is dragged by its lower right corner; the editor takes the room.
+  const before = (await dlg.boundingBox())!;
+  const tall = (await text.boundingBox())!.height;
+  await page.mouse.move(before.x + before.width - 3, before.y + before.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(before.x + before.width - 3 + 120, before.y + before.height - 3 + 30, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await dlg.boundingBox())!.width).toBeGreaterThan(before.width + 60);
+  // (It stays in the middle: its corner is where it is now.)
+  const now = (await dlg.boundingBox())!;
+  await page.mouse.move(now.x + now.width - 3, now.y + now.height - 3);
+  await page.mouse.down();
+  await page.mouse.move(now.x + now.width - 3, now.y + now.height - 3 - 200, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await text.boundingBox())!.height).toBeLessThan(tall - 20);
   // Here only a mirror of Docker Hub is reached: the blank example, from it.
   await dlg.getByRole("radio", { name: /빈 예시/ }).click();
   await expect(text).toHaveValue(/FROM alpine:3/);
@@ -74,4 +95,54 @@ test("a failed build says in plain words what went wrong", async ({ page }) => {
   await page.locator("form.build-form button[type=submit]").click();
   await expect(page.getByTestId("build-hint")).toContainText("COPY할 파일을 폴더에서 찾지 못했습니다", { timeout: 120_000 });
   expect(existsSync(join(dir, "Dockerfile"))).toBe(true);
+});
+
+test(".dockerignore: made to fit the project, edited, and what it lists stays out of the image", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-ignore-"));
+  writeFileSync(join(dir, "Dockerfile"), `FROM ${ALPINE}\nCOPY . /app\n`);
+  writeFileSync(join(dir, "package.json"), `{"name":"x"}`);
+  writeFileSync(join(dir, "keep.txt"), "keep");
+  writeFileSync(join(dir, "secret.txt"), "secret");
+  writeFileSync(join(dir, ".env"), "KEY=1");
+  sh(`mkdir -p ${dir}/node_modules && echo x > ${dir}/node_modules/x.js`);
+  await open(page);
+  await go(page, "builds");
+  const newBuild = page.getByRole("button", { name: "새 빌드" });
+  if (await newBuild.isEnabled()) await newBuild.click();
+  await page.getByLabel("빌드할 폴더").fill(dir);
+
+  // None yet: it is optional, and the one offered fits a Node.js project.
+  const missing = page.getByTestId("dockerignore-missing");
+  await expect(missing).toContainText(".dockerignore가 없습니다(선택).");
+  await missing.getByRole("button", { name: ".dockerignore 만들기" }).click();
+  const dlg = page.getByRole("dialog", { name: "새 .dockerignore" });
+  const text = dlg.getByLabel(".dockerignore 내용");
+  await expect(text).toHaveValue(/^node_modules$/m);
+  await expect(text).toHaveValue(/^\.env$/m);
+  await expect(dlg.locator(".code-under .y-com").first()).toContainText("#");
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page.getByTestId("dockerignore-ok")).toBeVisible();
+  expect(readFileSync(join(dir, ".dockerignore"), "utf8")).toMatch(/^node_modules$/m);
+  await expect(page.getByTestId("cli")).toContainText("# .dockerignore 만들기");
+
+  // Edited: one more line, saved over it.
+  await page.getByTestId("dockerignore-ok").getByRole("button", { name: "보기·편집" }).click();
+  const edit = page.getByRole("dialog", { name: ".dockerignore" });
+  const save = edit.getByRole("button", { name: "저장", exact: true });
+  await expect(save).toBeDisabled();
+  const area = edit.getByLabel(".dockerignore 내용");
+  await area.fill((await area.inputValue()) + "secret.txt\n");
+  await save.click();
+  await expect(edit).toBeHidden();
+  expect(readFileSync(join(dir, ".dockerignore"), "utf8")).toMatch(/^secret\.txt$/m);
+
+  // Built: what it lists is not in the image.
+  await page.getByLabel("이미지 이름").fill("bfe2e-ignore:1");
+  await page.locator("form.build-form button[type=submit]").click();
+  await expect(page.getByTestId("build-next")).toBeVisible({ timeout: 120_000 });
+  const files = sh(`docker run --rm bfe2e-ignore:1 ls -A /app`).split(/\s+/);
+  expect(files).toContain("keep.txt");
+  expect(files).not.toContain("secret.txt");
+  expect(files).not.toContain(".env");
+  expect(files).not.toContain("node_modules");
 });

@@ -1609,8 +1609,7 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .starter-list { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
 .starter { min-width: 0; padding: 7px 10px; }
 .starter .sub { white-space: normal; overflow-wrap: anywhere; font-size: 12px; line-height: 1.35; }
-.starter-list + textarea.editor { min-height: 0; height: 34vh; }
-.starter-list + textarea.editor { height: 24vh; min-height: 150px; }
+.starter-list + textarea.editor, .starter-list + .code-edit textarea.editor { min-height: 0; height: 24vh; min-height: 150px; }
 .starter strong { flex-wrap: wrap; }
 /* Containers: the kind of container and the search, in a row above the list. */
 .list-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; }
@@ -1663,3 +1662,18 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 .alert.ok { border-color: #2f9e5b; }
 .alert.ok .alert-body > span:first-of-type { color: #2f9e5b; font-weight: 600; }
 .alert .alert-body:disabled { cursor: default; opacity: 1; }
+
+/* A Dockerfile's instructions (FROM, RUN, COPY…). */
+.d-ins { color: var(--accent); font-weight: 600; }
+
+/* A window whose size is dragged by its lower right corner (the Dockerfile
+   editors): the editor in it takes the room. */
+.dialog.wide.resizable { resize: both; overflow: auto; display: flex; flex-direction: column; width: min(760px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); min-width: 420px; min-height: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
+.dialog.resizable > * { flex: none; }
+.dialog.resizable > .code-edit { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
+.dialog.resizable > .code-edit textarea.editor { flex: 1 1 auto; height: auto !important; min-height: 0 !important; resize: none; }
+@media (max-width: 760px) {
+  .dialog.wide.resizable { resize: none; height: auto; min-width: 0; }
+}
+.bstate.ignore { margin-top: 8px; }
+.bstate.ignore:not(.ok) { background: var(--panel); }

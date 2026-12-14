@@ -1,7 +1,8 @@
+import { CodeEditor } from "./CodeEditor";
 import { pick } from "./PathPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, on, type Run } from "./bridge";
-import { BuildFolderInfo, buildHint, fitting, nameFromFolder, starters } from "./dockerfiles";
+import { BuildFolderInfo, buildHint, fitting, ignoreStarter, nameFromFolder, starters } from "./dockerfiles";
 import { shq } from "./format";
 import { Dialog, Note } from "./ui";
 
@@ -98,6 +99,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
   const [editor, setEditor] = useState<{ text: string; original: string; isNew: boolean } | null>(null);
   const [info, setInfo] = useState<BuildFolderInfo | null>(null);
   const [looked, setLooked] = useState(0);
+  const [ignoring, setIgnoring] = useState<{ text: string; original: string; isNew: boolean } | null>(null);
   const [making, setMaking] = useState<{ kind: string; text: string } | null>(null);
   const [note, setNote] = useState("");
   const [pruning, setPruning] = useState(false);
@@ -109,13 +111,16 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
 
   useEffect(() => {
     call<string>("DockerCLI").then(setCli, (e) => setMissing(e.message));
-    call<string>("Setting", "build.presets").then((raw) => {
-      try {
-        setPresets(JSON.parse(raw || "[]"));
-      } catch {
-        // An unreadable list is the same as none.
-      }
-    }, () => {});
+    call<string>("Setting", "build.presets").then(
+      (raw) => {
+        try {
+          setPresets(JSON.parse(raw || "[]"));
+        } catch {
+          // An unreadable list is the same as none.
+        }
+      },
+      () => {},
+    );
   }, []);
 
   const keep = (list: Preset[]) => {
@@ -188,7 +193,10 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
   const noFolder = context.trim() !== "" && info !== null && !info.folder;
   const blocked = !context.trim() ? "먼저 ① 폴더를 고르세요." : noFolder ? "① 폴더를 찾지 못했습니다." : noDockerfile ? "② Dockerfile이 아직 없습니다." : badName ? "③ 이미지 이름을 고치세요." : "";
 
-  const argList = args.split("\n").map((l) => l.trim()).filter((l) => l.includes("="));
+  const argList = args
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.includes("="));
   const command = [
     "docker build",
     tag.trim() && `-t ${shq(tag.trim())}`,
@@ -245,7 +253,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
       setEditor({ text, original: text, isNew: false });
     } catch {
       // None yet: start one, which Save creates.
-      const text = "FROM alpine:3\n\n# 이미지에 넣을 파일과 실행할 명령을 적습니다.\nCMD [\"echo\", \"hello\"]\n";
+      const text = 'FROM alpine:3\n\n# 이미지에 넣을 파일과 실행할 명령을 적습니다.\nCMD ["echo", "hello"]\n';
       setEditor({ text, original: "", isNew: true });
     }
   };
@@ -260,6 +268,28 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
     }
   };
 
+  // The folder's .dockerignore: what the build leaves out.
+  const editIgnore = async () => {
+    setNote("");
+    try {
+      const text = await call<string>("DockerIgnore", context);
+      if (text || info?.ignore) setIgnoring({ text, original: text, isNew: false });
+      else setIgnoring({ text: ignoreStarter(info), original: "", isNew: true });
+    } catch (e: any) {
+      setNote(e.message);
+    }
+  };
+
+  const saveIgnore = async () => {
+    if (!ignoring) return;
+    const { text, isNew } = ignoring;
+    setIgnoring(null);
+    if (await run(`# .dockerignore ${isNew ? "만들기" : "저장"}`, () => call("SaveDockerIgnore", context, text))) {
+      setNote(isNew ? ".dockerignore를 만들었습니다. 다음 빌드부터 적힌 파일은 Docker에 보내지 않습니다." : ".dockerignore를 저장했습니다.");
+      setLooked((n) => n + 1);
+    }
+  };
+
   const startMaking = () => {
     const s0 = fitting(info);
     setMaking({ kind: s0.kind, text: s0.text(info ?? ({} as BuildFolderInfo)) });
@@ -270,7 +300,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
     const text = making.text;
     setMaking(null);
     if (await run(`# ${dockerfile.trim() || "Dockerfile"} 만들기`, () => call("SaveDockerfile", context, dockerfile, text))) {
-      setNote("Dockerfile을 만들었습니다. 필요하면 \"보기·편집\"으로 고친 뒤 ③ 이름을 정하고 빌드하세요.");
+      setNote('Dockerfile을 만들었습니다. 필요하면 "보기·편집"으로 고친 뒤 ③ 이름을 정하고 빌드하세요.');
       setLooked((n) => n + 1);
       if (!tag.trim()) setTag(nameFromFolder(context));
     }
@@ -295,8 +325,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
         </button>
       </header>
       <p className="lead">
-        빌드는 내 폴더의 파일과 <code>Dockerfile</code>(만드는 순서를 적은 파일)로 이미지를 만드는 일입니다. 만든 이미지는 이미지 화면에
-        나타나고, 바로 컨테이너로 실행할 수 있습니다.
+        빌드는 내 폴더의 파일과 <code>Dockerfile</code>(만드는 순서를 적은 파일)로 이미지를 만드는 일입니다. 만든 이미지는 이미지 화면에 나타나고, 바로 컨테이너로 실행할 수 있습니다.
       </p>
       {missing && (
         <div className="banner" role="alert">
@@ -383,11 +412,28 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
                   <span>
                     <strong>이 폴더에는 Dockerfile이 없습니다.</strong>
                     <span className="sub">
-                      {info.kind ? `폴더를 살펴보니 ${fitting(info).title} 프로젝트로 보입니다. 그에 맞는 Dockerfile을 만들어 드립니다.` : "프로젝트 종류에 맞는 예시를 골라 Dockerfile을 만들 수 있습니다."}
+                      {info.kind
+                        ? `폴더를 살펴보니 ${fitting(info).title} 프로젝트로 보입니다. 그에 맞는 Dockerfile을 만들어 드립니다.`
+                        : "프로젝트 종류에 맞는 예시를 골라 Dockerfile을 만들 수 있습니다."}
                     </span>
                   </span>
                   <button type="button" className="primary" onClick={startMaking}>
                     Dockerfile 만들기
+                  </button>
+                </div>
+              )}
+              {info?.folder && (
+                <div className={"bstate ignore" + (info.ignore ? " ok" : "")} data-testid={info.ignore ? "dockerignore-ok" : "dockerignore-missing"}>
+                  <span>
+                    <strong>{info.ignore ? ".dockerignore가 있습니다." : ".dockerignore가 없습니다(선택)."}</strong>
+                    <span className="sub">
+                      {info.ignore
+                        ? "빌드할 때 여기 적힌 파일과 폴더는 Docker에 보내지 않습니다."
+                        : "빌드할 때 보내지 않을 파일(.git, node_modules, 비밀 값 등)을 적어 두면 빌드가 빨라지고 이미지에 엉뚱한 파일이 들어가지 않습니다."}
+                    </span>
+                  </span>
+                  <button type="button" onClick={editIgnore}>
+                    {info.ignore ? "보기·편집" : ".dockerignore 만들기"}
                   </button>
                 </div>
               )}
@@ -490,7 +536,8 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
               <span>
                 <strong>{current.tag ? `이미지 ${current.tag}을(를) 만들었습니다.` : "이름 없는 이미지를 만들었습니다."}</strong>
                 <span className="sub">
-                  다음 단계: 이 이미지로 컨테이너를 실행하세요. 프로그램이 웹 서버라면 실행 창의 "포트" 칸에서 Dockerfile의 EXPOSE 포트를 PC의 포트에 이어 주면 브라우저로 열 수 있습니다. 만든 이미지는 이미지 화면에도 있습니다.
+                  다음 단계: 이 이미지로 컨테이너를 실행하세요. 프로그램이 웹 서버라면 실행 창의 "포트" 칸에서 Dockerfile의 EXPOSE 포트를 PC의 포트에 이어 주면 브라우저로 열 수 있습니다. 만든 이미지는
+                  이미지 화면에도 있습니다.
                 </span>
               </span>
               {current.tag && (
@@ -550,9 +597,9 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
       )}
 
       {editor && (
-        <Dialog title={editor.isNew ? "새 Dockerfile" : dockerfile.trim() || "Dockerfile"} onClose={() => setEditor(null)} wide>
+        <Dialog title={editor.isNew ? "새 Dockerfile" : dockerfile.trim() || "Dockerfile"} onClose={() => setEditor(null)} wide resizable>
           {editor.isNew && <p className="muted">이 폴더에는 아직 Dockerfile이 없습니다. 아래는 시작용 예시이고, 저장하면 파일이 만들어집니다.</p>}
-          <textarea className="editor" aria-label="Dockerfile 내용" spellCheck={false} value={editor.text} onChange={(e) => setEditor({ ...editor, text: e.target.value })} />
+          <CodeEditor lang="dockerfile" className="editor" aria-label="Dockerfile 내용" value={editor.text} onChange={(text) => setEditor({ ...editor, text })} />
           <div className="dialog-actions">
             <button onClick={() => setEditor(null)}>닫기</button>
             <button className="primary" disabled={editor.text === editor.original} onClick={save}>
@@ -562,8 +609,28 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
         </Dialog>
       )}
 
+      {ignoring && (
+        <Dialog title={ignoring.isNew ? "새 .dockerignore" : ".dockerignore"} onClose={() => setIgnoring(null)} wide resizable>
+          <p className="muted">
+            {ignoring.isNew
+              ? "이 폴더에는 아직 .dockerignore가 없습니다. 아래는 프로젝트에 맞춘 예시이고, 만들면 파일이 생깁니다. 필요 없는 줄은 지우고 더할 것은 적으세요."
+              : '한 줄에 하나씩, 빌드할 때 보내지 않을 파일이나 폴더를 적습니다. # 로 시작하면 설명, 앞에 ! 를 붙이면 "그래도 넣기"입니다.'}
+          </p>
+          <CodeEditor lang="ignore" className="editor" aria-label=".dockerignore 내용" value={ignoring.text} onChange={(text) => setIgnoring({ ...ignoring, text })} />
+          <p className="muted sub">{`저장할 곳: ${context.trim().replace(/[\\/]+$/, "")}${context.includes("\\") ? "\\" : "/"}.dockerignore`}</p>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => setIgnoring(null)}>
+              닫기
+            </button>
+            <button type="button" className="primary" disabled={!ignoring.isNew && ignoring.text === ignoring.original} onClick={saveIgnore}>
+              {ignoring.isNew ? "만들기" : "저장"}
+            </button>
+          </div>
+        </Dialog>
+      )}
+
       {making && (
-        <Dialog title="Dockerfile 만들기" onClose={() => setMaking(null)} wide>
+        <Dialog title="Dockerfile 만들기" onClose={() => setMaking(null)} wide resizable>
           <p className="muted">프로젝트 종류를 고르면 그에 맞는 Dockerfile 예시가 채워집니다. 줄마다 설명이 있으니 읽어 보고 필요하면 고친 뒤 만드세요.</p>
           <div className="starter-list" role="radiogroup" aria-label="프로젝트 종류">
             {starters.map((st) => (
@@ -583,7 +650,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
               </button>
             ))}
           </div>
-          <textarea className="editor" aria-label="새 Dockerfile 내용" spellCheck={false} value={making.text} onChange={(e) => setMaking({ ...making, text: e.target.value })} />
+          <CodeEditor lang="dockerfile" className="editor" aria-label="새 Dockerfile 내용" value={making.text} onChange={(text) => setMaking({ ...making, text })} />
           <p className="muted sub">{`저장할 곳: ${info?.dockerfile ?? ""}`}</p>
           <div className="dialog-actions">
             <button type="button" onClick={() => setMaking(null)}>
@@ -620,10 +687,7 @@ export default function Builds({ run, onRun }: { run: Run; onRun: (image: string
 
       {pruning && (
         <Dialog title="빌드 캐시 지우기" onClose={() => setPruning(false)}>
-          <p>
-            빌드를 빠르게 하려고 저장해 둔 중간 결과를 지웁니다. 디스크 공간이 늘지만, 다음 빌드는 처음부터 다시 하므로 오래 걸립니다. 이미
-            만든 이미지는 그대로입니다.
-          </p>
+          <p>빌드를 빠르게 하려고 저장해 둔 중간 결과를 지웁니다. 디스크 공간이 늘지만, 다음 빌드는 처음부터 다시 하므로 오래 걸립니다. 이미 만든 이미지는 그대로입니다.</p>
           <div className="dialog-actions">
             <button onClick={() => setPruning(false)}>취소</button>
             <button className="danger solid" onClick={prune}>

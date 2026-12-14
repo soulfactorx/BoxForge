@@ -1,40 +1,42 @@
 import { forwardRef, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 /**
- * A text box for YAML (Compose files, Kubernetes objects) with its parts in
- * colour. The text is still a plain textarea, written in as before; the
- * colours are a copy drawn under it, kept at the same place as it scrolls.
+ * A text box for YAML (Compose files, Kubernetes objects) or a Dockerfile
+ * with its parts in colour. The text is still a plain textarea, written in
+ * as before; the colours are a copy drawn under it, kept at the same place
+ * as it scrolls.
  */
-export const CodeEditor = forwardRef<HTMLTextAreaElement, Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & { value: string; onChange: (text: string) => void }>(
-  function CodeEditor({ value, onChange, className, onScroll, ...rest }, ref) {
-    const under = useRef<HTMLPreElement>(null);
-    const coloured = useMemo(() => highlightYaml(value), [value]);
-    return (
-      <div className="code-edit">
-        <pre className={"code-under " + (className ?? "")} ref={under} aria-hidden="true">
-          {coloured}
-          {"\n\n"}
-        </pre>
-        <textarea
-          {...rest}
-          ref={ref}
-          className={className}
-          wrap="off"
-          spellCheck={false}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onScroll={(e) => {
-            if (under.current) {
-              under.current.scrollTop = e.currentTarget.scrollTop;
-              under.current.scrollLeft = e.currentTarget.scrollLeft;
-            }
-            onScroll?.(e);
-          }}
-        />
-      </div>
-    );
-  },
-);
+export const CodeEditor = forwardRef<
+  HTMLTextAreaElement,
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & { value: string; onChange: (text: string) => void; lang?: "yaml" | "dockerfile" | "ignore" }
+>(function CodeEditor({ value, onChange, className, onScroll, lang = "yaml", ...rest }, ref) {
+  const under = useRef<HTMLPreElement>(null);
+  const coloured = useMemo(() => (lang === "dockerfile" ? highlightDockerfile(value) : lang === "ignore" ? highlightIgnore(value) : highlightYaml(value)), [value, lang]);
+  return (
+    <div className="code-edit">
+      <pre className={"code-under " + (className ?? "")} ref={under} aria-hidden="true">
+        {coloured}
+        {"\n\n"}
+      </pre>
+      <textarea
+        {...rest}
+        ref={ref}
+        className={className}
+        wrap="off"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onScroll={(e) => {
+          if (under.current) {
+            under.current.scrollTop = e.currentTarget.scrollTop;
+            under.current.scrollLeft = e.currentTarget.scrollLeft;
+          }
+          onScroll?.(e);
+        }}
+      />
+    </div>
+  );
+});
 
 const literal = /^(true|false|yes|no|on|off|null|~|-?\d[\d_]*(\.\d+)?([eE][-+]?\d+)?|0x[\da-fA-F]+|0o[0-7]+)$/i;
 
@@ -71,12 +73,27 @@ function valueParts(text: string, key: string): ReactNode[] {
   else if (literal.test(t)) cls = "y-lit";
   else if (/^[&*!]\S*$/.test(t)) cls = "y-anchor";
   else if (/^[|>][-+]?\d*$/.test(t)) cls = "y-punct";
-  if (cls) out.push(<span key={key} className={cls}>{t}</span>);
+  if (cls)
+    out.push(
+      <span key={key} className={cls}>
+        {t}
+      </span>,
+    );
   else {
     // Plain words; the ${…} Compose fills in stand out.
     t.split(/(\$\{[^}]*\}|\$[A-Za-z_]\w*)/).forEach((part, i) => {
       if (!part) return;
-      out.push(part.startsWith("$") ? <span key={key + i} className="y-var">{part}</span> : <span key={key + i} className="y-val">{part}</span>);
+      out.push(
+        part.startsWith("$") ? (
+          <span key={key + i} className="y-var">
+            {part}
+          </span>
+        ) : (
+          <span key={key + i} className="y-val">
+            {part}
+          </span>
+        ),
+      );
     });
   }
   out.push(tail);
@@ -89,14 +106,30 @@ function flowParts(t: string, key: string): ReactNode[] {
   t.split(/("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?|[[\]{},]|:\s)/).forEach((part, i) => {
     if (!part) return;
     const k = `${key}f${i}`;
-    if (/^["']/.test(part)) out.push(<span key={k} className="y-str">{part}</span>);
-    else if (/^([[\]{},]|:\s)$/.test(part)) out.push(<span key={k} className="y-punct">{part}</span>);
+    if (/^["']/.test(part))
+      out.push(
+        <span key={k} className="y-str">
+          {part}
+        </span>,
+      );
+    else if (/^([[\]{},]|:\s)$/.test(part))
+      out.push(
+        <span key={k} className="y-punct">
+          {part}
+        </span>,
+      );
     else {
       const w = part.trim();
       if (!w) out.push(part);
       else {
         const lead = part.slice(0, part.indexOf(w[0]));
-        out.push(lead, <span key={k} className={literal.test(w) ? "y-lit" : "y-val"}>{w}</span>, part.slice(lead.length + w.length));
+        out.push(
+          lead,
+          <span key={k} className={literal.test(w) ? "y-lit" : "y-val"}>
+            {w}
+          </span>,
+          part.slice(lead.length + w.length),
+        );
       }
     }
   });
@@ -112,7 +145,11 @@ export function highlightYaml(text: string): ReactNode[] {
     const indent = line.length - line.trimStart().length;
     if (block >= 0) {
       if (line.trim() === "" || indent > block) {
-        out.push(<span key={n} className="y-str">{line}</span>);
+        out.push(
+          <span key={n} className="y-str">
+            {line}
+          </span>,
+        );
         return;
       }
       block = -1;
@@ -121,27 +158,184 @@ export function highlightYaml(text: string): ReactNode[] {
     const c = commentAt(line);
     const body = c >= 0 ? line.slice(0, c) : line;
     const comment = c >= 0 ? line.slice(c) : "";
-    if (/^(---|\.\.\.)\s*$/.test(body)) out.push(<span key={k + "d"} className="y-punct">{body}</span>);
+    if (/^(---|\.\.\.)\s*$/.test(body))
+      out.push(
+        <span key={k + "d"} className="y-punct">
+          {body}
+        </span>,
+      );
     else {
       // "  - key: value", "key: value", "- value"
       const m = /^(\s*)((?:-\s+)*)((?:"[^"]*"|'[^']*'|[^\s#'"\-][^:#]*?|-[^\s:#][^:#]*?)\s*)(:)(\s.*|$)/.exec(body);
       if (m) {
         const [, sp, dash, key, colon, rest] = m;
         out.push(sp);
-        if (dash) out.push(<span key={k + "-"} className="y-punct">{dash}</span>);
-        out.push(<span key={k + "k"} className="y-key">{key}</span>);
-        out.push(<span key={k + ":"} className="y-punct">{colon}</span>);
+        if (dash)
+          out.push(
+            <span key={k + "-"} className="y-punct">
+              {dash}
+            </span>,
+          );
+        out.push(
+          <span key={k + "k"} className="y-key">
+            {key}
+          </span>,
+        );
+        out.push(
+          <span key={k + ":"} className="y-punct">
+            {colon}
+          </span>,
+        );
         out.push(...valueParts(rest, k + "v"));
         if (/^\s*[|>][-+]?\d*\s*$/.test(rest)) block = indent + dash.length;
       } else {
         const d = /^(\s*)((?:-\s+|-$)+)(.*)$/.exec(body);
         if (d) {
-          out.push(d[1], <span key={k + "-"} className="y-punct">{d[2]}</span>, ...valueParts(d[3], k + "v"));
+          out.push(
+            d[1],
+            <span key={k + "-"} className="y-punct">
+              {d[2]}
+            </span>,
+            ...valueParts(d[3], k + "v"),
+          );
           if (/^\s*[|>][-+]?\d*\s*$/.test(d[3])) block = indent;
         } else out.push(...valueParts(body, k + "v"));
       }
     }
-    if (comment) out.push(<span key={k + "#"} className="y-com">{comment}</span>);
+    if (comment)
+      out.push(
+        <span key={k + "#"} className="y-com">
+          {comment}
+        </span>,
+      );
+  });
+  return out;
+}
+
+// The instructions of a Dockerfile (MAINTAINER is old, still read).
+const instruction = /^(\s*)(FROM|RUN|CMD|LABEL|EXPOSE|ENV|ADD|COPY|ENTRYPOINT|VOLUME|USER|WORKDIR|ARG|ONBUILD|STOPSIGNAL|HEALTHCHECK|SHELL|MAINTAINER)(?=\s|$)/i;
+
+/** What follows an instruction: flags, strings, $VARIABLES, numbers, "AS name", &&, a closing \\. */
+function dockerArgs(text: string, key: string, first: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  // The JSON form: CMD ["java", "-jar", "app.jar"]
+  const t = text.trim();
+  if (/^\[/.test(t) && /\]\s*\\?$/.test(t)) {
+    const lead = text.slice(0, text.indexOf("["));
+    return [lead, ...flowParts(text.slice(lead.length), key)];
+  }
+  text.split(/("(?:[^"\\]|\\.)*"?|'[^']*'?|\$\{[^}]*\}|\$[A-Za-z_]\w*|--[\w-]+(?:=\S*)?|&&|\|\||\\$|\s+)/).forEach((part, i) => {
+    if (!part) return;
+    const k = `${key}a${i}`;
+    if (/^\s+$/.test(part)) out.push(part);
+    else if (/^["']/.test(part))
+      out.push(
+        <span key={k} className="y-str">
+          {part}
+        </span>,
+      );
+    else if (part.startsWith("$"))
+      out.push(
+        <span key={k} className="y-var">
+          {part}
+        </span>,
+      );
+    else if (part.startsWith("--"))
+      out.push(
+        <span key={k} className="y-anchor">
+          {part}
+        </span>,
+      );
+    else if (/^(&&|\|\||\\)$/.test(part))
+      out.push(
+        <span key={k} className="y-punct">
+          {part}
+        </span>,
+      );
+    else if (first === "FROM" && /^as$/i.test(part))
+      out.push(
+        <span key={k} className="y-key">
+          {part}
+        </span>,
+      );
+    else if (/^\d+(\/(tcp|udp))?$/.test(part))
+      out.push(
+        <span key={k} className="y-lit">
+          {part}
+        </span>,
+      );
+    else out.push(part);
+  });
+  return out;
+}
+
+/** A Dockerfile as React nodes: instructions, comments, and what each says. */
+export function highlightDockerfile(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let goesOn = false; // the line before ended with \: this one is more of it
+  let first = "";
+  text.split("\n").forEach((line, n) => {
+    if (n > 0) out.push("\n");
+    const k = `${n}-`;
+    // Comments: whole lines (also between the lines of a long RUN).
+    if (/^\s*#/.test(line)) {
+      out.push(
+        <span key={k + "#"} className="y-com">
+          {line}
+        </span>,
+      );
+      return;
+    }
+    const m = goesOn ? null : instruction.exec(line);
+    if (m) {
+      first = m[2].toUpperCase();
+      out.push(
+        m[1],
+        <span key={k + "i"} className="d-ins">
+          {m[2]}
+        </span>,
+        ...dockerArgs(line.slice(m[0].length), k, first),
+      );
+    } else out.push(...dockerArgs(line, k, first));
+    if (line.trim()) goesOn = /\\\s*$/.test(line);
+  });
+  return out;
+}
+
+/** A .dockerignore as React nodes: comments, "!" (keep after all), wildcards. */
+export function highlightIgnore(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  text.split("\n").forEach((line, n) => {
+    if (n > 0) out.push("\n");
+    const k = `${n}-`;
+    if (/^\s*#/.test(line)) {
+      out.push(
+        <span key={k + "#"} className="y-com">
+          {line}
+        </span>,
+      );
+      return;
+    }
+    const m = /^(\s*)(!?)(.*)$/.exec(line)!;
+    out.push(m[1]);
+    if (m[2])
+      out.push(
+        <span key={k + "!"} className="y-punct">
+          !
+        </span>,
+      );
+    m[3].split(/(\*\*|\*|\?)/).forEach((part, i) => {
+      if (!part) return;
+      out.push(
+        /^(\*\*|\*|\?)$/.test(part) ? (
+          <span key={k + i} className="y-anchor">
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      );
+    });
   });
   return out;
 }
