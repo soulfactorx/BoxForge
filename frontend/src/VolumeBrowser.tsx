@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { call, type Run, inWindow, upload, viewer } from "./bridge";
 import { ago, bytes, shq } from "./format";
-import { Icon, IconButton } from "./ui";
+import { Dialog, Icon, IconButton } from "./ui";
 import Drawer from "./Drawer";
 import { CodeEditor } from "./CodeEditor";
 
@@ -30,7 +30,7 @@ const langOf = (path: string): "yaml" | "dockerfile" | null => {
   return null;
 };
 
-/** Looks inside a volume or a container: folders to walk, files to read, edit, save or put in. */
+/** Looks inside a volume or a container: folders to walk, files to read, edit, save, delete or put in. */
 interface Props {
   /** What is looked into: a volume (by name) or a container (by ID). */
   kind?: "Volume" | "Container";
@@ -60,6 +60,9 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const [draft, setDraft] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [edited, setEdited] = useState("");
+  // What is about to be deleted, asked first.
+  const [removing, setRemoving] = useState<{ path: string; kind: Entry["kind"] } | null>(null);
+  const [removed, setRemoved] = useState("");
   const picker = useRef<HTMLInputElement>(null);
 
   // A file of this PC (desktop: the system's window) or of this device
@@ -148,6 +151,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const show = async (path: string) => {
     setDraft(null);
     setEdited("");
+    setRemoved("");
     setOpen({ path, preview: null });
     setSaved("");
     showCli(inside(`cat ${shq(root + path)}`));
@@ -194,6 +198,22 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
       setEdited(path);
     }
   };
+  // A file or a folder with all in it goes; it can't be brought back.
+  const remove = async (path: string) => {
+    setRemoving(null);
+    setSaved("");
+    setEdited("");
+    setRemoved("");
+    const command =
+      kind === "Container" ? `docker exec ${label} rm -rf -- ${shq(path)}` : `docker run --rm -v ${name}:/v alpine rm -rf -- ${shq("/v" + path)}`;
+    if (await run(command, () => call(`${kind}Delete`, name, path))) {
+      setRemoved(path);
+      setOpen(null);
+      setDraft(null);
+      setRound((n) => n + 1);
+    }
+  };
+
   // Back to the list: read again if a file was changed (its size, its time).
   const backTo = (path: string) => {
     setOpen(null);
@@ -250,6 +270,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             {error}
           </p>
         )}
+        {removed && <p className="note">{`지웠습니다: ${removed}`}</p>}
         {edited && <p className="note">{`고친 내용을 저장했습니다: ${edited}`}</p>}
         {saved && <p className="note">{saved.startsWith("올렸습니다") ? saved : `저장했습니다: ${saved}`}</p>}
         {!open && !viewer() && (
@@ -302,6 +323,11 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
                 </button>
               )}
               <button type="button" onClick={() => save(open.path)}>내 PC로 저장</button>
+              {!viewer() && (
+                <button type="button" className="danger" onClick={() => setRemoving({ path: open.path, kind: "file" })}>
+                  지우기
+                </button>
+              )}
               {open.preview && <span className="muted">{bytes(open.preview.size)}</span>}
             </div>
             {!open.preview ? (
@@ -359,6 +385,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
                       {(e.kind === "dir" || e.kind === "file") && (
                         <IconButton icon="download" label={e.kind === "dir" ? "폴더를 tar 파일로 내 PC에 저장" : "내 PC로 저장"} onClick={() => save(join(dir, e.name))} />
                       )}
+                      {!viewer() && <IconButton icon="trash" tone="danger" label="지우기" onClick={() => setRemoving({ path: join(dir, e.name), kind: e.kind })} />}
                     </td>
                   </tr>
                 ))}
@@ -367,8 +394,32 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
           )
         )}
         <p className="muted footnote">
-          {viewer() ? "읽기 전용입니다. 여기서는 파일을 바꾸거나 지울 수 없습니다." : "글자로 된 파일은 열어서 \"고치기\"로 바꿀 수 있습니다. 지우기는 여기서 할 수 없습니다."}
+          {viewer() ? "읽기 전용입니다. 여기서는 파일을 바꾸거나 지울 수 없습니다." : "글자로 된 파일은 열어서 \"고치기\"로 바꿀 수 있습니다."}
         </p>
+        {removing && (
+          <Dialog title={`${removing.path.split("/").pop()} 지우기`} onClose={() => setRemoving(null)}>
+            <p>
+              {removing.kind === "dir"
+                ? `폴더 ${removing.path}와 그 안의 모든 파일 · 폴더가 지워지고 되돌릴 수 없습니다.`
+                : removing.kind === "link"
+                  ? `바로가기 ${removing.path}가 지워집니다(가리키는 파일은 남습니다). 되돌릴 수 없습니다.`
+                  : `${removing.path}가 지워지고 되돌릴 수 없습니다.`}
+            </p>
+            <p className="muted">
+              {kind === "Container"
+                ? "컨테이너의 프로그램이 쓰는 파일을 지우면 프로그램이 멈추거나 오류가 날 수 있습니다. 멈춘 컨테이너에서는 지울 수 없습니다."
+                : "이 볼륨을 쓰는 컨테이너의 프로그램이 그 파일을 쓰고 있으면 오류가 날 수 있습니다."}
+            </p>
+            <div className="dialog-actions">
+              <button type="button" onClick={() => setRemoving(null)}>
+                취소
+              </button>
+              <button type="button" className="danger" onClick={() => remove(removing.path)}>
+                지우기
+              </button>
+            </div>
+          </Dialog>
+        )}
     </>
   );
   if (embedded) {

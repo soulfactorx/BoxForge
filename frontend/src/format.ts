@@ -74,3 +74,11 @@ export function words(line: string) {
 
 /** Quotes a word for display in a shell command when it needs it. */
 export const shq = (w: string) => (/^[\w@%+=:,./-]+$/.test(w) ? w : `'${w.replace(/'/g, `'\\''`)}'`);
+
+/** Adds, to an engine's message that says little to a beginner, what it means and what to do. */
+export function friendly(message: string): string {
+  if (!/address already in use|port is already allocated/i.test(message)) return message;
+  const port = /(?:bind host port|Bind for) [^\s]*?:(\d+)/i.exec(message)?.[1];
+  const example = port ? `"${port}:80" → "${+port + 1}:80"` : `"8080:80" → "8081:80"`;
+  return `${message}\n\n→ 내 PC의 ${port ? port + "번 " : ""}포트를 이미 다른 프로그램이나 컨테이너가 쓰고 있습니다. 포트의 앞 숫자(내 PC 쪽)를 다른 값으로 바꿔 다시 실행하세요. 예: ${example}`;
+}

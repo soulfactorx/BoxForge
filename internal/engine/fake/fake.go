@@ -694,6 +694,8 @@ func (v volumes) Archive(_ context.Context, _, p string) (io.ReadCloser, error) 
 
 func (v volumes) Put(context.Context, string, string, io.Reader) error { return nil }
 
+func (v volumes) Delete(context.Context, string, string) error { return nil }
+
 func (v volumes) Restore(ctx context.Context, name string, r io.Reader) error {
 	_, _ = io.Copy(io.Discard, r)
 	return v.Create(ctx, name)

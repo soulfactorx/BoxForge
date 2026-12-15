@@ -23,3 +23,16 @@ func TestRunStreamsLinesAndReportsTheLastOnFailure(t *testing.T) {
 		t.Errorf("a clean exit gave %v", err)
 	}
 }
+
+func TestLastWords(t *testing.T) {
+	in := "Unable to find image 'x' locally\ndocker: Error response from daemon: failed to bind host port 0.0.0.0:8091/tcp: address already in use\n\nRun 'docker run --help' for more information\n"
+	if got := lastWords(in); got != "docker: Error response from daemon: failed to bind host port 0.0.0.0:8091/tcp: address already in use" {
+		t.Fatal(got)
+	}
+	if got := lastWords("unknown flag: --nope\nSee 'docker run --help'.\n"); got != "unknown flag: --nope" {
+		t.Fatal(got)
+	}
+	if got := lastWords("Run 'docker run --help' for more information"); got != "" {
+		t.Fatal(got)
+	}
+}

@@ -382,6 +382,8 @@ type VolumeService interface {
 	Archive(ctx context.Context, name, path string) (io.ReadCloser, error)
 	// Put unpacks a tar stream into the folder dir of the volume.
 	Put(ctx context.Context, name, dir string, tar io.Reader) error
+	// Delete removes the file or folder (with all in it) at path.
+	Delete(ctx context.Context, name, path string) error
 	// Restore fills the volume, made if need be, from what Archive(name,
 	// "/") gave on another engine.
 	Restore(ctx context.Context, name string, tar io.Reader) error

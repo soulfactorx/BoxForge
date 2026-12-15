@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"strings"
 	"time"
 )
 
@@ -71,4 +72,43 @@ func writeBack(get archiver, put func(context.Context, string, io.Reader) error,
 		return err
 	}
 	return put(ctx, path.Dir(file), &buf)
+}
+
+// ContainerDelete removes a file or folder (with all in it) in a running
+// container. A stopped container's files can't be removed: the engine
+// can only add to them.
+func (a *App) ContainerDelete(id, file string) error {
+	file = path.Clean("/" + file)
+	if file == "/" {
+		return fmt.Errorf("맨 위 폴더(/)는 지울 수 없습니다")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
+	defer cancel()
+	for _, c := range a.listNow(ctx) {
+		if c.ID == id && c.State != "running" {
+			return fmt.Errorf("멈춘 컨테이너의 파일은 지울 수 없습니다(Docker가 그 방법을 주지 않습니다). 컨테이너를 시작한 뒤 지우세요")
+		}
+	}
+	_, stderr, code, err := a.eng().Containers().Output(ctx, id, []string{"rm", "-rf", "--", file}, nil)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		if why := strings.TrimSpace(stderr); why != "" {
+			return fmt.Errorf("%s", why)
+		}
+		return fmt.Errorf("rm ended with %d", code)
+	}
+	return nil
+}
+
+// VolumeDelete removes a file or folder (with all in it) in a volume.
+func (a *App) VolumeDelete(name, file string) error {
+	file = path.Clean("/" + file)
+	if file == "/" {
+		return fmt.Errorf("볼륨의 맨 위 폴더는 지울 수 없습니다. 볼륨 자체를 지우려면 볼륨 화면에서 지우세요")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sizeTimeout)
+	defer cancel()
+	return a.eng().Volumes().Delete(ctx, name, file)
 }

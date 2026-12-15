@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -73,8 +74,8 @@ func Output(ctx context.Context, env []string, name string, args ...string) (str
 	out, err := cmd.Output()
 	if err != nil {
 		// The tool's last words say why better than "exit status 1".
-		if lines := strings.Split(strings.TrimSpace(stderr.String()), "\n"); lines[len(lines)-1] != "" {
-			err = fmt.Errorf("%s", strings.TrimSpace(lines[len(lines)-1]))
+		if why := lastWords(stderr.String()); why != "" {
+			err = fmt.Errorf("%s", why)
 		}
 	}
 	return strings.TrimSpace(string(out)), err
@@ -93,12 +94,29 @@ func OutputIn(ctx context.Context, env []string, stdin []byte, name string, args
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
-		if lines := strings.Split(strings.TrimSpace(stderr.String()), "\n"); lines[len(lines)-1] != "" {
-			err = fmt.Errorf("%s", strings.TrimSpace(lines[len(lines)-1]))
+		if why := lastWords(stderr.String()); why != "" {
+			err = fmt.Errorf("%s", why)
 		}
 	}
 	return strings.TrimSpace(string(out)), err
 }
+
+// lastWords is the last line of what a tool wrote on failing that says
+// why: docker ends with a pointer to its help ("Run 'docker run --help'
+// for more information"), which says nothing of what went wrong.
+func lastWords(stderr string) string {
+	lines := strings.Split(strings.TrimSpace(stderr), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(lines[i])
+		if l == "" || helpHint.MatchString(l) {
+			continue
+		}
+		return l
+	}
+	return ""
+}
+
+var helpHint = regexp.MustCompile(`^(Run|See) '[^']*--help'( for more information)?\.?$`)
 
 // scanLines splits at \n and at \r: progress output redraws a line with \r.
 func scanLines(data []byte, atEOF bool) (advance int, token []byte, err error) {

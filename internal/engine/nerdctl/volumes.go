@@ -183,6 +183,19 @@ func (s volumes) Put(ctx context.Context, name, dir string, tar io.Reader) error
 	return s.r.writing(ctx, tar, "exec", "-i", id, "tar", "-xf", "-", "-C", path.Join(mount, path.Clean("/"+dir)))
 }
 
+func (s volumes) Delete(ctx context.Context, name, p string) error {
+	at := path.Join(mount, path.Clean("/"+p))
+	if at == mount {
+		return errors.New("the volume's top folder can't be deleted: delete the volume instead")
+	}
+	args, err := s.helper(ctx, name, "")
+	if err != nil {
+		return err
+	}
+	_, err = s.r.out(ctx, append(args, "rm", "-rf", "--", at)...)
+	return err
+}
+
 // Restore unpacks at the top of a helper: the archive's first name is the
 // mount point itself.
 //

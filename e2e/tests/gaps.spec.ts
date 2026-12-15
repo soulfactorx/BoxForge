@@ -92,6 +92,69 @@ test("edit a text file in a container, running or stopped, and in a volume", asy
   expect(errors).toEqual([]);
 });
 
+test("delete a file or a folder in a container and in a volume, after saying what goes", async ({ page }) => {
+  sh(`docker rm -f bfe2e-del; docker volume rm -f bfe2e-deldata`, true);
+  sh(`docker run -d --name bfe2e-del -v bfe2e-deldata:/data ${ALPINE} sh -c "mkdir -p /srv/old/sub && echo x > /srv/old/sub/a && echo y > /srv/gone.txt && echo z > /data/v.txt && sleep 1d"`);
+  await expect.poll(() => sh(`docker exec bfe2e-del cat /data/v.txt`, true)).toBe("z");
+  const errors = await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "bfe2e-del", exact: true }).click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await page.getByTestId("file-srv").getByRole("button").first().click();
+  // a file, from its row
+  await page.getByTestId("file-gone.txt").getByRole("button", { name: "지우기" }).click();
+  let dlg = page.getByRole("dialog");
+  await expect(dlg).toContainText("/srv/gone.txt가 지워지고 되돌릴 수 없습니다.");
+  await dlg.getByRole("button", { name: "지우기" }).click();
+  await expect(page.getByText("지웠습니다: /srv/gone.txt")).toBeVisible();
+  await expect(page.getByTestId("file-gone.txt")).toBeHidden();
+  // a folder with all in it; cancelled first
+  await page.getByTestId("file-old").getByRole("button", { name: "지우기" }).click();
+  await expect(dlg).toContainText("폴더 /srv/old와 그 안의 모든 파일 · 폴더가 지워지고");
+  await dlg.getByRole("button", { name: "취소" }).click();
+  expect(sh(`docker exec bfe2e-del cat /srv/old/sub/a`)).toBe("x");
+  await page.getByTestId("file-old").getByRole("button", { name: "지우기" }).click();
+  await dlg.getByRole("button", { name: "지우기" }).click();
+  await expect(page.getByTestId("file-old")).toBeHidden();
+  expect(sh(`docker exec bfe2e-del ls /srv`)).toBe("");
+  await closeDetail(page);
+
+  // a volume's file, from the file opened
+  await go(page, "volumes");
+  await page.locator("tr", { hasText: "bfe2e-deldata" }).getByRole("button", { name: /파일 보기|내용 보기/ }).click();
+  await page.getByTestId("file-v.txt").getByRole("button").first().click({ timeout: 30_000 });
+  await expect(page.getByTestId("file-text")).toContainText("z");
+  await page.getByRole("button", { name: "지우기" }).click();
+  dlg = page.getByRole("dialog");
+  await dlg.getByRole("button", { name: "지우기" }).click();
+  await expect(page.getByText("지웠습니다: /v.txt")).toBeVisible({ timeout: 30_000 });
+  expect(sh(`docker exec bfe2e-del ls /data`)).toBe("");
+  expect(errors).toEqual([]);
+});
+
+test("remaking fails on a port in use: docker's own reason is shown and the old container is back", async ({ page }) => {
+  sh(`docker rm -f bfe2e-clash bfe2e-blocker`, true);
+  sh(`docker run -d --name bfe2e-blocker -p 18094:80 ${ALPINE} sleep 1d`);
+  sh(`docker run -d --name bfe2e-clash -p 18093:80 --hostname first ${ALPINE} sleep 1d`);
+  await open(page);
+  await go(page, "containers");
+  await page.locator("tr", { hasText: "bfe2e-clash" }).getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
+  const dlg = page.getByRole("dialog");
+  const options = dlg.getByRole("textbox", { name: "추가 옵션" });
+  await expect(options).toHaveValue(/--hostname first/);
+  // made by the docker command (the options changed), on a port taken
+  await options.fill((await options.inputValue()).replace("--hostname first", "--hostname second"));
+  await dlg.getByRole("textbox", { name: "포트 1: 내 PC 포트" }).fill("18094");
+  await dlg.getByRole("button", { name: "지우고 다시 만들기" }).click();
+  const alert = dlg.getByRole("alert");
+  await expect(alert).toContainText(/port is already allocated|address already in use/, { timeout: 60_000 });
+  await expect(alert).toContainText("18094번 포트를 이미 다른 프로그램이나 컨테이너가 쓰고 있습니다");
+  await expect(alert).toContainText("원래 컨테이너는 그대로 되돌려 두었습니다.");
+  await expect(alert).not.toContainText("--help");
+  expect(sh(`docker inspect bfe2e-clash --format '{{.State.Status}} {{.Config.Hostname}}'`)).toBe("running first");
+});
+
 test("change a running container's limits without remaking it", async ({ page }) => {
   const id = sh(`docker inspect bfe2e-up --format '{{.Id}}'`);
   await open(page);

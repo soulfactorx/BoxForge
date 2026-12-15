@@ -1344,6 +1344,33 @@ func (v volumes) Chown(ctx context.Context, p string, uid, gid int) error {
 	}
 }
 
+func (v volumes) Delete(ctx context.Context, name, p string) error {
+	at := inVolume(p)
+	if at == helperMount {
+		return errors.New("the volume's top folder can't be deleted: delete the volume instead")
+	}
+	id, remove, err := v.helperMode(ctx, name, []string{"rm", "-rf", "--", at}, "")
+	if err != nil {
+		return err
+	}
+	defer remove()
+	waited, failed := v.cli.ContainerWait(ctx, id, container.WaitConditionNextExit)
+	if err := v.cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+		return err
+	}
+	select {
+	case w := <-waited:
+		if w.StatusCode != 0 {
+			return fmt.Errorf("rm ended with %d", w.StatusCode)
+		}
+		return nil
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // canUntar reports whether the running helper has a tar to unpack with.
 func (v volumes) canUntar(ctx context.Context, id string) bool {
 	created, err := v.cli.ContainerExecCreate(ctx, id, container.ExecOptions{User: "0", Cmd: []string{"tar", "--help"}, AttachStdout: true, AttachStderr: true})

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, on, type Image, type Network, type PullState, type Run, type RunSpec } from "./bridge";
-import { shq, words } from "./format";
+import { friendly, shq, words } from "./format";
 import { recipes, type Pair, type RunInit } from "./recipes";
 import { Dialog, IconButton, Progress } from "./ui";
 
@@ -210,7 +210,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
       try {
         id = replace ? await call<string>("RecreateContainer", replace.id, spec) : await call<string>("RunContainer", spec);
       } catch (e: any) {
-        setError(e.message);
+        setError(friendly(e.message) + (replace ? "\n\n원래 컨테이너는 그대로 되돌려 두었습니다." : ""));
         throw e;
       }
     });
@@ -378,7 +378,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           </div>
         )}
         {error && (
-          <p className="warn" role="alert">
+          <p className="warn" role="alert" style={{ whiteSpace: "pre-wrap" }}>
             {error}
           </p>
         )}
