@@ -135,6 +135,9 @@ type MountSpec struct {
 type Kept struct {
 	Flags   []string `json:"flags"`
 	Network []string `json:"network"`
+	// Known: the engine said them (one that can't gives none, and keeps
+	// them its own way).
+	Known bool `json:"known"`
 }
 
 // Keeper is an engine that can say a container's kept settings as flags.
@@ -167,9 +170,10 @@ type RunSpec struct {
 	// --cap-add NET_ADMIN …): the container is then made by the docker
 	// command itself, which knows them all.
 	Options []string `json:"options,omitempty"`
-	// NetworkFlags, when given, say the networks in place of Network
-	// (what Kept found to keep).
-	NetworkFlags []string `json:"-"`
+	// Exact: a container made again is made by the docker command with
+	// Options alone standing for what it keeps of the old one (Kept, as
+	// the user left it), not with what the old one had.
+	Exact bool `json:"exact,omitempty"`
 	// From is the engine's description of the container this one replaces
 	// (settings changed): what the form doesn't show is kept from it, and
 	// its place on its networks (aliases, fixed address, MAC address).

@@ -133,36 +133,43 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
   };
   const badOption = !!spec.options?.length && !spec.options[0].startsWith("-");
 
-  // Remade, it keeps what the form doesn't show of the old one: said as
-  // flags, so the command shown is the one that makes it.
-  const [kept, setKept] = useState<{ flags: string[]; network: string[] } | null>(null);
+  // Remade, it keeps what the form doesn't show of the old one. Said as
+  // flags, that is put in the more options to be changed or taken out;
+  // left as it was, the engine keeps it its own way (and more: networks
+  // gone since are made again).
+  const [keptText, setKeptText] = useState<string | null>(null);
   useEffect(() => {
     if (!replace) return;
     let stale = false;
-    const t = setTimeout(() => {
-      call<{ flags: string[]; network: string[] }>("RecreateFlags", replace.id, image.trim(), network).then(
-        (k) => !stale && setKept(k),
-        () => !stale && setKept(null),
-      );
-    }, 300);
+    call<{ flags: string[]; network: string[]; known: boolean }>("RecreateFlags", replace.id, init.image, init.network ?? "").then(
+      (k) => {
+        if (stale || !k.known) return;
+        const text = [...k.network, ...k.flags].map(shq).join(" ");
+        setKeptText(text);
+        setOptions((v) => (v.trim() ? v : text));
+      },
+      () => {},
+    );
     return () => {
       stale = true;
-      clearTimeout(t);
     };
-  }, [replace, image, network]);
-  const keptNet = kept?.network ?? [];
-  const keptFlags = kept?.flags ?? [];
+  }, [replace, init.image, init.network]);
+  const changedKept = keptText !== null && options.trim() !== keptText;
+  const netInOptions = (spec.options ?? []).some((o) => /^--net(work)?(=|$)/.test(o));
+  if (replace && keptText !== null) {
+    spec.options = changedKept ? spec.options : [];
+    spec.exact = changedKept;
+  }
 
   const cli = [
     replace ? `docker rm -f ${shq(replace.name)} && docker run ${interactive ? "-dit" : "-d"}` : interactive ? "docker run -dit" : "docker run -d",
-    ...(keptNet.length ? keptNet.map(shq) : [spec.network && `--network ${shq(spec.network)}`]),
+    !netInOptions && spec.network && `--network ${shq(spec.network)}`,
     spec.name && `--name ${shq(spec.name)}`,
     ...spec.ports.map((p) => `-p ${p.host}:${p.container}`),
     ...spec.mounts.map((m) => `-v ${shq(m.source + ":" + m.target)}`),
     ...spec.env.map((e) => `-e ${shq(e)}`),
     spec.restart && `--restart ${spec.restart}`,
-    ...keptFlags.map(shq),
-    ...(spec.options ?? []).map(shq),
+    ...words(options).map(shq),
     shq(spec.image || "이미지"),
     ...spec.command.map(shq),
   ]
@@ -269,7 +276,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
         </label>
         <label>
           네트워크
-          <select aria-label="네트워크" value={network} onChange={(e) => setNetwork(e.target.value)}>
+          <select aria-label="네트워크" value={network} disabled={netInOptions} onChange={(e) => setNetwork(e.target.value)}>
             <option value="">기본 네트워크</option>
             {network && !networks.some((n) => !n.builtin && n.name === network) && <option value={network}>{network}</option>}
             {networks
@@ -281,16 +288,8 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
               ))}
           </select>
           <span className="help">같은 네트워크의 컨테이너끼리는 서로 이름으로 접속할 수 있습니다. 네트워크는 "네트워크" 화면에서 만듭니다.</span>
+          {netInOptions && <span className="help">네트워크는 아래 추가 옵션의 --network로 정합니다(별칭 · 고정 IP와 함께). 바꾸려면 거기서 고치세요.</span>}
         </label>
-        {replace && (keptFlags.length > 0 || keptNet.length > 0) && (
-          <div className="kept-flags" data-testid="kept-flags">
-            <span className="kept-title">지금 컨테이너에서 이어받는 설정</span>
-            <code>{[...keptNet, ...keptFlags].map(shq).join(" ")}</code>
-            <span className="help">
-              이 창의 칸에는 없지만 지금 컨테이너에 정해져 있어 새 컨테이너에도 그대로 넣는 설정입니다(아래 명령에도 들어 있습니다). 값이 하나인 옵션(예: --memory, --hostname)은 추가 옵션에 다른 값을 적으면 그 값이 쓰입니다.
-            </span>
-          </div>
-        )}
         <label>
           추가 옵션
           <input
@@ -303,6 +302,13 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           <span className="help">
             위 칸에 없는 docker run 옵션을 명령에 적듯 적습니다(이미지 이름은 빼고). 아래 "같은 일을 하는 명령"에서 들어간 모습을 확인하세요. 공백이 든 값은 따옴표로 묶습니다.
           </span>
+          {keptText !== null && (
+            <span className="help" data-testid="kept-note">
+              {keptText
+                ? "지금 컨테이너에 정해져 있던 설정(호스트 이름, 메모리 제한, 네트워크의 별칭 · 고정 IP · MAC 주소 등)이 미리 들어 있습니다. 고치거나 지우면 새 컨테이너는 여기 적힌 대로 만들어집니다."
+                : "지금 컨테이너에는 이 창의 칸 밖에 정해진 설정이 없습니다."}
+            </span>
+          )}
           <span className="option-chips" aria-label="자주 쓰는 추가 옵션">
             {optionExamples.map(([o, about]) => (
               <button key={o} type="button" className="chip" title={about} onClick={() => setOptions((v) => (v.trim() ? v.trim() + " " : "") + o)}>

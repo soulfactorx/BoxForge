@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -583,7 +584,7 @@ func (a *App) RunContainer(spec engine.RunSpec) (string, error) {
 			spec.Interactive = true
 		}
 	}
-	if len(spec.Options) > 0 {
+	if len(spec.Options) > 0 || spec.Exact {
 		return a.runByCommand(ctx, spec)
 	}
 	return a.eng().Containers().Run(ctx, spec)
@@ -639,9 +640,11 @@ func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) 
 	if spec.Name != "" {
 		args = append(args, "--name", spec.Name)
 	}
-	if len(spec.NetworkFlags) > 0 {
-		args = append(args, spec.NetworkFlags...)
-	} else if spec.Network != "" {
+	// Networks said among the options (what a remade one keeps) stand
+	// in place of the form's.
+	if spec.Network != "" && !slices.ContainsFunc(spec.Options, func(o string) bool {
+		return o == "--network" || o == "--net" || strings.HasPrefix(o, "--network=") || strings.HasPrefix(o, "--net=")
+	}) {
 		args = append(args, "--network", spec.Network)
 	}
 	for _, p := range spec.Ports {
@@ -742,18 +745,8 @@ func (a *App) RecreateContainer(id string, spec engine.RunSpec) (string, error) 
 	if raw, err := cs.Inspect(ctx, id); err == nil {
 		spec.From = raw
 	}
-	if len(spec.Options) > 0 {
-		// Made by the docker command, which is told what is kept as flags,
-		// before the more options (which win where both say).
-		if err := checkOptions(spec.Options); err != nil {
-			return "", err
-		}
-		kept, err := a.kept(ctx, spec.From, spec.Image, spec.Network)
-		if err != nil {
-			return "", err
-		}
-		spec.Options = append(kept.Flags, spec.Options...)
-		spec.NetworkFlags = kept.Network
+	if err := checkOptions(spec.Options); err != nil {
+		return "", err
 	}
 	if nerdctl.Is(a.eng()) {
 		return a.recreateByRemoving(ctx, *old, wasUp, spec)

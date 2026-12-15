@@ -79,6 +79,8 @@ export interface RunSpec {
   network?: string;
   /** More docker run options as typed (--memory 2g …). */
   options?: string[];
+  /** Remade by the command with these options alone for what it keeps. */
+  exact?: boolean;
 }
 
 export interface PullState {

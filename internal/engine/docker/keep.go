@@ -335,7 +335,7 @@ func keptFlags(in container.InspectResponse, ic *container.Config, img, net stri
 	if oh.Resources.NanoCPUs > 0 {
 		add("--cpus", strconv.FormatFloat(float64(oh.Resources.NanoCPUs)/1e9, 'f', -1, 64))
 	}
-	return engine.Kept{Flags: f, Network: keptNetworks(in, net)}
+	return engine.Kept{Flags: f, Network: keptNetworks(in, net), Known: true}
 }
 
 // keptNetworks is the networks a container was on, with its aliases, fixed

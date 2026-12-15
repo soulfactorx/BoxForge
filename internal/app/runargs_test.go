@@ -26,6 +26,12 @@ func TestRunArgs(t *testing.T) {
 	if strings.Join(got, " ") != want {
 		t.Fatalf("%s\nwant %s", strings.Join(got, " "), want)
 	}
+	// A network among the options (kept of a remade one) stands for the form's.
+	spec.Options = []string{"--network", "name=back,alias=api"}
+	got, _ = runArgs(spec, func(p string) string { return p })
+	if j := strings.Join(got, " "); strings.Contains(j, "--network back") || !strings.Contains(j, "--network name=back,alias=api") {
+		t.Fatalf("networks: %s", j)
+	}
 	spec.Options = []string{"ubuntu"}
 	if _, err := runArgs(spec, func(p string) string { return p }); err == nil {
 		t.Fatal("an image among the options was taken")

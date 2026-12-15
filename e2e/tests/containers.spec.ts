@@ -87,20 +87,24 @@ test("remade with more options, a container keeps what the form doesn't show, it
   await page.locator("tr", { hasText: "bfe2e-keep" }).getByRole("button", { name: "더보기" }).click();
   await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
   const dlg = page.getByRole("dialog");
-  // what is kept is said, and is in the command shown
-  const kept = dlg.getByTestId("kept-flags");
-  await expect(kept).toContainText("--network name=bfe2e-keepnet,alias=lic,ip=172.31.77.7,mac-address=02:42:ac:1f:4d:07 --network name=bfe2e-keepnet2,alias=web");
-  await expect(kept).toContainText("--hostname keep-host --cap-add CAP_NET_ADMIN --memory 1073741824b");
-  await dlg.getByRole("textbox", { name: "추가 옵션" }).fill("--cpus 1 --memory 512m");
-  await expect(dlg.getByTestId("run-cli")).toContainText(`--memory 1073741824b --cpus 1 --memory 512m ${ALPINE} sleep 1d`);
-  await expect(dlg.getByTestId("run-cli")).toContainText("docker rm -f bfe2e-keep && docker run -d --network name=bfe2e-keepnet,");
+  // what is kept is filled into the more options, to be changed or taken out
+  const options = dlg.getByRole("textbox", { name: "추가 옵션" });
+  const kept =
+    "--network name=bfe2e-keepnet,alias=lic,ip=172.31.77.7,mac-address=02:42:ac:1f:4d:07 --network name=bfe2e-keepnet2,alias=web --hostname keep-host --cap-add CAP_NET_ADMIN --memory 1073741824b";
+  await expect(options).toHaveValue(kept);
+  await expect(dlg.getByTestId("kept-note")).toBeVisible();
+  // the networks are said there, so the form's is set aside
+  await expect(dlg.getByLabel("네트워크")).toBeDisabled();
+  await expect(dlg.getByTestId("run-cli")).toContainText(`docker rm -f bfe2e-keep && docker run -d --name bfe2e-keep ${kept} ${ALPINE} sleep 1d`);
+  await options.fill(kept.replace(" --cap-add CAP_NET_ADMIN", "").replace("--memory 1073741824b", "--memory 512m --cpus 1"));
+  await expect(dlg.getByTestId("run-cli")).toContainText(`--hostname keep-host --memory 512m --cpus 1 ${ALPINE} sleep 1d`);
   const before = sh(`docker inspect bfe2e-keep --format '{{.Id}}'`);
   await dlg.getByRole("button", { name: "지우고 다시 만들기" }).click();
   await expect(dlg).toBeHidden({ timeout: 60_000 });
   expect(sh(`docker inspect bfe2e-keep --format '{{.Id}}'`)).not.toBe(before);
-  // kept, and the more options won where both said
+  // made as written: kept, changed, and taken out
   expect(sh(`docker inspect bfe2e-keep --format '{{.State.Status}} {{.Config.Hostname}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CapAdd}}'`)).toBe(
-    "running keep-host 536870912 1000000000 [CAP_NET_ADMIN]",
+    "running keep-host 536870912 1000000000 <no value>",
   );
   expect(sh(`docker inspect bfe2e-keep --format '{{with index .NetworkSettings.Networks "bfe2e-keepnet"}}{{.IPAddress}} {{.MacAddress}} {{.Aliases}}{{end}} {{with index .NetworkSettings.Networks "bfe2e-keepnet2"}}{{.Aliases}}{{end}}'`)).toBe(
     "172.31.77.7 02:42:ac:1f:4d:07 [lic] [web]",
