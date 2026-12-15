@@ -128,6 +128,22 @@ type MountSpec struct {
 	Target string `json:"target"` // the path inside the container
 }
 
+// Kept is what a container made again keeps of the one it replaces that
+// the run form doesn't show, as docker run's flags: Flags for its settings,
+// Network for the networks it was on (aliases, fixed addresses, MAC
+// address), given in place of the form's --network.
+type Kept struct {
+	Flags   []string `json:"flags"`
+	Network []string `json:"network"`
+}
+
+// Keeper is an engine that can say a container's kept settings as flags.
+type Keeper interface {
+	// Kept is them for the container described by raw (its inspect),
+	// made again from image on network (the form's choices).
+	Kept(ctx context.Context, raw []byte, image, network string) (Kept, error)
+}
+
 type RunSpec struct {
 	Image   string      `json:"image"`
 	Name    string      `json:"name"`
@@ -151,6 +167,9 @@ type RunSpec struct {
 	// --cap-add NET_ADMIN …): the container is then made by the docker
 	// command itself, which knows them all.
 	Options []string `json:"options,omitempty"`
+	// NetworkFlags, when given, say the networks in place of Network
+	// (what Kept found to keep).
+	NetworkFlags []string `json:"-"`
 	// From is the engine's description of the container this one replaces
 	// (settings changed): what the form doesn't show is kept from it, and
 	// its place on its networks (aliases, fixed address, MAC address).

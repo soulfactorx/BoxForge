@@ -9,6 +9,8 @@ package docker
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net"
 	"slices"
 	"sort"
@@ -239,3 +241,168 @@ func (c containers) givesHostName(ctx context.Context) bool {
 // GivesHostName tells (engine.HostNameGiver) whether the engine gives
 // every container host.docker.internal by itself.
 func (c containers) GivesHostName(ctx context.Context) bool { return c.givesHostName(ctx) }
+
+// Kept says as docker run's flags what keepUnshown and rejoin keep of a
+// container made again: what a container made by the docker command (one
+// with more options) needs to be given to keep it too. Values the image
+// gives anyway are left out.
+func (c containers) Kept(ctx context.Context, raw []byte, img, net string) (engine.Kept, error) {
+	var in container.InspectResponse
+	if err := json.Unmarshal(raw, &in); err != nil || in.ContainerJSONBase == nil || in.Config == nil || in.HostConfig == nil {
+		return engine.Kept{}, fmt.Errorf("the container's settings could not be read")
+	}
+	var ic *container.Config
+	if ii, err := c.cli.ImageInspect(ctx, img); err == nil && ii.Config != nil {
+		ic = &container.Config{User: ii.Config.User, StopSignal: ii.Config.StopSignal, WorkingDir: ii.Config.WorkingDir, Entrypoint: ii.Config.Entrypoint}
+	}
+	return keptFlags(in, ic, img, net), nil
+}
+
+// keptFlags is Kept with the image's own settings (ic, nil when unknown).
+func keptFlags(in container.InspectResponse, ic *container.Config, img, net string) engine.Kept {
+	old, oh := in.Config, in.HostConfig
+	var f []string
+	add := func(flag string, vals ...string) {
+		for _, v := range vals {
+			if v != "" {
+				f = append(f, flag, v)
+			}
+		}
+	}
+	if ic == nil {
+		ic = &container.Config{}
+	}
+	if old.Hostname != "" && !strings.HasPrefix(in.ID, old.Hostname) {
+		add("--hostname", old.Hostname)
+	}
+	add("--domainname", old.Domainname)
+	if old.User != ic.User {
+		add("--user", old.User)
+	}
+	if old.StopSignal != ic.StopSignal {
+		add("--stop-signal", old.StopSignal)
+	}
+	if old.Image == img || strings.TrimPrefix(old.Image, "docker.io/") == img {
+		if old.WorkingDir != ic.WorkingDir {
+			add("--workdir", old.WorkingDir)
+		}
+		// Only one word fits --entrypoint.
+		if len(old.Entrypoint) == 1 && !slices.Equal(old.Entrypoint, ic.Entrypoint) {
+			add("--entrypoint", old.Entrypoint[0])
+		}
+	}
+	add("--cap-add", oh.CapAdd...)
+	add("--cap-drop", oh.CapDrop...)
+	add("--add-host", oh.ExtraHosts...)
+	add("--dns", oh.DNS...)
+	add("--dns-search", oh.DNSSearch...)
+	add("--dns-option", oh.DNSOptions...)
+	add("--security-opt", oh.SecurityOpt...)
+	keys := make([]string, 0, len(oh.Sysctls))
+	for k := range oh.Sysctls {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		add("--sysctl", k+"="+oh.Sysctls[k])
+	}
+	if oh.ShmSize > 0 && oh.ShmSize != 64<<20 {
+		add("--shm-size", strconv.FormatInt(oh.ShmSize, 10)+"b")
+	}
+	if oh.Init != nil && *oh.Init {
+		f = append(f, "--init")
+	}
+	for _, d := range oh.Resources.Devices {
+		v := d.PathOnHost
+		if d.PathInContainer != "" {
+			v += ":" + d.PathInContainer
+			if d.CgroupPermissions != "" && d.CgroupPermissions != "rwm" {
+				v += ":" + d.CgroupPermissions
+			}
+		}
+		add("--device", v)
+	}
+	for _, u := range oh.Resources.Ulimits {
+		add("--ulimit", fmt.Sprintf("%s=%d:%d", u.Name, u.Soft, u.Hard))
+	}
+	if oh.Resources.Memory > 0 {
+		add("--memory", strconv.FormatInt(oh.Resources.Memory, 10)+"b")
+	}
+	// Docker sets the swap to twice the memory by itself: only one chosen.
+	if oh.Resources.MemorySwap > 0 && oh.Resources.MemorySwap != 2*oh.Resources.Memory {
+		add("--memory-swap", strconv.FormatInt(oh.Resources.MemorySwap, 10)+"b")
+	}
+	if oh.Resources.NanoCPUs > 0 {
+		add("--cpus", strconv.FormatFloat(float64(oh.Resources.NanoCPUs)/1e9, 'f', -1, 64))
+	}
+	return engine.Kept{Flags: f, Network: keptNetworks(in, net)}
+}
+
+// keptNetworks is the networks a container was on, with its aliases, fixed
+// addresses and MAC address, as --network name=…,alias=…,ip=… (docker
+// 25 and later): when the form keeps its network. None when there is
+// nothing to keep beyond the form's --network.
+func keptNetworks(in container.InspectResponse, net string) []string {
+	primary := string(in.HostConfig.NetworkMode)
+	if primary == "" || primary == "default" {
+		primary = "bridge"
+	}
+	if net != primary && (net != "" || primary != "bridge") {
+		return nil // another network: a new place on it
+	}
+	mac := in.Config.MacAddress //nolint:staticcheck // what API 1.51 still reports
+	var nets map[string]*network.EndpointSettings
+	if in.NetworkSettings != nil {
+		nets = in.NetworkSettings.Networks
+		if mac == "" && primary != "bridge" {
+			mac = in.NetworkSettings.MacAddress //nolint:staticcheck // where Kiri's engine says it
+		}
+	}
+	if primary == "host" || primary == "none" || strings.HasPrefix(primary, "container:") {
+		return nil
+	}
+	short := ""
+	if len(in.ID) >= 12 {
+		short = in.ID[:12]
+	}
+	names := []string{primary}
+	rest := make([]string, 0, len(nets))
+	for n := range nets {
+		if n != primary {
+			rest = append(rest, n)
+		}
+	}
+	sort.Strings(rest)
+	names = append(names, rest...)
+	var out []string
+	plain := true
+	for _, name := range names {
+		v := "name=" + name
+		if was := nets[name]; was != nil && !engine.BuiltinNetwork(name) {
+			for _, a := range was.Aliases {
+				if a != short && a != "" {
+					v += ",alias=" + a
+				}
+			}
+			if was.IPAMConfig != nil {
+				if was.IPAMConfig.IPv4Address != "" {
+					v += ",ip=" + was.IPAMConfig.IPv4Address
+				}
+				if was.IPAMConfig.IPv6Address != "" {
+					v += ",ip6=" + was.IPAMConfig.IPv6Address
+				}
+			}
+		}
+		if name == primary && mac != "" {
+			v += ",mac-address=" + mac
+		}
+		if v != "name="+name || name != primary {
+			plain = false
+		}
+		out = append(out, "--network", v)
+	}
+	if plain {
+		return nil
+	}
+	return out
+}

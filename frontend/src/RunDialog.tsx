@@ -129,18 +129,39 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     command: words(command),
     interactive,
     network: network || undefined,
-    options: replace ? undefined : words(options),
+    options: words(options),
   };
   const badOption = !!spec.options?.length && !spec.options[0].startsWith("-");
 
+  // Remade, it keeps what the form doesn't show of the old one: said as
+  // flags, so the command shown is the one that makes it.
+  const [kept, setKept] = useState<{ flags: string[]; network: string[] } | null>(null);
+  useEffect(() => {
+    if (!replace) return;
+    let stale = false;
+    const t = setTimeout(() => {
+      call<{ flags: string[]; network: string[] }>("RecreateFlags", replace.id, image.trim(), network).then(
+        (k) => !stale && setKept(k),
+        () => !stale && setKept(null),
+      );
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [replace, image, network]);
+  const keptNet = kept?.network ?? [];
+  const keptFlags = kept?.flags ?? [];
+
   const cli = [
     replace ? `docker rm -f ${shq(replace.name)} && docker run ${interactive ? "-dit" : "-d"}` : interactive ? "docker run -dit" : "docker run -d",
-    spec.network && `--network ${shq(spec.network)}`,
+    ...(keptNet.length ? keptNet.map(shq) : [spec.network && `--network ${shq(spec.network)}`]),
     spec.name && `--name ${shq(spec.name)}`,
     ...spec.ports.map((p) => `-p ${p.host}:${p.container}`),
     ...spec.mounts.map((m) => `-v ${shq(m.source + ":" + m.target)}`),
     ...spec.env.map((e) => `-e ${shq(e)}`),
     spec.restart && `--restart ${spec.restart}`,
+    ...keptFlags.map(shq),
     ...(spec.options ?? []).map(shq),
     shq(spec.image || "이미지"),
     ...spec.command.map(shq),
@@ -261,29 +282,36 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           </select>
           <span className="help">같은 네트워크의 컨테이너끼리는 서로 이름으로 접속할 수 있습니다. 네트워크는 "네트워크" 화면에서 만듭니다.</span>
         </label>
-        {!replace && (
-          <label>
-            추가 옵션
-            <input
-              aria-label="추가 옵션"
-              data-testid="run-options"
-              placeholder="예: --memory 2g --cap-add NET_ADMIN"
-              value={options}
-              onChange={(e) => setOptions(e.target.value)}
-            />
+        {replace && (keptFlags.length > 0 || keptNet.length > 0) && (
+          <div className="kept-flags" data-testid="kept-flags">
+            <span className="kept-title">지금 컨테이너에서 이어받는 설정</span>
+            <code>{[...keptNet, ...keptFlags].map(shq).join(" ")}</code>
             <span className="help">
-              위 칸에 없는 docker run 옵션을 명령에 적듯 적습니다(이미지 이름은 빼고). 아래 "같은 일을 하는 명령"에서 들어간 모습을 확인하세요. 공백이 든 값은 따옴표로 묶습니다.
+              이 창의 칸에는 없지만 지금 컨테이너에 정해져 있어 새 컨테이너에도 그대로 넣는 설정입니다(아래 명령에도 들어 있습니다). 값이 하나인 옵션(예: --memory, --hostname)은 추가 옵션에 다른 값을 적으면 그 값이 쓰입니다.
             </span>
-            <span className="option-chips" aria-label="자주 쓰는 추가 옵션">
-              {optionExamples.map(([o, about]) => (
-                <button key={o} type="button" className="chip" title={about} onClick={() => setOptions((v) => (v.trim() ? v.trim() + " " : "") + o)}>
-                  {o}
-                </button>
-              ))}
-            </span>
-            {badOption && <span className="warn">추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 "이미지" 칸에 적습니다.</span>}
-          </label>
+          </div>
         )}
+        <label>
+          추가 옵션
+          <input
+            aria-label="추가 옵션"
+            data-testid="run-options"
+            placeholder="예: --memory 2g --cap-add NET_ADMIN"
+            value={options}
+            onChange={(e) => setOptions(e.target.value)}
+          />
+          <span className="help">
+            위 칸에 없는 docker run 옵션을 명령에 적듯 적습니다(이미지 이름은 빼고). 아래 "같은 일을 하는 명령"에서 들어간 모습을 확인하세요. 공백이 든 값은 따옴표로 묶습니다.
+          </span>
+          <span className="option-chips" aria-label="자주 쓰는 추가 옵션">
+            {optionExamples.map(([o, about]) => (
+              <button key={o} type="button" className="chip" title={about} onClick={() => setOptions((v) => (v.trim() ? v.trim() + " " : "") + o)}>
+                {o}
+              </button>
+            ))}
+          </span>
+          {badOption && <span className="warn">추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 "이미지" 칸에 적습니다.</span>}
+        </label>
         {shellOnly && keepOpen === null && (
           <p className="note-box" data-testid="shell-note">
             이 이미지는 프로그램 없이 셸만 들어 있는 기본 이미지입니다. 그냥 실행하면 셸이 할 일이 없어 바로 끝나므로, 터미널을 연 채로 켜 둡니다. 실행한 뒤 "터미널" 탭에서 쓰면 됩니다.

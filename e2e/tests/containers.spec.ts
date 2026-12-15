@@ -77,11 +77,36 @@ test("more docker run options are typed or picked and go into the container", as
   expect(sh(`docker inspect bfe2e-opts --format '{{.Config.Hostname}} {{.HostConfig.Memory}} {{index .Config.Labels "note"}}'`)).toBe("bfe2e-host 2147483648 two words");
   await expect(page.getByTestId("detail")).toBeVisible();
   await closeDetail(page);
-  // remaking keeps what the form doesn't show, so it has no such field
-  await page.locator("tr", { hasText: "bfe2e-opts" }).getByRole("button", { name: "더보기" }).click();
+});
+
+test("remade with more options, a container keeps what the form doesn't show, its place on its networks too", async ({ page }) => {
+  sh(`docker network create --subnet 172.31.77.0/24 bfe2e-keepnet && docker network create bfe2e-keepnet2`);
+  sh(`docker run -d --name bfe2e-keep --network name=bfe2e-keepnet,alias=lic,ip=172.31.77.7,mac-address=02:42:ac:1f:4d:07 --network name=bfe2e-keepnet2,alias=web --hostname keep-host --memory 1g --cap-add NET_ADMIN ${ALPINE} sleep 1d`);
+  await open(page);
+  await go(page, "containers");
+  await page.locator("tr", { hasText: "bfe2e-keep" }).getByRole("button", { name: "더보기" }).click();
   await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
-  await expect(page.getByRole("dialog").getByRole("textbox", { name: "추가 옵션" })).toHaveCount(0);
-  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  const dlg = page.getByRole("dialog");
+  // what is kept is said, and is in the command shown
+  const kept = dlg.getByTestId("kept-flags");
+  await expect(kept).toContainText("--network name=bfe2e-keepnet,alias=lic,ip=172.31.77.7,mac-address=02:42:ac:1f:4d:07 --network name=bfe2e-keepnet2,alias=web");
+  await expect(kept).toContainText("--hostname keep-host --cap-add CAP_NET_ADMIN --memory 1073741824b");
+  await dlg.getByRole("textbox", { name: "추가 옵션" }).fill("--cpus 1 --memory 512m");
+  await expect(dlg.getByTestId("run-cli")).toContainText(`--memory 1073741824b --cpus 1 --memory 512m ${ALPINE} sleep 1d`);
+  await expect(dlg.getByTestId("run-cli")).toContainText("docker rm -f bfe2e-keep && docker run -d --network name=bfe2e-keepnet,");
+  const before = sh(`docker inspect bfe2e-keep --format '{{.Id}}'`);
+  await dlg.getByRole("button", { name: "지우고 다시 만들기" }).click();
+  await expect(dlg).toBeHidden({ timeout: 60_000 });
+  expect(sh(`docker inspect bfe2e-keep --format '{{.Id}}'`)).not.toBe(before);
+  // kept, and the more options won where both said
+  expect(sh(`docker inspect bfe2e-keep --format '{{.State.Status}} {{.Config.Hostname}} {{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.CapAdd}}'`)).toBe(
+    "running keep-host 536870912 1000000000 [CAP_NET_ADMIN]",
+  );
+  expect(sh(`docker inspect bfe2e-keep --format '{{with index .NetworkSettings.Networks "bfe2e-keepnet"}}{{.IPAddress}} {{.MacAddress}} {{.Aliases}}{{end}} {{with index .NetworkSettings.Networks "bfe2e-keepnet2"}}{{.Aliases}}{{end}}'`)).toBe(
+    "172.31.77.7 02:42:ac:1f:4d:07 [lic] [web]",
+  );
+  // the one set aside is gone
+  expect(sh(`docker ps -a --format '{{.Names}}' --filter name=bfe2e-keep-old`)).toBe("");
 });
 
 test("a pasted docker run keeps the flags without a field as more options", async ({ page }) => {

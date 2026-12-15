@@ -2538,5 +2538,7 @@
  "컨테이너 안에서 host.docker.internal로 내 PC에 접속합니다": "Reach this PC from inside the container as host.docker.internal",
  "컨테이너 안에서 보이는 컴퓨터 이름을 정합니다": "Sets the computer name seen inside the container",
  "프로그램을 이 사용자 · 그룹 번호로 실행합니다": "Runs the program as this user and group number",
- "프로그램이 시작할 폴더를 정합니다": "Sets the folder the program starts in"
+ "프로그램이 시작할 폴더를 정합니다": "Sets the folder the program starts in",
+ "이 창의 칸에는 없지만 지금 컨테이너에 정해져 있어 새 컨테이너에도 그대로 넣는 설정입니다(아래 명령에도 들어 있습니다). 값이 하나인 옵션(예: --memory, --hostname)은 추가 옵션에 다른 값을 적으면 그 값이 쓰입니다.": "Settings this window has no field for, set on the current container and put into the new one as they are (they are in the command below too). For an option with one value (e.g. --memory, --hostname), a different value in Extra options is the one used.",
+ "지금 컨테이너에서 이어받는 설정": "Kept from the current container"
 }

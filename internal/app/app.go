@@ -589,10 +589,48 @@ func (a *App) RunContainer(spec engine.RunSpec) (string, error) {
 	return a.eng().Containers().Run(ctx, spec)
 }
 
+// RecreateFlags is what "change settings" keeps of a container that the
+// form doesn't show, as docker run's flags, for it made from image on
+// network: shown in its command, and given to the docker command when
+// there are more options. Empty where the engine can't say.
+func (a *App) RecreateFlags(id, image, network string) (engine.Kept, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	defer cancel()
+	raw, err := a.eng().Containers().Inspect(ctx, id)
+	if err != nil {
+		return engine.Kept{}, err
+	}
+	return a.kept(ctx, raw, strings.TrimSpace(image), network)
+}
+
+func (a *App) kept(ctx context.Context, raw []byte, image, network string) (engine.Kept, error) {
+	k, ok := a.eng().Containers().(engine.Keeper)
+	if !ok || raw == nil {
+		return engine.Kept{Flags: []string{}, Network: []string{}}, nil
+	}
+	got, err := k.Kept(ctx, raw, image, network)
+	if got.Flags == nil {
+		got.Flags = []string{}
+	}
+	if got.Network == nil {
+		got.Network = []string{}
+	}
+	return got, err
+}
+
+// checkOptions turns away more options that can't be docker run's: the
+// image typed there, say.
+func checkOptions(opts []string) error {
+	if len(opts) > 0 && !strings.HasPrefix(opts[0], "-") {
+		return fmt.Errorf("more options start with - or -- (for example --memory 2g): %q is not one", opts[0])
+	}
+	return nil
+}
+
 // runArgs is `docker run` for spec, its more options before the image.
 func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) {
-	if !strings.HasPrefix(spec.Options[0], "-") {
-		return nil, fmt.Errorf("more options start with - or -- (for example --memory 2g): %q is not one", spec.Options[0])
+	if err := checkOptions(spec.Options); err != nil {
+		return nil, err
 	}
 	args := []string{"run", "-d"}
 	if spec.Interactive {
@@ -601,7 +639,9 @@ func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) 
 	if spec.Name != "" {
 		args = append(args, "--name", spec.Name)
 	}
-	if spec.Network != "" {
+	if len(spec.NetworkFlags) > 0 {
+		args = append(args, spec.NetworkFlags...)
+	} else if spec.Network != "" {
 		args = append(args, "--network", spec.Network)
 	}
 	for _, p := range spec.Ports {
@@ -666,11 +706,6 @@ func (a *App) runByCommand(ctx context.Context, spec engine.RunSpec) (string, er
 // ports, folders, variables, network). The old one is set aside first and
 // put back if the new one can't be made; its volumes stay.
 func (a *App) RecreateContainer(id string, spec engine.RunSpec) (string, error) {
-	if len(spec.Options) > 0 {
-		// Made by the docker command, it would lose what the form
-		// doesn't show of the old one.
-		return "", fmt.Errorf("more options can only be given to a new container")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
 	defer cancel()
 	cs := a.eng().Containers()
@@ -706,6 +741,19 @@ func (a *App) RecreateContainer(id string, spec engine.RunSpec) (string, error) 
 	// What the form doesn't show, and its place on its networks, are kept.
 	if raw, err := cs.Inspect(ctx, id); err == nil {
 		spec.From = raw
+	}
+	if len(spec.Options) > 0 {
+		// Made by the docker command, which is told what is kept as flags,
+		// before the more options (which win where both say).
+		if err := checkOptions(spec.Options); err != nil {
+			return "", err
+		}
+		kept, err := a.kept(ctx, spec.From, spec.Image, spec.Network)
+		if err != nil {
+			return "", err
+		}
+		spec.Options = append(kept.Flags, spec.Options...)
+		spec.NetworkFlags = kept.Network
 	}
 	if nerdctl.Is(a.eng()) {
 		return a.recreateByRemoving(ctx, *old, wasUp, spec)
