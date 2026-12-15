@@ -536,6 +536,9 @@ func (c containers) Archive(ctx context.Context, id, p string) (io.ReadCloser, e
 }
 
 func (c containers) Put(ctx context.Context, id, dir string, tar io.Reader) error {
+	// A stopped container's files are listed from a copy: it would no
+	// longer match.
+	c.dropViewersOf(ctx, id)
 	return c.cli.CopyToContainer(ctx, id, path.Clean("/"+dir), tar, container.CopyToContainerOptions{})
 }
 

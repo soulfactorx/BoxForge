@@ -2550,5 +2550,13 @@
  "[BoxForge] The program ended (exit code $code). The container stays up so you can look inside. / 프로그램이 끝났습니다(종료 코드 $code). 원인을 살펴볼 수 있게 컨테이너를 켜 둡니다.": "[BoxForge] The program ended (exit code $code). The container stays up so you can look inside.",
  "살펴보기용으로 켜기": "Start a copy to look inside",
  "시작할 때 오류가 나 프로그램이 끝나도 컨테이너를 끄지 않고 켜 둡니다. 로그 끝에 종료 코드가 남고, 터미널 · 파일 탭에서 환경을 살펴보며 원인을 찾을 수 있습니다. 셸(/bin/sh)이 없는 이미지에는 쓸 수 없습니다. 원인을 찾은 뒤에는 끄고 다시 만드세요.": "If the program ends with an error at start, the container is not stopped but kept up. Its exit code is left at the end of the log, and you can look around in the Terminal and Files tabs to find the cause. Not for images without a shell (/bin/sh). Once you have found the cause, turn this off and make it again.",
- "프로그램이 끝나도 켜 두기": "Keep up when the program ends"
+ "프로그램이 끝나도 켜 두기": "Keep up when the program ends",
+ "고친 내용을 저장했습니다: {0}": "Saved your changes: {0}",
+ "글자로 된 파일은 열어서 \"고치기\"로 바꿀 수 있습니다. 지우기는 여기서 할 수 없습니다.": "Text files can be changed: open one and press \"Edit\". Files can't be deleted here.",
+ "볼륨 안의 파일을 바로 고칩니다. 이 볼륨을 쓰는 컨테이너는 다시 시작해야 바뀐 내용을 읽는 경우가 많습니다.": "This changes the file in the volume directly. Containers using this volume often need a restart to read the change.",
+ "연 뒤에 파일이 바뀌었습니다. 다시 열어서 고쳐 주세요": "The file has changed since it was opened. Open it again and make your change",
+ "저장 (Ctrl+S)": "Save (Ctrl+S)",
+ "컨테이너 안의 파일을 바로 고칩니다. 볼륨이나 내 PC 폴더에 있는 파일이 아니면, 이 컨테이너를 지우거나 \"설정 바꿔 다시 만들기\"를 하면 고친 내용이 사라집니다. 실행 중인 프로그램은 다시 시작해야 바뀐 내용을 읽는 경우가 많습니다.": "This changes the file inside the container directly. Unless the file is in a volume or a folder of this PC, the change is lost when the container is deleted or recreated with \"Change settings and recreate\". A running program often needs a restart to read the change.",
+ "파일 내용": "File content",
+ "파일이 커서 여기서 고칠 수 없습니다. 내 PC로 저장해 고친 뒤 \"파일 올리기\"로 넣어 주세요": "The file is too large to edit here. Save it to this PC, edit it, and put it back with \"Upload a file\""
 }

@@ -29,6 +29,69 @@ test("put a file into a running container and into a volume", async ({ page }) =
   expect(sh(`docker exec bfe2e-up cat /data/hello.txt`)).toBe("from this device");
 });
 
+test("edit a text file in a container, running or stopped, and in a volume", async ({ page }) => {
+  sh(`docker rm -f bfe2e-ed; docker volume rm -f bfe2e-eddata`, true);
+  sh(`docker run -d --name bfe2e-ed -v bfe2e-eddata:/data ${ALPINE} sh -c "[ -f /etc/app.conf ] || { printf 'port=1\\n' > /etc/app.conf; chmod 640 /etc/app.conf; chown nobody /etc/app.conf; echo v1 > /data/v.txt; }; sleep 1d"`);
+  await expect.poll(() => sh(`docker exec bfe2e-ed cat /data/v.txt`, true)).toBe("v1");
+  const errors = await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "bfe2e-ed", exact: true }).click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await page.getByTestId("file-etc").getByRole("button").first().click();
+  await page.getByTestId("file-app.conf").getByRole("button").first().click();
+  await expect(page.getByTestId("file-text")).toContainText("port=1");
+  await page.getByRole("button", { name: "고치기" }).click();
+  await page.getByLabel("파일 내용").fill("port=2\n");
+  await page.getByRole("button", { name: "저장 (Ctrl+S)" }).click();
+  await expect(page.getByText("고친 내용을 저장했습니다: /etc/app.conf")).toBeVisible();
+  await expect(page.getByTestId("cli")).toContainText("docker cp ./app.conf bfe2e-ed:/etc/app.conf");
+  await expect(page.getByTestId("file-text")).toContainText("port=2");
+  expect(sh(`docker exec bfe2e-ed cat /etc/app.conf`)).toBe("port=2");
+  // its permissions and owner stay
+  expect(sh(`docker exec bfe2e-ed stat -c '%a %U' /etc/app.conf`)).toBe("640 nobody");
+
+  // changed meanwhile by something else: nothing is written over it
+  await page.getByRole("button", { name: "고치기" }).click();
+  sh(`docker exec bfe2e-ed sh -c "echo port=9 > /etc/app.conf"`);
+  await page.getByLabel("파일 내용").fill("port=3\n");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText("연 뒤에 파일이 바뀌었습니다")).toBeVisible();
+  expect(sh(`docker exec bfe2e-ed cat /etc/app.conf`)).toBe("port=9");
+  await page.getByRole("button", { name: "취소" }).click();
+  await closeDetail(page);
+
+  // a stopped container
+  sh(`docker stop -t 0 bfe2e-ed`);
+  await page.getByRole("button", { name: "bfe2e-ed", exact: true }).click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await page.getByTestId("file-etc").getByRole("button").first().click();
+  await page.getByTestId("file-app.conf").getByRole("button").first().click();
+  await expect(page.getByTestId("file-text")).toContainText("port=9");
+  await page.getByRole("button", { name: "고치기" }).click();
+  await page.getByLabel("파일 내용").fill("port=4\n");
+  await page.getByRole("button", { name: "저장 (Ctrl+S)" }).click();
+  await expect(page.getByText("고친 내용을 저장했습니다: /etc/app.conf")).toBeVisible();
+  // the list is read again, not from an old copy
+  await page.getByRole("button", { name: "목록으로" }).click();
+  await page.getByTestId("file-app.conf").getByRole("button").first().click();
+  await expect(page.getByTestId("file-text")).toContainText("port=4");
+  await closeDetail(page);
+  sh(`docker start bfe2e-ed`);
+  expect(sh(`docker exec bfe2e-ed cat /etc/app.conf`)).toBe("port=4");
+
+  // a volume
+  await go(page, "volumes");
+  await page.locator("tr", { hasText: "bfe2e-eddata" }).getByRole("button", { name: /파일 보기|내용 보기/ }).click();
+  await page.getByTestId("file-v.txt").getByRole("button").first().click({ timeout: 30_000 });
+  await expect(page.getByTestId("file-text")).toContainText("v1");
+  await page.getByRole("button", { name: "고치기" }).click();
+  await page.getByLabel("파일 내용").fill("v2\n");
+  await page.getByRole("button", { name: "저장 (Ctrl+S)" }).click();
+  await expect(page.getByText("고친 내용을 저장했습니다: /v.txt")).toBeVisible({ timeout: 30_000 });
+  expect(sh(`docker exec bfe2e-ed cat /data/v.txt`)).toBe("v2");
+  expect(errors).toEqual([]);
+});
+
 test("change a running container's limits without remaking it", async ({ page }) => {
   const id = sh(`docker inspect bfe2e-up --format '{{.Id}}'`);
   await open(page);

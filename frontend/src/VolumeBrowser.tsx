@@ -3,6 +3,7 @@ import { call, type Run, inWindow, upload, viewer } from "./bridge";
 import { ago, bytes, shq } from "./format";
 import { Icon, IconButton } from "./ui";
 import Drawer from "./Drawer";
+import { CodeEditor } from "./CodeEditor";
 
 interface Entry {
   name: string;
@@ -21,7 +22,15 @@ interface Preview {
 const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
 const kindLabel: Record<string, string> = { dir: "폴더", file: "파일", link: "바로가기", other: "특수 파일" };
 
-/** Looks inside a volume: folders to walk, files to read or save. Read-only. */
+/** How a file is coloured while edited, by its name. */
+const langOf = (path: string): "yaml" | "dockerfile" | null => {
+  const leaf = (path.split("/").pop() ?? "").toLowerCase();
+  if (/\.ya?ml$/.test(leaf)) return "yaml";
+  if (leaf === "dockerfile" || leaf.endsWith(".dockerfile") || leaf.startsWith("dockerfile.")) return "dockerfile";
+  return null;
+};
+
+/** Looks inside a volume or a container: folders to walk, files to read, edit, save or put in. */
 interface Props {
   /** What is looked into: a volume (by name) or a container (by ID). */
   kind?: "Volume" | "Container";
@@ -47,6 +56,10 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const [saved, setSaved] = useState("");
   const [round, setRound] = useState(0);
   const [uploading, setUploading] = useState(false);
+  // The text of the open file being edited; null while it is only read.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [edited, setEdited] = useState("");
   const picker = useRef<HTMLInputElement>(null);
 
   // A file of this PC (desktop: the system's window) or of this device
@@ -133,6 +146,8 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   }, [name, dir, round]);
 
   const show = async (path: string) => {
+    setDraft(null);
+    setEdited("");
     setOpen({ path, preview: null });
     setSaved("");
     showCli(inside(`cat ${shq(root + path)}`));
@@ -157,6 +172,40 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     }
   };
 
+  // The edited text replaces the file. Its permissions and owner stay; if
+  // the file was changed meanwhile (by its program), nothing is written.
+  const write = async () => {
+    if (!open?.preview || draft === null) return;
+    const path = open.path;
+    const leaf = path.split("/").pop() ?? "";
+    const command =
+      kind === "Container"
+        ? `docker cp ./${shq(leaf)} ${label}:${shq(path)}`
+        : `docker run --rm -i -v ${name}:/v alpine sh -c ${shq(`cat > ${shq("/v" + path)}`)} < ./${shq(leaf)}`;
+    setSaved("");
+    setEdited("");
+    setWriting(true);
+    const ok = await run(command, () => call(`${kind}Write`, name, path, open.preview!.text, draft));
+    setWriting(false);
+    if (ok) {
+      const text = draft;
+      setDraft(null);
+      setOpen({ path, preview: { ...open.preview, text, size: new TextEncoder().encode(text).length } });
+      setEdited(path);
+    }
+  };
+  // Back to the list: read again if a file was changed (its size, its time).
+  const backTo = (path: string) => {
+    setOpen(null);
+    setDraft(null);
+    setDir(path);
+    if (edited) {
+      setEdited("");
+      setRound((n) => n + 1);
+    }
+  };
+  const editable = open?.preview && !open.preview.binary && !open.preview.truncated && !viewer();
+
   // "/a/b" → [["/", label], ["/a", "a"], ["/a/b", "b"]]
   const crumbs: [string, string][] = [["/", label]];
   dir.split("/").filter(Boolean).reduce((at, part) => {
@@ -176,10 +225,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
               ) : (
                 <button
                   className="link"
-                  onClick={() => {
-                    setOpen(null);
-                    setDir(path);
-                  }}
+                  onClick={() => backTo(path)}
                 >
                   {text}
                 </button>
@@ -204,6 +250,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             {error}
           </p>
         )}
+        {edited && <p className="note">{`고친 내용을 저장했습니다: ${edited}`}</p>}
         {saved && <p className="note">{saved.startsWith("올렸습니다") ? saved : `저장했습니다: ${saved}`}</p>}
         {!open && !viewer() && (
           <div className="upload-bar">
@@ -215,11 +262,46 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
           </div>
         )}
 
-        {open ? (
+        {open && draft !== null ? (
+          <div
+            className="file-edit"
+            data-testid="file-edit"
+            onKeyDown={(e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                e.preventDefault();
+                if (!writing) write();
+              }
+            }}
+          >
+            {langOf(open.path) ? (
+              <CodeEditor lang={langOf(open.path)!} className="editor" aria-label="파일 내용" value={draft} onChange={setDraft} autoFocus />
+            ) : (
+              <textarea className="editor" aria-label="파일 내용" wrap="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+            )}
+            <p className="muted">
+              {kind === "Container"
+                ? "컨테이너 안의 파일을 바로 고칩니다. 볼륨이나 내 PC 폴더에 있는 파일이 아니면, 이 컨테이너를 지우거나 \"설정 바꿔 다시 만들기\"를 하면 고친 내용이 사라집니다. 실행 중인 프로그램은 다시 시작해야 바뀐 내용을 읽는 경우가 많습니다."
+                : "볼륨 안의 파일을 바로 고칩니다. 이 볼륨을 쓰는 컨테이너는 다시 시작해야 바뀐 내용을 읽는 경우가 많습니다."}
+            </p>
+            <div className="dialog-actions">
+              <button type="button" onClick={() => setDraft(null)} disabled={writing}>
+                취소
+              </button>
+              <button type="button" className="primary" onClick={write} disabled={writing || draft === open.preview?.text}>
+                {writing ? "저장하는 중…" : "저장 (Ctrl+S)"}
+              </button>
+            </div>
+          </div>
+        ) : open ? (
           <div className="file-view">
             <div className="logs-bar">
-              <button onClick={() => setOpen(null)}>목록으로</button>
-              <button onClick={() => save(open.path)}>내 PC로 저장</button>
+              <button type="button" onClick={() => backTo(dir)}>목록으로</button>
+              {editable && (
+                <button type="button" onClick={() => setDraft(open.preview!.text)}>
+                  고치기
+                </button>
+              )}
+              <button type="button" onClick={() => save(open.path)}>내 PC로 저장</button>
               {open.preview && <span className="muted">{bytes(open.preview.size)}</span>}
             </div>
             {!open.preview ? (
@@ -284,7 +366,9 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             </table>
           )
         )}
-        <p className="muted footnote">읽기 전용입니다. 여기서는 파일을 바꾸거나 지울 수 없습니다.</p>
+        <p className="muted footnote">
+          {viewer() ? "읽기 전용입니다. 여기서는 파일을 바꾸거나 지울 수 없습니다." : "글자로 된 파일은 열어서 \"고치기\"로 바꿀 수 있습니다. 지우기는 여기서 할 수 없습니다."}
+        </p>
     </>
   );
   if (embedded) {
