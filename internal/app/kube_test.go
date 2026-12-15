@@ -112,7 +112,10 @@ func TestRestarting(t *testing.T) {
 		{errors.New("OCI runtime exec failed: exec failed: cannot exec in a stopped state: unknown"), "", true},
 		{nil, "cannot exec in a stopped state", true},
 		{errors.New("Container abc is restarting, wait until the container is running"), "", true},
+		// The command made, the container stopped before it began (the engine's 409, said by the docker engine).
+		{errors.New("Container boxforge-k3s is restarting, wait until the container is running (unable to upgrade to tcp, received 409)"), "", true},
 		{errors.New("container abc is not running"), "", false},
+		{errors.New("container abc is not running (unable to upgrade to tcp, received 409)"), "", false},
 		{nil, `error validating "STDIN": error validating data: failed to download openapi: the server is currently unable to handle the request; if you choose to ignore these errors, turn validation off with --validate=false`, true},
 		{nil, "error: the server doesn't have a resource type", false},
 	} {

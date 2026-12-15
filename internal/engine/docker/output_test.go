@@ -6,6 +6,7 @@ import (
 	"github.com/docker/docker/api/types/mount"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 )
@@ -62,4 +63,52 @@ func TestWindowsBinds(t *testing.T) {
 	if windowsSources(&container.HostConfig{Binds: []string{"/a:/b", "v:/c"}}) {
 		t.Error("a Linux bind taken for Windows'")
 	}
+}
+
+// TestOutputInAStoppedContainerLive: a command made while the container ran,
+// started after it stopped, gets a 409 from the engine and nothing else. It
+// says whether the container is coming back (a cluster's k3s restarting
+// itself: the caller waits and tries again) or stopped.
+// Set BOXFORGE_DOCKER_IMAGE (any image with sh and sleep) to run it.
+func TestOutputInAStoppedContainerLive(t *testing.T) {
+	img := os.Getenv("BOXFORGE_DOCKER_IMAGE")
+	if img == "" {
+		t.Skip("BOXFORGE_DOCKER_IMAGE is not set")
+	}
+	rt, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := rt.Containers().(containers)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	for _, k := range []struct {
+		restart string
+		then    []string
+		want    string
+	}{
+		{"no", []string{"stop", "-t", "0"}, "is not running"},
+		{"always", []string{"restart", "-t", "0"}, "is restarting, wait until"},
+		{"no", []string{"pause"}, "is paused"},
+	} {
+		_ = exec.Command("docker", "rm", "-f", "bfk-409").Run()
+		if out, err := exec.Command("docker", "run", "-d", "--restart", k.restart, "--name", "bfk-409", img, "sleep", "600").CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		created, err := c.cli.ContainerExecCreate(ctx, "bfk-409", container.ExecOptions{Cmd: []string{"true"}, AttachStdout: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("docker", append(k.then, "bfk-409")...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		_, err = c.cli.ContainerExecAttach(ctx, created.ID, container.ExecAttachOptions{})
+		if err == nil {
+			t.Fatalf("%s: the command started", k.then)
+		}
+		if got := c.notRunning(ctx, "bfk-409", err).Error(); !strings.Contains(got, k.want) {
+			t.Errorf("%s: %q, want %q", k.then, got, k.want)
+		}
+	}
+	_ = exec.Command("docker", "rm", "-f", "bfk-409").Run()
 }

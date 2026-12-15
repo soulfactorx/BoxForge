@@ -394,7 +394,7 @@ func (c containers) Output(ctx context.Context, id string, cmd []string, stdin [
 	}
 	att, err := c.cli.ContainerExecAttach(ctx, created.ID, container.ExecAttachOptions{})
 	if err != nil {
-		return "", "", 0, err
+		return "", "", 0, c.notRunning(ctx, id, err)
 	}
 	defer att.Close()
 	if stdin != nil {
@@ -436,6 +436,29 @@ func (c containers) Output(ctx context.Context, id string, cmd []string, stdin [
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
+}
+
+// notRunning says why a command could not start in a container that
+// stopped between the command being made and started. The engine answers
+// that with 409 (or 404: the command went with the stopped container) and
+// nothing else the client keeps ("unable to upgrade to tcp, received 409"):
+// the container's state says whether it is coming back (the engine
+// restarting it, or already running again) or stopped.
+func (c containers) notRunning(ctx context.Context, id string, err error) error {
+	if msg := err.Error(); !strings.Contains(msg, "unable to upgrade to") || !(strings.Contains(msg, "received 409") || strings.Contains(msg, "received 404")) {
+		return err
+	}
+	in, ierr := c.cli.ContainerInspect(ctx, id)
+	if ierr != nil || in.State == nil {
+		return err
+	}
+	if in.State.Paused {
+		return fmt.Errorf("container %s is paused (%w)", id, err)
+	}
+	if in.State.Restarting || in.State.Running {
+		return fmt.Errorf("Container %s is restarting, wait until the container is running (%w)", id, err)
+	}
+	return fmt.Errorf("container %s is not running (%w)", id, err)
 }
 
 // pipe is a command's input and output. The engine sends output framed
