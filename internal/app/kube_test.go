@@ -116,6 +116,9 @@ func TestRestarting(t *testing.T) {
 		{errors.New("Container boxforge-k3s is restarting, wait until the container is running (unable to upgrade to tcp, received 409)"), "", true},
 		{errors.New("container abc is not running"), "", false},
 		{errors.New("container abc is not running (unable to upgrade to tcp, received 409)"), "", false},
+		// The command running when k3s restarted went with it (said by the docker engine).
+		{errors.New("Container boxforge-k3s is restarting, wait until the container is running (Error response from daemon: No such exec instance: 0c7e)"), "", true},
+		{errors.New("Container boxforge-k3s is restarting, wait until the container is running (the command was ended with code 137 as its container stopped)"), "", true},
 		{nil, `error validating "STDIN": error validating data: failed to download openapi: the server is currently unable to handle the request; if you choose to ignore these errors, turn validation off with --validate=false`, true},
 		{nil, "error: the server doesn't have a resource type", false},
 	} {

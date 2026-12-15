@@ -27,6 +27,7 @@ import (
 	"github.com/docker/docker/api/types/network"
 	"github.com/docker/docker/api/types/volume"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/errdefs"
 	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/docker/go-connections/nat"
 
@@ -397,6 +398,12 @@ func (c containers) Run(ctx context.Context, spec engine.RunSpec) (string, error
 }
 
 func (c containers) Output(ctx context.Context, id string, cmd []string, stdin []byte) (string, string, int, error) {
+	// When the container last started: a command killed (code 128 and up)
+	// by its container stopping or restarting is told from one that failed.
+	var started string
+	if in, err := c.cli.ContainerInspect(ctx, id); err == nil && in.State != nil {
+		started = in.State.StartedAt
+	}
 	created, err := c.cli.ContainerExecCreate(ctx, id, container.ExecOptions{
 		Cmd: cmd, AttachStdin: stdin != nil, AttachStdout: true, AttachStderr: true,
 	})
@@ -436,9 +443,16 @@ func (c containers) Output(ctx context.Context, id string, cmd []string, stdin [
 	for {
 		res, err := c.cli.ContainerExecInspect(ctx, created.ID)
 		if err != nil {
-			return "", "", 0, err
+			// The command went with its container (stopped or restarted
+			// while it ran): "No such exec instance".
+			return "", "", 0, c.notRunning(ctx, id, err)
 		}
 		if !res.Running {
+			if res.ExitCode >= 128 && started != "" {
+				if err := c.cutShort(ctx, id, started, res.ExitCode); err != nil {
+					return stdout.String(), stderr.String(), res.ExitCode, err
+				}
+			}
 			return stdout.String(), stderr.String(), res.ExitCode, nil
 		}
 		select {
@@ -449,24 +463,58 @@ func (c containers) Output(ctx context.Context, id string, cmd []string, stdin [
 	}
 }
 
-// notRunning says why a command could not start in a container that
-// stopped between the command being made and started. The engine answers
-// that with 409 (or 404: the command went with the stopped container) and
-// nothing else the client keeps ("unable to upgrade to tcp, received 409"):
-// the container's state says whether it is coming back (the engine
-// restarting it, or already running again) or stopped.
+// notRunning says why a command could not start, or end, in a container
+// that stopped between the command being made and started, or while it ran.
+// The engine answers a start with 409 (or 404: the command went with the
+// stopped container) and nothing else the client keeps ("unable to upgrade
+// to tcp, received 409"), and asking after a command that went with its
+// container with "No such exec instance": the container's state says
+// whether it is coming back (the engine restarting it, or already running
+// again) or stopped.
 func (c containers) notRunning(ctx context.Context, id string, err error) error {
-	if msg := err.Error(); !strings.Contains(msg, "unable to upgrade to") || !(strings.Contains(msg, "received 409") || strings.Contains(msg, "received 404")) {
+	msg := err.Error()
+	refused := strings.Contains(msg, "unable to upgrade to") && (strings.Contains(msg, "received 409") || strings.Contains(msg, "received 404"))
+	gone := errdefs.IsNotFound(err) && strings.Contains(msg, "No such exec instance")
+	if !refused && !gone {
 		return err
 	}
 	in, ierr := c.cli.ContainerInspect(ctx, id)
 	if ierr != nil || in.State == nil {
 		return err
 	}
-	if in.State.Paused {
+	return stateError(id, in.State, err)
+}
+
+// cutShort says whether a command killed with code (128 and up) went with
+// its container: stopped, or restarted since started (when it last began
+// before the command). nil: the container ran on, the code is the command's.
+// The command can end before the engine has seen its container's program
+// end, so the container is watched for a moment before that is decided.
+func (c containers) cutShort(ctx context.Context, id, started string, code int) error {
+	for i := 0; i < 15; i++ {
+		in, err := c.cli.ContainerInspect(ctx, id)
+		if err != nil || in.State == nil {
+			return nil
+		}
+		if !in.State.Running || in.State.Restarting || in.State.Paused || in.State.StartedAt != started {
+			return stateError(id, in.State, fmt.Errorf("the command was ended with code %d as its container stopped", code))
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+// stateError is err said with the container's state: coming back (the
+// engine restarting it, or already running again), paused, or stopped.
+func stateError(id string, st *container.State, err error) error {
+	if st.Paused {
 		return fmt.Errorf("container %s is paused (%w)", id, err)
 	}
-	if in.State.Restarting || in.State.Running {
+	if st.Restarting || st.Running {
 		return fmt.Errorf("Container %s is restarting, wait until the container is running (%w)", id, err)
 	}
 	return fmt.Errorf("container %s is not running (%w)", id, err)

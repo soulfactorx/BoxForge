@@ -112,3 +112,55 @@ func TestOutputInAStoppedContainerLive(t *testing.T) {
 	}
 	_ = exec.Command("docker", "rm", "-f", "bfk-409").Run()
 }
+
+// TestOutputCutByARestartLive: a command running when its container
+// restarts goes with it; the engine then knows no such command. That is the
+// container coming back (the caller waits and tries again), or stopped, not
+// an error of its own. Set BOXFORGE_DOCKER_IMAGE (any image with sh and
+// sleep) to run it.
+func TestOutputCutByARestartLive(t *testing.T) {
+	img := os.Getenv("BOXFORGE_DOCKER_IMAGE")
+	if img == "" {
+		t.Skip("BOXFORGE_DOCKER_IMAGE is not set")
+	}
+	rt, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := rt.Containers().(containers)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	for _, k := range []struct {
+		restart string
+		then    []string
+		want    string
+	}{
+		{"always", []string{"restart", "-t", "0"}, "is restarting, wait until"},
+		{"no", []string{"stop", "-t", "0"}, "is not running"},
+	} {
+		_ = exec.Command("docker", "rm", "-f", "bfk-cut").Run()
+		if out, err := exec.Command("docker", "run", "-d", "--restart", k.restart, "--name", "bfk-cut", img, "sleep", "600").CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		go func(then []string) {
+			time.Sleep(2 * time.Second)
+			_ = exec.Command("docker", append(then, "bfk-cut")...).Run()
+		}(k.then)
+		_, _, code, err := c.Output(ctx, "bfk-cut", []string{"sleep", "30"}, nil)
+		if err == nil {
+			t.Fatalf("%s: ended with code %d, no error", k.then, code)
+		}
+		if !strings.Contains(err.Error(), k.want) {
+			t.Errorf("%s: %q, want %q", k.then, err, k.want)
+		}
+	}
+	// A command killed on its own, its container running on: its code.
+	_ = exec.Command("docker", "rm", "-f", "bfk-cut").Run()
+	if out, err := exec.Command("docker", "run", "-d", "--name", "bfk-cut", img, "sleep", "600").CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if _, _, code, err := c.Output(ctx, "bfk-cut", []string{"sh", "-c", "kill -9 $$"}, nil); err != nil || code != 137 {
+		t.Errorf("killed on its own: code %d, %v", code, err)
+	}
+	_ = exec.Command("docker", "rm", "-f", "bfk-cut").Run()
+}
