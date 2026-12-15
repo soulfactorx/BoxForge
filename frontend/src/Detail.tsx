@@ -2,7 +2,7 @@ import { HealthBadge } from "./Containers";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { call, on, openURL, type Container, type LogChunk, type Run } from "./bridge";
 import Charts from "./Charts";
-import { published } from "./Containers";
+import { canLook, lookInside, published } from "./Containers";
 import { TermsTab, type ContainerTerm } from "./ContainerTerms";
 import Drawer from "./Drawer";
 import VolumeBrowser from "./VolumeBrowser";
@@ -172,7 +172,7 @@ function reason(code: number, oom: boolean, message: string, info?: any): { titl
   return { title: `프로그램이 오류를 내고 끝났습니다 (종료 코드 ${code})`, text: "무엇이 잘못됐는지는 프로그램이 남긴 마지막 로그에 있습니다. 필수 환경변수(비밀번호 등)가 빠졌을 때 흔히 이렇게 됩니다.", logs: true };
 }
 
-function Overview({ c, raw, onLogs, onEdit }: { c: Container; raw: string; onLogs: () => void; onEdit?: () => void }) {
+function Overview({ c, raw, onLogs, onEdit, onLook }: { c: Container; raw: string; onLogs: () => void; onEdit?: () => void; onLook?: () => void }) {
   const [reveal, setReveal] = useState(false);
   const info = useMemo(() => {
     try {
@@ -199,6 +199,16 @@ function Overview({ c, raw, onLogs, onEdit }: { c: Container; raw: string; onLog
             <button className="link" onClick={onLogs}>
               마지막 로그 보기
             </button>
+          )}
+          {onLook && canLook(c) && (
+            <span className="look-inside">
+              <button type="button" onClick={onLook}>
+                살펴보기용으로 켜기
+              </button>
+              <span className="help">
+                지금 파일 · 설정 그대로 복사본({c.name}-debug)을 만들어, 프로그램은 실행하지 않고 켜 둡니다. 터미널에서 환경을 살펴보고 원래 시작 명령을 직접 실행해 오류를 볼 수 있습니다.
+              </span>
+            </span>
           )}
         </div>
       )}
@@ -452,7 +462,9 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
       </div>
       <div className="drawer-body">
         {error && <p className="warn">{error}</p>}
-        {tab === "overview" && <Overview c={c} raw={raw} onLogs={() => onTab("logs")} onEdit={onEdit} />}
+        {tab === "overview" && (
+          <Overview c={c} raw={raw} onLogs={() => onTab("logs")} onEdit={onEdit} onLook={onEdit && (() => lookInside(c, run).then((id) => id && onGo(id), () => {}))} />
+        )}
         {tab === "processes" && <Processes c={c} showCli={showCli} />}
         {tab === "logs" && <Logs c={c} showCli={showCli} />}
         {tab === "terminal" &&

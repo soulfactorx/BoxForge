@@ -1,7 +1,7 @@
 import { useMemo, useState, useEffect } from "react";
 import { Avatar } from "./brand";
 import { call, openURL, type Container, type Image, type Run, type Size, remote } from "./bridge";
-import { ago, bytes, isUp, stateLabel, statusText } from "./format";
+import { ago, bytes, isUp, shq, stateLabel, statusText } from "./format";
 import { ExportDialog, ImportDialog } from "./Bundle";
 import type { RunInit } from "./recipes";
 import { type Deploy, kubeName } from "./KubeExtras";
@@ -38,7 +38,7 @@ interface Props {
   sizes: Record<string, Size> | null; // null until the engine has measured
   images: Image[];
   run: Run;
-  onOpen: (id: string, tab?: "overview" | "logs") => void;
+  onOpen: (id: string, tab?: "overview" | "logs" | "terminal") => void;
   onNew: () => void;
   onRecreate: (init: RunInit) => void;
   /** Opens Kubernetes' deploy form filled from a container. */
@@ -160,6 +160,22 @@ function bindings(info: any, c: Container): { a: string; b: string }[] {
   return c.ports.filter((p) => p.public).map((p) => ({ a: String(p.public), b: String(p.private) }));
 }
 
+/** The docker commands that make a copy of a stopped container to look inside (LookInside). */
+export const lookCli = (name: string) =>
+  `docker commit ${shq(name)} boxforge-debug/${name.toLowerCase()} && docker run -dit --name ${shq(name + "-debug")} --volumes-from ${shq(name)} --entrypoint /bin/sh boxforge-debug/${name.toLowerCase()}`;
+
+/** Makes a copy of a stopped container that waits instead of running its program; its ID. */
+export async function lookInside(c: Container, run: Run): Promise<string> {
+  let id = "";
+  await run(lookCli(c.name), async () => {
+    id = await call<string>("LookInside", c.id);
+  });
+  return id;
+}
+
+/** Can be looked inside through a copy: stopped, and not such a copy itself. */
+export const canLook = (c: Container) => ["exited", "dead", "created"].includes(c.state) && !c.labels?.["boxforge.look-inside-of"];
+
 /** Reads a container's settings back into the form that made it. */
 export async function settingsOf(c: Container): Promise<RunInit> {
   const info = JSON.parse(await call<string>("InspectContainer", c.id));
@@ -180,6 +196,7 @@ export async function settingsOf(c: Container): Promise<RunInit> {
     command: (info?.Config?.Cmd ?? []).map((w: string) => (/[\s"']/.test(w) ? JSON.stringify(w) : w)).join(" "),
     network: own ?? (mode && !["default", "bridge", "host", "none"].includes(mode) && !mode.startsWith("container:") ? mode : ""),
     interactive: info?.Config?.Tty ? true : undefined,
+    keepUp: info?.Config?.Labels?.["boxforge.keep-up"] ? true : undefined,
     replace: { id: c.id, name: c.name },
   };
 }
@@ -348,6 +365,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
     }
     if (isUp(c)) items.push({ label: "자원 제한 바꾸기", onClick: () => setLimiting(c) });
     items.push({ label: "설정 바꿔 다시 만들기", onClick: () => settingsOf(c).then(onRecreate, () => {}) });
+    if (canLook(c)) items.push({ label: "살펴보기용으로 켜기", onClick: () => lookInside(c, run).then((id) => id && onOpen(id, "terminal"), () => {}) });
     items.push({ label: "다른 엔진으로 복사", onClick: () => setCopying(c) });
     items.push({ label: "파일로 내보내기", onClick: () => setExporting([c.id]) });
     if (onKube) items.push({ label: "Kubernetes로 배포", onClick: () => settingsOf(c).then((s) => onKube(toDeploy(c, s)), () => {}) });

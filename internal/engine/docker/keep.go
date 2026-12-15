@@ -188,8 +188,12 @@ func keepUnshown(cfg *container.Config, host *container.HostConfig, in container
 	}
 	cfg.User = old.User
 	cfg.StopSignal = old.StopSignal
+	// Its own entrypoint is kept, not one given now, nor BoxForge's
+	// wrapper that kept it up (a label says).
 	if old.Image == cfg.Image || strings.TrimPrefix(old.Image, "docker.io/") == cfg.Image {
-		cfg.Entrypoint = old.Entrypoint
+		if len(cfg.Entrypoint) == 0 && old.Labels["boxforge.keep-up"] == "" {
+			cfg.Entrypoint = old.Entrypoint
+		}
 		cfg.WorkingDir = old.WorkingDir
 	}
 	host.CapAdd, host.CapDrop = oh.CapAdd, oh.CapDrop

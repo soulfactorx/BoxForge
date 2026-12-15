@@ -271,6 +271,8 @@ func (c containers) Rename(ctx context.Context, id, name string) error {
 	return c.cli.ContainerRename(ctx, id, name)
 }
 func (c containers) Remove(ctx context.Context, id string, force, volumes bool) error {
+	// Its copy for listing files holds its volumes: gone first.
+	c.dropViewersOf(ctx, id)
 	return c.cli.ContainerRemove(ctx, id, container.RemoveOptions{Force: force, RemoveVolumes: volumes})
 }
 
@@ -344,7 +346,7 @@ func (c containers) Run(ctx context.Context, spec engine.RunSpec) (string, error
 		}
 	}
 	cfg := &container.Config{
-		Image: spec.Image, Env: spec.Env, Cmd: spec.Command, ExposedPorts: exposed, Labels: spec.Labels,
+		Image: spec.Image, Env: spec.Env, Cmd: spec.Command, Entrypoint: spec.Entrypoint, ExposedPorts: exposed, Labels: spec.Labels,
 		Tty: spec.Interactive, OpenStdin: spec.Interactive,
 	}
 	host := &container.HostConfig{
@@ -509,6 +511,16 @@ func (c containers) Files(ctx context.Context, id, p string) ([]engine.FileEntry
 	if stdout, _, code, err := c.Output(ctx, id, []string{"/bin/sh", "-c", listScript, "sh", dir}, nil); err == nil && code == 0 {
 		if entries, ok := parseListing(stdout); ok {
 			return entries, nil
+		}
+	}
+	// Stopped: a copy of it that runs only sleep is asked instead. The
+	// engine's archive of a folder holds all below it: for "/", the whole
+	// filesystem (hundreds of MB), sent each time.
+	if v, err := c.viewer(ctx, id); err == nil {
+		if stdout, _, code, err := c.Output(ctx, v, []string{"/bin/sh", "-c", listScript, "sh", dir}, nil); err == nil && code == 0 {
+			if entries, ok := parseListing(stdout); ok {
+				return entries, nil
+			}
 		}
 	}
 	if dir == "/" {
@@ -925,6 +937,9 @@ func (i images) List(ctx context.Context) ([]engine.Image, error) {
 	}
 	out := make([]engine.Image, 0, len(list))
 	for _, s := range list {
+		if s.Labels[viewerLabel] != "" {
+			continue // a stopped container's copy, made to list its files
+		}
 		tags := make([]string, 0, len(s.RepoTags))
 		for _, t := range s.RepoTags {
 			if t != "<none>:<none>" {
@@ -1030,6 +1045,7 @@ func (i images) Defaults(ctx context.Context, ref string) (engine.ImageDefaults,
 	}
 	sort.Strings(d.Volumes)
 	d.Shell = engine.BareShell(in.Config.Entrypoint, in.Config.Cmd)
+	d.Entrypoint, d.Cmd = in.Config.Entrypoint, in.Config.Cmd
 	return d, nil
 }
 

@@ -419,3 +419,59 @@ test("the detail is widened by its left edge, remembered, and shown over the who
   sh(`docker rm -f bfe2e-wide`);
   expect(errors).toEqual([]);
 });
+
+test("kept up when its program ends, a container can be looked inside", async ({ page }) => {
+  await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "새 컨테이너 실행" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByPlaceholder("예: nginx, postgres:17").fill(ALPINE);
+  await dlg.getByPlaceholder("비워 두면 Docker가 지어 줍니다").fill("bfe2e-keepup");
+  await dlg.getByPlaceholder("비워 두면 이미지에 정해진 대로 실행합니다").fill('sh -c "echo boom; exit 7"');
+  await dlg.getByRole("checkbox", { name: "프로그램이 끝나도 켜 두기" }).check();
+  // what is shown is what runs: the program under the script that keeps it up
+  await expect(dlg.getByTestId("run-cli")).toContainText(`--entrypoint /bin/sh ${ALPINE} -c`);
+  await expect(dlg.getByTestId("run-cli")).toContainText("sh -c 'echo boom; exit 7'");
+  await dlg.getByRole("button", { name: "실행", exact: true }).click();
+  await expect.poll(() => sh(`docker logs bfe2e-keepup 2>&1`, true), { timeout: 20_000 }).toContain("exit code 7");
+  expect(sh(`docker inspect bfe2e-keepup --format '{{.State.Status}}'`)).toBe("running");
+  expect(sh(`docker exec bfe2e-keepup echo inside`)).toBe("inside");
+  // stopped at once
+  const t = Date.now();
+  sh(`docker stop bfe2e-keepup`);
+  expect(Date.now() - t).toBeLessThan(5000);
+  // remade, it is still kept up: the box is ticked again
+  await expect(page.getByTestId("detail")).toBeVisible();
+  await closeDetail(page);
+  await page.locator("tr", { hasText: "bfe2e-keepup" }).getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
+  await expect(page.getByRole("dialog").getByRole("checkbox", { name: "프로그램이 끝나도 켜 두기" })).toBeChecked();
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+});
+
+test("a stopped container is looked inside through a copy that doesn't run its program", async ({ page }) => {
+  sh(`docker run --name bfe2e-failed -v bfe2e-failed-v:/data ${ALPINE} sh -c "echo vol > /data/v.txt; echo here > /made.txt; exit 3" || true`);
+  await open(page);
+  await go(page, "containers");
+  // its files are listed while it is stopped
+  await page.locator("tr", { hasText: "bfe2e-failed" }).getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "상세 보기" }).click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await expect(page.getByTestId("file-made.txt")).toBeVisible();
+  await page.getByRole("tab", { name: "개요" }).click();
+  await page.getByTestId("why").getByRole("button", { name: "살펴보기용으로 켜기" }).click();
+  // the copy's terminal is open, its program not started
+  await expect.poll(() => sh(`docker inspect bfe2e-failed-debug --format '{{.State.Status}}'`, true), { timeout: 30_000 }).toBe("running");
+  expect(sh(`docker exec bfe2e-failed-debug cat /made.txt /data/v.txt`)).toBe("here\nvol");
+  expect(sh(`docker logs bfe2e-failed-debug 2>&1`)).toContain("원래 시작 명령: sh -c echo vol");
+  expect(sh(`docker inspect bfe2e-failed --format '{{.State.Status}}'`)).toBe("exited");
+  await expect(page.getByTestId("detail")).toContainText("bfe2e-failed-debug");
+  await closeDetail(page);
+  // removed, it takes its image with it
+  const img = sh(`docker inspect bfe2e-failed-debug --format '{{index .Config.Labels "boxforge.look-inside-image"}}'`);
+  expect(img).toMatch(/^boxforge-debug\/bfe2e-failed:/);
+  const row = page.locator("tr", { hasText: "bfe2e-failed-debug" });
+  await row.getByRole("button", { name: "삭제" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /삭제/ }).last().click();
+  await expect.poll(() => sh(`docker images -q ${img}`, true)).toBe("");
+});

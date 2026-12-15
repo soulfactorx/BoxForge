@@ -75,6 +75,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
   const [restart, setRestart] = useState(init.restart ?? "");
   const [command, setCommand] = useState(init.command ?? "");
   const [options, setOptions] = useState(init.options ?? "");
+  const [keepUp, setKeepUp] = useState(!!init.keepUp);
   const [declared, setDeclared] = useState<Defaults | null>(null);
 
   const fill = (r: RunInit) => {
@@ -130,6 +131,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     interactive,
     network: network || undefined,
     options: words(options),
+    keepUp: keepUp || undefined,
   };
   const badOption = !!spec.options?.length && !spec.options[0].startsWith("-");
 
@@ -161,6 +163,27 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     spec.exact = changedKept;
   }
 
+  // Kept up, the program runs under a small script: what is shown is
+  // what is run (the image's start command needs the image here).
+  const [wrapped, setWrapped] = useState<{ entrypoint: string[]; command: string[] } | null>(null);
+  const commandKey = spec.command.join("\u0000");
+  useEffect(() => {
+    setWrapped(null);
+    if (!keepUp || !spec.image) return;
+    let stale = false;
+    const t = setTimeout(() => {
+      call<{ entrypoint: string[]; command: string[] }>("KeepUpRun", spec.image, spec.command).then(
+        (r) => !stale && setWrapped(r),
+        () => {},
+      );
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [keepUp, spec.image, commandKey]);
+  const entry = keepUp ? (wrapped?.entrypoint ?? ["/bin/sh", "-c", "…", "sh", "(이미지의 시작 명령)"]) : [];
+
   const cli = [
     replace ? `docker rm -f ${shq(replace.name)} && docker run ${interactive ? "-dit" : "-d"}` : interactive ? "docker run -dit" : "docker run -d",
     !netInOptions && spec.network && `--network ${shq(spec.network)}`,
@@ -169,9 +192,11 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     ...spec.mounts.map((m) => `-v ${shq(m.source + ":" + m.target)}`),
     ...spec.env.map((e) => `-e ${shq(e)}`),
     spec.restart && `--restart ${spec.restart}`,
+    entry.length > 0 && `--entrypoint ${shq(entry[0])}`,
     ...words(options).map(shq),
     shq(spec.image || "이미지"),
-    ...spec.command.map(shq),
+    ...entry.slice(1).map(shq),
+    ...(keepUp && wrapped ? wrapped.command : spec.command).map(shq),
   ]
     .filter(Boolean)
     .join(" ");
@@ -317,6 +342,15 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
             ))}
           </span>
           {badOption && <span className="warn">추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 "이미지" 칸에 적습니다.</span>}
+        </label>
+        <label className="check">
+          <input type="checkbox" aria-label="프로그램이 끝나도 켜 두기" checked={keepUp} onChange={(e) => setKeepUp(e.target.checked)} />
+          <span>
+            프로그램이 끝나도 켜 두기 <span className="muted">(원인 찾기용)</span>
+            <span className="help">
+              시작할 때 오류가 나 프로그램이 끝나도 컨테이너를 끄지 않고 켜 둡니다. 로그 끝에 종료 코드가 남고, 터미널 · 파일 탭에서 환경을 살펴보며 원인을 찾을 수 있습니다. 셸(/bin/sh)이 없는 이미지에는 쓸 수 없습니다. 원인을 찾은 뒤에는 끄고 다시 만드세요.
+            </span>
+          </span>
         </label>
         {shellOnly && keepOpen === null && (
           <p className="note-box" data-testid="shell-note">

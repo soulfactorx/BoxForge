@@ -2541,5 +2541,14 @@
  "프로그램이 시작할 폴더를 정합니다": "Sets the folder the program starts in",
  "네트워크는 아래 추가 옵션의 --network로 정합니다(별칭 · 고정 IP와 함께). 바꾸려면 거기서 고치세요.": "The network is set by --network in Extra options below (with its aliases and fixed IP). Change it there.",
  "지금 컨테이너에 정해져 있던 설정(호스트 이름, 메모리 제한, 네트워크의 별칭 · 고정 IP · MAC 주소 등)이 미리 들어 있습니다. 고치거나 지우면 새 컨테이너는 여기 적힌 대로 만들어집니다.": "The settings of the current container (host name, memory limit, network aliases, fixed IP and MAC address …) are filled in. Change or remove them, and the new container is made as written here.",
- "지금 컨테이너에는 이 창의 칸 밖에 정해진 설정이 없습니다.": "The current container has no settings beyond this window's fields."
+ "지금 컨테이너에는 이 창의 칸 밖에 정해진 설정이 없습니다.": "The current container has no settings beyond this window's fields.",
+ "(원인 찾기용)": "(to find out why)",
+ "(이미지의 시작 명령)": "(the image's start command)",
+ "-debug)을 만들어, 프로그램은 실행하지 않고 켜 둡니다. 터미널에서 환경을 살펴보고 원래 시작 명령을 직접 실행해 오류를 볼 수 있습니다.": "-debug) with its files and settings as they are now, and keeps it up without running the program. In its terminal you can look around and run the original start command yourself to see the error.",
+ "지금 파일 · 설정 그대로 복사본(": "Makes a copy (",
+ "[BoxForge] A copy for looking inside: the program was not started. It was: $* / 살펴보기용 복사본입니다. 프로그램은 실행하지 않았습니다. 원래 시작 명령: $*": "[BoxForge] A copy for looking inside: the program was not started. It was: $*",
+ "[BoxForge] The program ended (exit code $code). The container stays up so you can look inside. / 프로그램이 끝났습니다(종료 코드 $code). 원인을 살펴볼 수 있게 컨테이너를 켜 둡니다.": "[BoxForge] The program ended (exit code $code). The container stays up so you can look inside.",
+ "살펴보기용으로 켜기": "Start a copy to look inside",
+ "시작할 때 오류가 나 프로그램이 끝나도 컨테이너를 끄지 않고 켜 둡니다. 로그 끝에 종료 코드가 남고, 터미널 · 파일 탭에서 환경을 살펴보며 원인을 찾을 수 있습니다. 셸(/bin/sh)이 없는 이미지에는 쓸 수 없습니다. 원인을 찾은 뒤에는 끄고 다시 만드세요.": "If the program ends with an error at start, the container is not stopped but kept up. Its exit code is left at the end of the log, and you can look around in the Terminal and Files tabs to find the cause. Not for images without a shell (/bin/sh). Once you have found the cause, turn this off and make it again.",
+ "프로그램이 끝나도 켜 두기": "Keep up when the program ends"
 }

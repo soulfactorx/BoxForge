@@ -81,6 +81,9 @@ export interface RunSpec {
   options?: string[];
   /** Remade by the command with these options alone for what it keeps. */
   exact?: boolean;
+  /** Stay up when the program ends, to look inside. */
+  keepUp?: boolean;
+  entrypoint?: string[];
 }
 
 export interface PullState {

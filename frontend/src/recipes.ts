@@ -16,6 +16,8 @@ export interface RunInit {
   network?: string;
   /** More docker run options, as typed. */
   options?: string;
+  /** Stay up when the program ends, to look inside (KeepUp). */
+  keepUp?: boolean;
   /** Keep a terminal open (docker run -it). */
   interactive?: boolean;
   /** The container this one replaces: "change settings" makes it anew. */

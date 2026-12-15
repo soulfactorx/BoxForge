@@ -355,7 +355,14 @@ func runArgs(spec engine.RunSpec) []string {
 	if spec.Interactive {
 		args = append(args, "-t") // nerdctl takes no -i with -d; the terminal is what keeps a shell
 	}
-	return append(append(args, spec.Image), spec.Command...)
+	// --entrypoint takes one word; the rest of it goes before the command.
+	var lead []string
+	if len(spec.Entrypoint) > 0 {
+		args = append(args, "--entrypoint", spec.Entrypoint[0])
+		lead = spec.Entrypoint[1:]
+	}
+	args = append(append(args, spec.Image), lead...)
+	return append(args, spec.Command...)
 }
 
 func (s containers) Run(ctx context.Context, spec engine.RunSpec) (string, error) {

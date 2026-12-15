@@ -155,6 +155,11 @@ type RunSpec struct {
 	Env     []string    `json:"env"`     // KEY=value
 	Restart string      `json:"restart"` // "", always, unless-stopped, on-failure
 	Command []string    `json:"command"` // empty: the image's own
+	// Entrypoint in place of the image's (empty: the image's own).
+	Entrypoint []string `json:"entrypoint,omitempty"`
+	// KeepUp: when what it runs ends (an error at start, say), the
+	// container stays up, for what went wrong to be looked at inside.
+	KeepUp bool `json:"keepUp,omitempty"`
 	// For containers that run containers of their own (a Kubernetes node):
 	// every right on the engine's machine, and memory-backed directories.
 	Privileged bool     `json:"privileged"`
@@ -239,6 +244,9 @@ type ImageDefaults struct {
 	// Shell: what the image runs by default is a bare shell, which ends
 	// at once unless it has a terminal to wait at.
 	Shell bool `json:"shell"`
+	// What it runs when told nothing else: its entrypoint, then its command.
+	Entrypoint []string `json:"entrypoint"`
+	Cmd        []string `json:"cmd"`
 }
 
 // OwnMount reports whether a mount in a container's description is one

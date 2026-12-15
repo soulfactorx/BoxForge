@@ -511,6 +511,7 @@ func (s images) Defaults(ctx context.Context, ref string) (engine.ImageDefaults,
 	}
 	sort.Strings(d.Volumes)
 	d.Shell = engine.BareShell(in[0].Config.Entrypoint, in[0].Config.Cmd)
+	d.Entrypoint, d.Cmd = in[0].Config.Entrypoint, in[0].Config.Cmd
 	return d, nil
 }
 

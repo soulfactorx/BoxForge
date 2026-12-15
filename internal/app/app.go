@@ -363,7 +363,20 @@ func (a *App) RenameContainer(id, name string) error {
 func (a *App) RemoveContainer(id string, force, volumes bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 	defer cancel()
-	return a.eng().Containers().Remove(ctx, id, force, volumes)
+	// A copy made to look inside takes its image with it.
+	img := ""
+	for _, c := range a.mirror().Containers() {
+		if c.ID == id || c.Name == id {
+			img = c.Labels[lookImageLabel]
+		}
+	}
+	if err := a.eng().Containers().Remove(ctx, id, force, volumes); err != nil {
+		return err
+	}
+	if img != "" {
+		_ = a.eng().Images().Remove(ctx, img, false)
+	}
+	return nil
 }
 
 // InspectContainer returns the engine's own description of the container,
@@ -577,9 +590,14 @@ func (a *App) RunContainer(spec engine.RunSpec) (string, error) {
 			return "", err
 		}
 	}
+	if spec.KeepUp {
+		if err := a.keepUp(ctx, &spec); err != nil {
+			return "", err
+		}
+	}
 	// A base image (alpine, ubuntu) runs a bare shell, which ends at once
 	// when started in the background with no terminal: nobody means that.
-	if len(spec.Command) == 0 && !spec.Interactive {
+	if len(spec.Command) == 0 && !spec.Interactive && !spec.KeepUp {
 		if d, err := a.eng().Images().Defaults(ctx, spec.Image); err == nil && d.Shell {
 			spec.Interactive = true
 		}
@@ -626,6 +644,58 @@ func checkOptions(opts []string) error {
 		return fmt.Errorf("more options start with - or -- (for example --memory 2g): %q is not one", opts[0])
 	}
 	return nil
+}
+
+// keepUpLabel marks a container made with KeepUp: its entrypoint is the
+// wrapper, not the image's own (not kept when it is made again without).
+const keepUpLabel = "boxforge.keep-up"
+
+// keepUpScript runs what it is given ("$@"), passing a stop on to it; when
+// it ends, says how and stays up (stopped at once by docker stop).
+const keepUpScript = `trap 'kill -TERM "$pid" 2>/dev/null; wait "$pid"; exit 143' TERM INT
+"$@" &
+pid=$!
+wait "$pid"
+code=$?
+echo "[BoxForge] The program ended (exit code $code). The container stays up so you can look inside. / 프로그램이 끝났습니다(종료 코드 $code). 원인을 살펴볼 수 있게 컨테이너를 켜 둡니다." >&2
+trap 'exit 0' TERM INT
+while :; do sleep 3600 & wait $!; done`
+
+// keepUp makes spec run its program (the image's, or the one given)
+// under keepUpScript.
+func (a *App) keepUp(ctx context.Context, spec *engine.RunSpec) error {
+	d, err := a.eng().Images().Defaults(ctx, spec.Image)
+	if err != nil {
+		return err
+	}
+	ep := spec.Entrypoint
+	if len(ep) == 0 {
+		ep = d.Entrypoint
+	}
+	cmd := spec.Command
+	if len(cmd) == 0 {
+		cmd = d.Cmd
+	}
+	if len(ep)+len(cmd) == 0 {
+		return fmt.Errorf("the image says nothing to run: give a command")
+	}
+	spec.Entrypoint = append([]string{"/bin/sh", "-c", keepUpScript, "sh"}, ep...)
+	spec.Command = cmd
+	if spec.Labels == nil {
+		spec.Labels = map[string]string{}
+	}
+	spec.Labels[keepUpLabel] = "1"
+	return nil
+}
+
+// KeepUpRun is what a container of image made with KeepUp runs: its
+// entrypoint and command, for the command shown to be the one used.
+func (a *App) KeepUpRun(image string, command []string) (engine.RunSpec, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
+	defer cancel()
+	spec := engine.RunSpec{Image: strings.TrimSpace(image), Command: command}
+	err := a.keepUp(ctx, &spec)
+	return spec, err
 }
 
 // runArgs is `docker run` for spec, its more options before the image.
@@ -680,8 +750,15 @@ func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) 
 	for _, t := range spec.Tmpfs {
 		args = append(args, "--tmpfs", t)
 	}
+	// --entrypoint takes one word; the rest of it goes before the command.
+	var lead []string
+	if len(spec.Entrypoint) > 0 {
+		args = append(args, "--entrypoint", spec.Entrypoint[0])
+		lead = spec.Entrypoint[1:]
+	}
 	args = append(args, spec.Options...)
 	args = append(args, spec.Image)
+	args = append(args, lead...)
 	return append(args, spec.Command...), nil
 }
 
