@@ -20,6 +20,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -31,6 +32,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/soulfactorx/boxforge/internal/clirunner"
 	"github.com/soulfactorx/boxforge/internal/engine"
 	"github.com/soulfactorx/boxforge/internal/engine/docker"
 	"github.com/soulfactorx/boxforge/internal/engine/fake"
@@ -581,7 +583,82 @@ func (a *App) RunContainer(spec engine.RunSpec) (string, error) {
 			spec.Interactive = true
 		}
 	}
+	if len(spec.Options) > 0 {
+		return a.runByCommand(ctx, spec)
+	}
 	return a.eng().Containers().Run(ctx, spec)
+}
+
+// runArgs is `docker run` for spec, its more options before the image.
+func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) {
+	if !strings.HasPrefix(spec.Options[0], "-") {
+		return nil, fmt.Errorf("more options start with - or -- (for example --memory 2g): %q is not one", spec.Options[0])
+	}
+	args := []string{"run", "-d"}
+	if spec.Interactive {
+		args = append(args, "-it")
+	}
+	if spec.Name != "" {
+		args = append(args, "--name", spec.Name)
+	}
+	if spec.Network != "" {
+		args = append(args, "--network", spec.Network)
+	}
+	for _, p := range spec.Ports {
+		m := fmt.Sprintf("%d:%d", p.Host, p.Container)
+		if p.IP != "" {
+			m = p.IP + ":" + m
+		}
+		if p.Proto != "" && p.Proto != "tcp" {
+			m += "/" + p.Proto
+		}
+		args = append(args, "-p", m)
+	}
+	for _, m := range spec.Mounts {
+		args = append(args, "-v", folder(m.Source)+":"+m.Target)
+	}
+	for _, e := range spec.Env {
+		args = append(args, "-e", e)
+	}
+	if spec.Restart != "" {
+		args = append(args, "--restart", spec.Restart)
+	}
+	keys := make([]string, 0, len(spec.Labels))
+	for k := range spec.Labels {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		args = append(args, "--label", k+"="+spec.Labels[k])
+	}
+	if spec.Privileged {
+		args = append(args, "--privileged")
+	}
+	for _, t := range spec.Tmpfs {
+		args = append(args, "--tmpfs", t)
+	}
+	args = append(args, spec.Options...)
+	args = append(args, spec.Image)
+	return append(args, spec.Command...), nil
+}
+
+// runByCommand makes and starts a container with the docker command (the
+// engine's own tool), for options the form has no field for.
+func (a *App) runByCommand(ctx context.Context, spec engine.RunSpec) (string, error) {
+	args, err := runArgs(spec, a.hostPath)
+	if err != nil {
+		return "", err
+	}
+	name, full, env := a.docker(args...)
+	out, err := clirunner.Output(ctx, env, name, full...)
+	if err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", fmt.Errorf("the %s command, which more options need, was not found on this PC", name)
+		}
+		return "", err
+	}
+	lines := strings.Split(out, "\n")
+	return strings.TrimSpace(lines[len(lines)-1]), nil
 }
 
 // RecreateContainer replaces a container with one made anew from spec:
@@ -589,6 +666,11 @@ func (a *App) RunContainer(spec engine.RunSpec) (string, error) {
 // ports, folders, variables, network). The old one is set aside first and
 // put back if the new one can't be made; its volumes stay.
 func (a *App) RecreateContainer(id string, spec engine.RunSpec) (string, error) {
+	if len(spec.Options) > 0 {
+		// Made by the docker command, it would lose what the form
+		// doesn't show of the old one.
+		return "", fmt.Errorf("more options can only be given to a new container")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), pullTimeout)
 	defer cancel()
 	cs := a.eng().Containers()

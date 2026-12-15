@@ -55,6 +55,48 @@ test("a base image is kept running with a terminal", async ({ page }) => {
   expect(sh(`docker inspect bfe2e-shell --format '{{.State.Status}}'`)).toBe("running");
 });
 
+test("more docker run options are typed or picked and go into the container", async ({ page }) => {
+  await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "새 컨테이너 실행" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByPlaceholder("예: nginx, postgres:17").fill(ALPINE);
+  await dlg.getByPlaceholder("비워 두면 Docker가 지어 줍니다").fill("bfe2e-opts");
+  await dlg.getByPlaceholder("비워 두면 이미지에 정해진 대로 실행합니다").fill("sleep 1d");
+  const options = dlg.getByRole("textbox", { name: "추가 옵션" });
+  // the image belongs in its own field
+  await options.fill("alpine");
+  await expect(dlg.getByText("추가 옵션은 - 또는 --로 시작해야 합니다", { exact: false })).toBeVisible();
+  await expect(dlg.getByRole("button", { name: "실행", exact: true })).toBeDisabled();
+  await options.fill('--hostname bfe2e-host --label "note=two words"');
+  await dlg.getByRole("button", { name: "--memory 2g" }).click();
+  await expect(options).toHaveValue('--hostname bfe2e-host --label "note=two words" --memory 2g');
+  await expect(dlg.getByTestId("run-cli")).toContainText(`--hostname bfe2e-host --label 'note=two words' --memory 2g ${ALPINE} sleep 1d`);
+  await dlg.getByRole("button", { name: "실행", exact: true }).click();
+  await expect.poll(() => sh(`docker inspect bfe2e-opts --format '{{.State.Status}}'`, true)).toBe("running");
+  expect(sh(`docker inspect bfe2e-opts --format '{{.Config.Hostname}} {{.HostConfig.Memory}} {{index .Config.Labels "note"}}'`)).toBe("bfe2e-host 2147483648 two words");
+  await expect(page.getByTestId("detail")).toBeVisible();
+  await closeDetail(page);
+  // remaking keeps what the form doesn't show, so it has no such field
+  await page.locator("tr", { hasText: "bfe2e-opts" }).getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "추가 옵션" })).toHaveCount(0);
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+});
+
+test("a pasted docker run keeps the flags without a field as more options", async ({ page }) => {
+  await open(page);
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type(`docker run -it --rm --name bfe2e-pasted --network host -v /srv:/srv:ro -p 8080:80 --memory=2g --cap-add NET_ADMIN ${ALPINE} sh`);
+  await page.getByText(`실행 창에서 열기: ${ALPINE}`).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByRole("textbox", { name: "추가 옵션" })).toHaveValue("--rm -v /srv:/srv:ro --memory 2g --cap-add NET_ADMIN");
+  await expect(dlg.getByLabel("네트워크")).toHaveValue("host");
+  await expect(dlg.getByRole("checkbox", { name: "터미널을 연 채로 켜 두기" })).toBeChecked();
+  await expect(dlg.getByTestId("run-cli")).toContainText(`docker run -dit --network host --name bfe2e-pasted -p 8080:80 --rm -v /srv:/srv:ro --memory 2g --cap-add NET_ADMIN ${ALPINE} sh`);
+  await dlg.getByRole("button", { name: "취소" }).click();
+});
+
 test("change settings by remaking the container, keeping its data", async ({ page }) => {
   await open(page);
   await go(page, "containers");

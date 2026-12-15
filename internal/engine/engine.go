@@ -147,6 +147,10 @@ type RunSpec struct {
 	// own: "container:<name>" shares that container's.
 	Network string            `json:"network"`
 	Labels  map[string]string `json:"labels,omitempty"`
+	// Options are more of docker run's options as typed (--memory 2g,
+	// --cap-add NET_ADMIN …): the container is then made by the docker
+	// command itself, which knows them all.
+	Options []string `json:"options,omitempty"`
 	// From is the engine's description of the container this one replaces
 	// (settings changed): what the form doesn't show is kept from it, and
 	// its place on its networks (aliases, fixed address, MAC address).

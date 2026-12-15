@@ -14,6 +14,8 @@ export interface RunInit {
   restart?: string;
   command?: string;
   network?: string;
+  /** More docker run options, as typed. */
+  options?: string;
   /** Keep a terminal open (docker run -it). */
   interactive?: boolean;
   /** The container this one replaces: "change settings" makes it anew. */
@@ -48,6 +50,9 @@ export function parseRun(line: string): RunInit | null {
   if (w[i] !== "run") return null;
   i++;
   const init: RunInit = { image: "", ports: [], mounts: [], env: [] };
+  // What has no field of its own goes into the more options, as typed.
+  const more: string[] = [];
+  const keep = (...ws: string[]) => more.push(...ws.map((x) => (/[\s"']/.test(x) ? `"${x.replace(/"/g, "'")}"` : x)));
   const take = (flag: string, value: string) => {
     const cut = (s: string, sep: string): Pair => {
       const at = s.indexOf(sep);
@@ -59,16 +64,24 @@ export function parseRun(line: string): RunInit | null {
       if (parts.length >= 2) init.ports!.push({ a: parts[parts.length - 2], b: parts[parts.length - 1] });
     } else if (flag === "-v" || flag === "--volume") {
       // "name:/path", "C:\dir:/path", "/host:/path:ro"
-      const m = /^(.+?):(\/[^:]*)(?::\w+)?$/.exec(value);
-      if (m) init.mounts!.push({ a: m[1], b: m[2] });
+      const m = /^(.+?):(\/[^:]*)(:[\w,]+)?$/.exec(value);
+      // One read-only (":ro") keeps its mode among the more options.
+      if (m && !m[3]) init.mounts!.push({ a: m[1], b: m[2] });
+      else keep(flag, value);
     } else if (flag === "-e" || flag === "--env") init.env!.push(cut(value, "="));
     else if (flag === "--name") init.name = value;
     else if (flag === "--restart") init.restart = value;
+    else if (flag === "--network" || flag === "--net") init.network = value;
+    else keep(flag, value);
   };
   for (; i < w.length; i++) {
     const word = w[i];
     if (!word.startsWith("-")) break;
-    if (bare.has(word)) continue;
+    if (bare.has(word)) {
+      if (/^-(it|ti|itd|dit|i|t)$/.test(word)) init.interactive = true;
+      else if (word !== "-d" && word !== "--detach") keep(word);
+      continue;
+    }
     const eq = word.indexOf("=");
     if (word.startsWith("--") && eq > 0) take(word.slice(0, eq), word.slice(eq + 1));
     else if (/^-[pve]./.test(word)) take(word.slice(0, 2), word.slice(2)); // "-p8080:80"
@@ -76,6 +89,7 @@ export function parseRun(line: string): RunInit | null {
   }
   init.image = w[i] ?? "";
   if (!init.image) return null;
+  if (more.length) init.options = more.join(" ");
   init.command = w.slice(i + 1).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join(" ");
   return init;
 }

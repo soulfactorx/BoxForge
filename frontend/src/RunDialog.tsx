@@ -39,6 +39,19 @@ export function Pairs(props: { label: string; help: string; rows: Pair[]; onChan
   );
 }
 
+/** Options people often add, with what each does. */
+const optionExamples: [string, string][] = [
+  ["--memory 2g", "메모리를 2GB까지만 쓰게 합니다"],
+  ["--cpus 1", "CPU를 1개만큼만 쓰게 합니다"],
+  ["--shm-size 1g", "공유 메모리(/dev/shm)를 1GB로 늘립니다. 브라우저 · DB에 필요할 때가 있습니다"],
+  ["--add-host host.docker.internal:host-gateway", "컨테이너 안에서 host.docker.internal로 내 PC에 접속합니다"],
+  ["--hostname myhost", "컨테이너 안에서 보이는 컴퓨터 이름을 정합니다"],
+  ["--user 1000:1000", "프로그램을 이 사용자 · 그룹 번호로 실행합니다"],
+  ["--workdir /app", "프로그램이 시작할 폴더를 정합니다"],
+  ["--cap-add NET_ADMIN", "네트워크 설정을 바꿀 권한을 더합니다"],
+  ["--gpus all", "PC의 GPU를 모두 씁니다(GPU 드라이버가 있어야 합니다)"],
+];
+
 const filled = (rows: Pair[]) => rows.filter((r) => r.a.trim() && r.b.trim());
 
 interface Props {
@@ -61,6 +74,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
   const [env, setEnv] = useState<Pair[]>(init.env ?? []);
   const [restart, setRestart] = useState(init.restart ?? "");
   const [command, setCommand] = useState(init.command ?? "");
+  const [options, setOptions] = useState(init.options ?? "");
   const [declared, setDeclared] = useState<Defaults | null>(null);
 
   const fill = (r: RunInit) => {
@@ -71,6 +85,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     setEnv(r.env ?? []);
     setRestart(r.restart ?? "");
     setCommand(r.command ?? "");
+    setOptions(r.options ?? "");
   };
 
   // An image already on this PC says which ports its program listens on
@@ -114,7 +129,9 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     command: words(command),
     interactive,
     network: network || undefined,
+    options: replace ? undefined : words(options),
   };
+  const badOption = !!spec.options?.length && !spec.options[0].startsWith("-");
 
   const cli = [
     replace ? `docker rm -f ${shq(replace.name)} && docker run ${interactive ? "-dit" : "-d"}` : interactive ? "docker run -dit" : "docker run -d",
@@ -124,6 +141,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     ...spec.mounts.map((m) => `-v ${shq(m.source + ":" + m.target)}`),
     ...spec.env.map((e) => `-e ${shq(e)}`),
     spec.restart && `--restart ${spec.restart}`,
+    ...(spec.options ?? []).map(shq),
     shq(spec.image || "이미지"),
     ...spec.command.map(shq),
   ]
@@ -131,7 +149,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     .join(" ");
 
   const submit = async () => {
-    if (!spec.image || badPort || busy) return;
+    if (!spec.image || badPort || badOption || busy) return;
     setBusy(true);
     setError("");
     let id = "";
@@ -232,6 +250,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           네트워크
           <select aria-label="네트워크" value={network} onChange={(e) => setNetwork(e.target.value)}>
             <option value="">기본 네트워크</option>
+            {network && !networks.some((n) => !n.builtin && n.name === network) && <option value={network}>{network}</option>}
             {networks
               .filter((n) => !n.builtin)
               .map((n) => (
@@ -242,6 +261,29 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           </select>
           <span className="help">같은 네트워크의 컨테이너끼리는 서로 이름으로 접속할 수 있습니다. 네트워크는 "네트워크" 화면에서 만듭니다.</span>
         </label>
+        {!replace && (
+          <label>
+            추가 옵션
+            <input
+              aria-label="추가 옵션"
+              data-testid="run-options"
+              placeholder="예: --memory 2g --cap-add NET_ADMIN"
+              value={options}
+              onChange={(e) => setOptions(e.target.value)}
+            />
+            <span className="help">
+              위 칸에 없는 docker run 옵션을 명령에 적듯 적습니다(이미지 이름은 빼고). 아래 "같은 일을 하는 명령"에서 들어간 모습을 확인하세요. 공백이 든 값은 따옴표로 묶습니다.
+            </span>
+            <span className="option-chips" aria-label="자주 쓰는 추가 옵션">
+              {optionExamples.map(([o, about]) => (
+                <button key={o} type="button" className="chip" title={about} onClick={() => setOptions((v) => (v.trim() ? v.trim() + " " : "") + o)}>
+                  {o}
+                </button>
+              ))}
+            </span>
+            {badOption && <span className="warn">추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 "이미지" 칸에 적습니다.</span>}
+          </label>
+        )}
         {shellOnly && keepOpen === null && (
           <p className="note-box" data-testid="shell-note">
             이 이미지는 프로그램 없이 셸만 들어 있는 기본 이미지입니다. 그냥 실행하면 셸이 할 일이 없어 바로 끝나므로, 터미널을 연 채로 켜 둡니다. 실행한 뒤 "터미널" 탭에서 쓰면 됩니다.
@@ -277,7 +319,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
           <button type="button" onClick={onClose} disabled={busy}>
             취소
           </button>
-          <button className="primary" type="submit" disabled={!spec.image || !!badPort || busy}>
+          <button className="primary" type="submit" disabled={!spec.image || !!badPort || badOption || busy}>
             {busy ? (replace ? "다시 만드는 중…" : "실행하는 중…") : replace ? "지우고 다시 만들기" : "실행"}
           </button>
         </div>

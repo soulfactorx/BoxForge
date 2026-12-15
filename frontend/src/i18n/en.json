@@ -2524,5 +2524,19 @@
  "한국 시간대": "Korean time zone",
  "핵심 키워드만 보기": "Core keywords only",
  "확인할 명령": "Command to check",
- "확인할 명령을 적으세요.": "Write the command to check."
+ "확인할 명령을 적으세요.": "Write the command to check.",
+ "CPU를 1개만큼만 쓰게 합니다": "Uses at most 1 CPU",
+ "PC의 GPU를 모두 씁니다(GPU 드라이버가 있어야 합니다)": "Uses all of the PC's GPUs (needs a GPU driver)",
+ "공유 메모리(/dev/shm)를 1GB로 늘립니다. 브라우저 · DB에 필요할 때가 있습니다": "Raises shared memory (/dev/shm) to 1GB. Browsers and databases sometimes need it",
+ "네트워크 설정을 바꿀 권한을 더합니다": "Adds the right to change network settings",
+ "메모리를 2GB까지만 쓰게 합니다": "Uses at most 2GB of memory",
+ "예: --memory 2g --cap-add NET_ADMIN": "e.g. --memory 2g --cap-add NET_ADMIN",
+ "위 칸에 없는 docker run 옵션을 명령에 적듯 적습니다(이미지 이름은 빼고). 아래 \"같은 일을 하는 명령\"에서 들어간 모습을 확인하세요. 공백이 든 값은 따옴표로 묶습니다.": "docker run options the fields above don't have, written as on the command line (without the image name). Check them in \"Equivalent command\" below. Put a value with spaces in quotes.",
+ "자주 쓰는 추가 옵션": "Common extra options",
+ "추가 옵션": "Extra options",
+ "추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 \"이미지\" 칸에 적습니다.": "Extra options start with - or -- (e.g. --memory 2g). The image name goes in the \"Image\" field above.",
+ "컨테이너 안에서 host.docker.internal로 내 PC에 접속합니다": "Reach this PC from inside the container as host.docker.internal",
+ "컨테이너 안에서 보이는 컴퓨터 이름을 정합니다": "Sets the computer name seen inside the container",
+ "프로그램을 이 사용자 · 그룹 번호로 실행합니다": "Runs the program as this user and group number",
+ "프로그램이 시작할 폴더를 정합니다": "Sets the folder the program starts in"
 }

@@ -937,6 +937,8 @@ ul.servers li { display: flex; justify-content: space-between; align-items: cent
 
 /* ---- run form extras, diagnosis */
 .recipe-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.option-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.option-chips .chip { font-family: var(--mono, monospace); font-size: 12px; }
 .note-box.suggestion { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .note-box.why { display: grid; gap: 4px; margin-bottom: 16px; }
 .note-box.why.bad { background: color-mix(in srgb, var(--bad) 8%, var(--panel)); border-color: color-mix(in srgb, var(--bad) 35%, var(--line)); }
