@@ -7,7 +7,7 @@ import { published } from "./Containers";
 import { isUp, stateLabel } from "./format";
 import ComposeProject, { type Project } from "./ComposeProject";
 import { Dialog, IconButton, Progress } from "./ui";
-import { CodeEditor } from "./CodeEditor";
+import { ComposeEditor } from "./ComposeGui";
 
 interface Props {
   containers: Container[];
@@ -19,7 +19,12 @@ interface Props {
 
 type Action = "up" | "down" | "stop" | "start" | "restart" | "pull";
 const doing: Record<Action, string> = {
-  up: "올리는 중", down: "내리는 중", stop: "중지하는 중", start: "시작하는 중", restart: "재시작하는 중", pull: "이미지 받는 중",
+  up: "올리는 중",
+  down: "내리는 중",
+  stop: "중지하는 중",
+  start: "시작하는 중",
+  restart: "재시작하는 중",
+  pull: "이미지 받는 중",
 };
 
 const naming: Record<Action, string> = { up: "올리기", down: "내리기", stop: "중지", start: "시작", restart: "재시작", pull: "이미지 받기" };
@@ -28,7 +33,8 @@ const dirname = (file: string) => file.replace(/[\\/][^\\/]*$/, "");
 
 // What Compose says of each thing it makes, and which words mean that
 // thing is done.
-const stepLine = /^\s*(Container|Network|Volume|Image)?\s*(\S+)\s+(Pulling|Pulled|Creating|Created|Starting|Started|Running|Recreate|Recreated|Stopping|Stopped|Removing|Removed|Waiting|Healthy|Built|Building|Error)\b/;
+const stepLine =
+  /^\s*(Container|Network|Volume|Image)?\s*(\S+)\s+(Pulling|Pulled|Creating|Created|Starting|Started|Running|Recreate|Recreated|Stopping|Stopped|Removing|Removed|Waiting|Healthy|Built|Building|Error)\b/;
 const finished = new Set(["Pulled", "Created", "Started", "Running", "Recreated", "Stopped", "Removed", "Healthy", "Built"]);
 const doingNow: Record<string, string> = {
   Pulling: "이미지를 내려받는 중",
@@ -188,7 +194,10 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
   useEffect(() => {
     if (wanted.length === 0) return setTaken([]);
     let stale = false;
-    call<number[]>("PortsInUse", wanted).then((t) => !stale && setTaken(t ?? []), () => {});
+    call<number[]>("PortsInUse", wanted).then(
+      (t) => !stale && setTaken(t ?? []),
+      () => {},
+    );
     return () => {
       stale = true;
     };
@@ -311,13 +320,11 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
         </button>
       </header>
       <p className="lead">
-        Compose는 여러 컨테이너를 파일 하나(<code>compose.yaml</code>)에 적어 두고 한 번에 올리고 내리는 방법입니다. 한 묶음을
-        프로젝트라고 부릅니다.
+        Compose는 여러 컨테이너를 파일 하나(<code>compose.yaml</code>)에 적어 두고 한 번에 올리고 내리는 방법입니다. 한 묶음을 프로젝트라고 부릅니다.
       </p>
       {missing && (
         <div className="banner" role="alert">
-          <strong>이 PC에서 docker compose 명령을 찾지 못했습니다.</strong> 프로젝트를 보는 것은 되지만 올리기·내리기는 할 수 없습니다.
-          컨테이너 화면에서 개별 컨테이너를 시작·중지할 수는 있습니다.
+          <strong>이 PC에서 docker compose 명령을 찾지 못했습니다.</strong> 프로젝트를 보는 것은 되지만 올리기·내리기는 할 수 없습니다. 컨테이너 화면에서 개별 컨테이너를 시작·중지할 수는 있습니다.
         </div>
       )}
       {fileError && (
@@ -376,9 +383,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
                   </span>
                 </div>
                 <div className="actions">
-                  <button onClick={() => setOpened(p.name)}>
-                    자세히
-                  </button>
+                  <button onClick={() => setOpened(p.name)}>자세히</button>
                   <IconButton
                     icon="play"
                     label={up === p.members.length ? "모두 실행 중입니다 (파일을 고쳤다면 자세히 → 올리기로 적용)" : "올리기 (파일대로 만들고 시작)"}
@@ -412,7 +417,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
                       <td>
                         <span className={"state " + (c.failed ? "failed" : c.state)}>
                           <span className="dot" />
-                          {c.failed ? "실패" : stateLabel[c.state] ?? c.state}
+                          {c.failed ? "실패" : (stateLabel[c.state] ?? c.state)}
                         </span>
                       </td>
                       <td className="ports">
@@ -441,8 +446,8 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       {making && (
         <Dialog title="새 Compose 프로젝트" onClose={() => setMaking(null)} wide>
           <p>
-            폴더 하나에 <code>compose.yaml</code>을 만들고 올립니다. 폴더 이름이 프로젝트 이름이 됩니다. 아래의 글은 시작용이니 그대로 써도 되고, 올린 뒤에 구조 그림이나
-            "파일" 탭에서 고칠 수 있습니다.
+            폴더 하나에 <code>compose.yaml</code>을 만들고 올립니다. 폴더 이름이 프로젝트 이름이 됩니다. 아래의 글은 시작용이니 그대로 써도 되고, 올린 뒤에 구조 그림이나 "파일" 탭에서 고칠 수
+            있습니다.
           </p>
           <form
             className="run-form"
@@ -454,7 +459,14 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
             <label>
               폴더
               <div className="pair">
-                <input autoFocus className="field" aria-label="프로젝트 폴더" placeholder="예: C:\projects\shop 또는 /home/me/shop" value={making.dir} onChange={(e) => setMaking({ ...making, dir: e.target.value, error: "" })} />
+                <input
+                  autoFocus
+                  className="field"
+                  aria-label="프로젝트 폴더"
+                  placeholder="예: C:\projects\shop 또는 /home/me/shop"
+                  value={making.dir}
+                  onChange={(e) => setMaking({ ...making, dir: e.target.value, error: "" })}
+                />
                 <button type="button" onClick={pickFolder}>
                   찾아보기
                 </button>
@@ -472,10 +484,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
               </div>
               <span className="help">{starters.find((s) => s.id === making.kind)?.about}</span>
             </fieldset>
-            <label>
-              compose.yaml
-              <CodeEditor className="editor starter" aria-label="새 compose 파일 내용" rows={14} value={making.text} onChange={(t) => setMaking({ ...making, text: t })} />
-            </label>
+            <ComposeEditor className="editor starter" showCli={showCli} label="새 compose 파일 내용" value={making.text} onChange={(t) => setMaking({ ...making, text: t })} />
             {taken.length > 0 && (
               <p className="warn" data-testid="ports-taken">
                 내 PC의 {taken.join(", ")}번 포트는 이미 다른 프로그램이나 컨테이너가 쓰고 있어서, 이대로 올리면 실패합니다.{" "}
@@ -531,8 +540,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       {downing && (
         <Dialog title="프로젝트 내리기" onClose={() => setDowning(null)}>
           <p>
-            <strong>{downing.name}</strong> 프로젝트의 컨테이너 {downing.members.length}개와 프로젝트가 만든 네트워크를 삭제합니다. 컨테이너
-            안에서 바뀐 파일은 사라집니다.
+            <strong>{downing.name}</strong> 프로젝트의 컨테이너 {downing.members.length}개와 프로젝트가 만든 네트워크를 삭제합니다. 컨테이너 안에서 바뀐 파일은 사라집니다.
           </p>
           <p className="note-plain">볼륨은 지우지 않습니다. 데이터베이스 같은 볼륨의 데이터는 남고, 다시 올리면 이어서 씁니다.</p>
           <div className="dialog-actions">

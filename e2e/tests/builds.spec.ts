@@ -2,10 +2,13 @@ import { expect, test } from "@playwright/test";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ALPINE, go, open, sh, sweep } from "./helpers";
+import { ALPINE, REGISTRY, go, open, sh, sweep } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
-test.afterAll(sweep);
+test.afterAll(() => {
+  sh(`docker rm -f bfe2e-reg2`, true);
+  sweep();
+});
 
 test("a first build, step by step: a folder, a Dockerfile made for it, a name, the build, then run it", async ({ page }) => {
   const dir = join(mkdtempSync(join(tmpdir(), "bfe2e-build-")), "bfe2e-myapp");
@@ -175,7 +178,7 @@ test("a Dockerfile made with cards: steps filled in, added and moved, the text s
 
   // A step added goes before the start command.
   await dlg.getByRole("button", { name: "+ 단계 더하기" }).click();
-  await dlg.getByRole("menuitem", { name: /환경 변수/ }).click();
+  await dlg.getByRole("button", { name: "환경 변수 더하기" }).click();
   const env = dlg.getByRole("listitem", { name: "4. 환경 변수" });
   await env.getByLabel("이름=값", { exact: true }).fill("GREETING=안녕 하세요");
   await expect(env.getByLabel("이 단계의 Dockerfile 줄")).toHaveText('ENV GREETING="안녕 하세요"');
@@ -216,4 +219,88 @@ test("a Dockerfile made with cards: steps filled in, added and moved, the text s
   const out = sh(`docker run --rm bfe2e-cards:1`);
   expect(out).toContain("안녕 하세요");
   expect(out).toContain("hello.txt");
+});
+
+test("Dockerfile cards: boxes line up, steps are found by keyword with examples, the base image comes from anywhere", async ({ page }) => {
+  // A registry of one's own, with one image in it.
+  sh(`docker rm -f bfe2e-reg2`, true);
+  sh(`docker run -d --name bfe2e-reg2 -p 127.0.0.1:5056:5000 ${REGISTRY}`);
+  sh(`docker tag ${ALPINE} localhost:5056/bfe2e/base:7`);
+  await expect.poll(() => sh(`docker push localhost:5056/bfe2e/base:7`, true), { timeout: 60_000 }).not.toMatch(/^ERR/);
+  sh(`docker rmi localhost:5056/bfe2e/base:7`, true);
+
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-catalog-"));
+  await open(page);
+  await go(page, "builds");
+  const newBuild = page.getByRole("button", { name: "새 빌드" });
+  if (await newBuild.isEnabled()) await newBuild.click();
+  await page.getByLabel("빌드할 폴더").fill(dir);
+  await page.getByTestId("dockerfile-missing").getByRole("button", { name: "Dockerfile 만들기" }).click();
+  const dlg = page.getByRole("dialog", { name: "Dockerfile 만들기" });
+  await dlg.getByRole("radio", { name: /빈 예시/ }).click();
+
+  // Every card's boxes start at the same place.
+  const from = dlg.getByRole("listitem", { name: "1. 기반 이미지" });
+  const workdir = dlg.getByRole("listitem", { name: "2. 작업 폴더" });
+  const x1 = (await from.getByLabel("이미지", { exact: true }).boundingBox())!.x;
+  const x2 = (await workdir.getByLabel("이미지 안의 폴더").boundingBox())!.x;
+  const x3 = (await from.getByLabel("메모 (선택)").boundingBox())!.x;
+  expect(Math.abs(x1 - x2)).toBeLessThan(2);
+  expect(Math.abs(x1 - x3)).toBeLessThan(2);
+
+  // The usual keywords first; the rest a click away; all found by what one wants to do.
+  await dlg.getByRole("button", { name: "+ 단계 더하기" }).click();
+  const catalog = dlg.getByRole("region", { name: "더할 단계" });
+  await expect(catalog.getByTestId("kind-RUN")).toBeVisible();
+  await expect(catalog.getByTestId("kind-HEALTHCHECK")).toHaveCount(0);
+  await catalog.getByRole("button", { name: /더 많은 키워드 보기/ }).click();
+  await expect(catalog.getByTestId("kind-HEALTHCHECK")).toBeVisible();
+  await expect(catalog.getByTestId("kind-RUN")).toContainText("이럴 때:");
+  await catalog.getByLabel("단계 찾기").fill("설치");
+  await expect(catalog.getByTestId("kind-RUN")).toBeVisible();
+  await expect(catalog.getByTestId("kind-EXPOSE")).toHaveCount(0);
+  await catalog.getByTestId("kind-RUN").getByRole("button", { name: /alpine에 설치/ }).click();
+  // In before the start command.
+  const run = dlg.getByRole("listitem", { name: "4. 명령 실행" });
+  await expect(run.getByLabel("명령", { exact: true })).toHaveValue("apk add --no-cache curl");
+  await expect(dlg.getByRole("listitem", { name: "5. 시작 명령" })).toBeVisible();
+  await dlg.getByRole("button", { name: "+ 단계 더하기" }).click();
+  await catalog.getByLabel("단계 찾기").fill("healthcheck");
+  await catalog.getByTestId("kind-HEALTHCHECK").getByRole("button", { name: /웹 주소 확인/ }).click();
+  await expect(dlg.getByRole("listitem", { name: "5. 상태 검사" }).getByLabel("이 단계의 Dockerfile 줄")).toHaveText(
+    "HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD curl -f http://localhost:8080/ || exit 1",
+  );
+
+  // The base image: the usual ones (scratch too), this PC, a registry of one's own, a public one.
+  const image = from.getByLabel("이미지", { exact: true });
+  await from.getByRole("button", { name: "찾기" }).click();
+  const picker = page.getByRole("dialog", { name: "기반 이미지 고르기" });
+  await picker.getByRole("button", { name: /^scratch/ }).click();
+  await expect(picker).toBeHidden();
+  await expect(image).toHaveValue("scratch");
+
+  await from.getByRole("button", { name: "찾기" }).click();
+  await picker.getByRole("tab", { name: "사내 · 개인 레지스트리" }).click();
+  await picker.getByLabel("레지스트리 주소").fill("localhost:5056");
+  await picker.getByRole("button", { name: "이미지 목록 보기" }).click();
+  await expect(page.getByTestId("cli")).toContainText("localhost:5056/v2/_catalog");
+  await picker.getByTestId("ip-repo-list").getByRole("button", { name: "bfe2e/base" }).click();
+  await picker.getByTestId("ip-tag-list").getByRole("button", { name: "7", exact: true }).click();
+  await expect(image).toHaveValue("localhost:5056/bfe2e/base:7");
+
+  await from.getByRole("button", { name: "찾기" }).click();
+  await picker.getByRole("tab", { name: "내 PC" }).click();
+  await picker.getByLabel("내 PC 이미지 거르기").fill(ALPINE);
+  await picker.getByTestId("ip-local-list").getByText(ALPINE, { exact: true }).click();
+  await expect(image).toHaveValue(ALPINE);
+
+  if (!process.env.E2E_OFFLINE) {
+    await from.getByRole("button", { name: "찾기" }).click();
+    await picker.getByRole("tab", { name: "퍼블릭 · 클라우드" }).click();
+    await picker.getByLabel("레지스트리 이미지 주소").fill("mirror.gcr.io/library/alpine");
+    await picker.getByRole("button", { name: "태그 보기" }).click();
+    await picker.getByTestId("ip-tag-list").getByRole("button", { name: "latest", exact: true }).click();
+    await expect(image).toHaveValue("mirror.gcr.io/library/alpine:latest");
+  }
+  await dlg.getByRole("button", { name: "취소" }).click();
 });

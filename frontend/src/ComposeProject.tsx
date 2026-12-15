@@ -6,7 +6,7 @@ import { call, openURL, type Container, type Run } from "./bridge";
 import { published } from "./Containers";
 import { ago, isUp, stateLabel, statusText } from "./format";
 import { IconButton } from "./ui";
-import { CodeEditor } from "./CodeEditor";
+import { ComposeEditor } from "./ComposeGui";
 
 export interface Project {
   name: string;
@@ -73,7 +73,19 @@ export function needs(services: { name: string; deps: string[] }[], from: string
   return walk(from);
 }
 
-function Graph({ services, onOpen, onEdit, onLink, onUnlink }: { services: Service[]; onOpen: (id: string) => void; onEdit?: (name: string) => void; onLink?: (from: string, to: string) => void; onUnlink?: (from: string, to: string) => void }) {
+function Graph({
+  services,
+  onOpen,
+  onEdit,
+  onLink,
+  onUnlink,
+}: {
+  services: Service[];
+  onOpen: (id: string) => void;
+  onEdit?: (name: string) => void;
+  onLink?: (from: string, to: string) => void;
+  onUnlink?: (from: string, to: string) => void;
+}) {
   const [focus, setFocus] = useState<string | null>(null);
   // Joining two services: from which, and where the pointer is while dragging.
   const [from, setFrom] = useState<string | null>(null);
@@ -134,7 +146,10 @@ function Graph({ services, onOpen, onEdit, onLink, onUnlink }: { services: Servi
     <div className="map-wrap">
       {from && (
         <p className="map-hint" role="status">
-          <strong>{from}</strong>가 기다릴(먼저 시작할) 서비스를 누르세요. <button type="button" className="link" onClick={() => finish(null)}>그만두기</button>
+          <strong>{from}</strong>가 기다릴(먼저 시작할) 서비스를 누르세요.{" "}
+          <button type="button" className="link" onClick={() => finish(null)}>
+            그만두기
+          </button>
         </p>
       )}
       <svg
@@ -148,7 +163,14 @@ function Graph({ services, onOpen, onEdit, onLink, onUnlink }: { services: Servi
           else setTip(null);
         }}
         onKeyDown={(e) => e.key === "Escape" && finish(null)}
-        className={"map" + (from ? " linking" : "")} viewBox={`0 0 ${layout.width} ${layout.height}`} width={layout.width} height={layout.height} role="group" aria-label={`서비스 ${services.length}개의 의존 관계`} data-testid="compose-graph">
+        className={"map" + (from ? " linking" : "")}
+        viewBox={`0 0 ${layout.width} ${layout.height}`}
+        width={layout.width}
+        height={layout.height}
+        role="group"
+        aria-label={`서비스 ${services.length}개의 의존 관계`}
+        data-testid="compose-graph"
+      >
         <defs>
           <marker id="needs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,1 L9,5 L0,9 z" className="arrow-head" />
@@ -186,15 +208,17 @@ function Graph({ services, onOpen, onEdit, onLink, onUnlink }: { services: Servi
             </g>
           );
         })}
-        {from && tip && (() => {
-          const a = layout.pos.get(from)!;
-          return <path className="map-edge needs drawing" markerEnd="url(#needs)" d={`M${a.x + BOX.w},${a.y + BOX.h / 2} L${tip.x},${tip.y}`} />;
-        })()}
+        {from &&
+          tip &&
+          (() => {
+            const a = layout.pos.get(from)!;
+            return <path className="map-edge needs drawing" markerEnd="url(#needs)" d={`M${a.x + BOX.w},${a.y + BOX.h / 2} L${tip.x},${tip.y}`} />;
+          })()}
         {services.map((s) => {
           const p = layout.pos.get(s.name)!;
           const c = s.container;
           const state = !c ? "none" : c.failed ? "failed" : c.state;
-          const hint = `${s.name} · ${!c ? "아직 만들어지지 않음" : c.failed ? "실패" : stateLabel[c.state] ?? c.state}${c ? " · 눌러서 상세 보기" : ""}`;
+          const hint = `${s.name} · ${!c ? "아직 만들어지지 않음" : c.failed ? "실패" : (stateLabel[c.state] ?? c.state)}${c ? " · 눌러서 상세 보기" : ""}`;
           return (
             <g
               key={s.name}
@@ -328,7 +352,23 @@ interface Draft {
   what: string;
 }
 
-function FileTab({ project, run, busy, act, onApplied, draft }: { project: Project; run: Run; busy: boolean; act: Props["act"]; onApplied: () => void; draft: Draft | null }) {
+function FileTab({
+  project,
+  run,
+  busy,
+  act,
+  onApplied,
+  draft,
+  showCli,
+}: {
+  project: Project;
+  run: Run;
+  busy: boolean;
+  act: Props["act"];
+  onApplied: () => void;
+  draft: Draft | null;
+  showCli: (cmd: string) => void;
+}) {
   const [file, setFile] = useState(draft?.file ?? project.files[0] ?? "");
   const [saved, setSaved] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -441,7 +481,11 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
   const jump = (line: number) => {
     const el = box.current;
     if (!el) return;
-    const at = text.split("\n").slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+    const at =
+      text
+        .split("\n")
+        .slice(0, line - 1)
+        .join("\n").length + (line > 1 ? 1 : 0);
     el.focus();
     el.setSelectionRange(at, at + (text.split("\n")[line - 1]?.length ?? 0));
     el.scrollTop = Math.max(0, (line - 3) * parseFloat(getComputedStyle(el).lineHeight));
@@ -470,7 +514,8 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
   if (error)
     return (
       <p className="warn" role="alert">
-        {file}: {error}. 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다. 다른 PC에서 내보낸 것을 가져왔다면 그 PC의 Compose 파일을 이 경로로 복사해 두면 고칠 수 있습니다.
+        {file}: {error}. 파일이 이 PC에서 보이지 않으면(다른 PC나 WSL 안에서 올린 프로젝트) 여기서 고칠 수 없습니다. 다른 PC에서 내보낸 것을 가져왔다면 그 PC의 Compose 파일을 이 경로로 복사해 두면
+        고칠 수 있습니다.
       </p>
     );
   return (
@@ -498,90 +543,100 @@ function FileTab({ project, run, busy, act, onApplied, draft }: { project: Proje
           </span>
         </div>
       ))}
-    <div className="compose-file">
-      <aside className="svc-index">
-        <strong>서비스 {index.length}개</strong>
-        {index.map((s) => (
-          <button key={s.name} className="link" onClick={() => jump(s.line)}>
-            <span>{s.name}</span>
-            <span className="muted">{s.line}번째 줄</span>
-          </button>
-        ))}
-      </aside>
-      <div className="file-edit">
-        <div className="file-bar">
-          {project.files.length > 1 ? (
-            <select aria-label="compose 파일" value={file} onChange={(e) => setFile(e.target.value)}>
-              {project.files.map((f) => (
-                <option key={f}>{f}</option>
-              ))}
-            </select>
-          ) : (
-            <code className="muted file-path">{file}</code>
+      <div className="compose-file">
+        <aside className="svc-index">
+          <strong>서비스 {index.length}개</strong>
+          {index.map((s) => (
+            <button key={s.name} className="link" onClick={() => jump(s.line)}>
+              <span>{s.name}</span>
+              <span className="muted">{s.line}번째 줄</span>
+            </button>
+          ))}
+        </aside>
+        <div className="file-edit">
+          <div className="file-bar">
+            {project.files.length > 1 ? (
+              <select aria-label="compose 파일" value={file} onChange={(e) => setFile(e.target.value)}>
+                {project.files.map((f) => (
+                  <option key={f}>{f}</option>
+                ))}
+              </select>
+            ) : (
+              <code className="muted file-path">{file}</code>
+            )}
+            <span className={dirty ? "warn" : "muted"} data-testid="file-state">
+              {saved === null ? "읽는 중…" : dirty ? "바뀜 · 아직 저장 안 함" : "저장됨"}
+            </span>
+          </div>
+          {draft && draft.file === file && text === draft.text && (
+            <p className="note-box" data-testid="draft-note">
+              그림에서 고친 내용({draft.what})을 파일의 글에 반영했습니다. 아직 저장하지 않았습니다. 아래에서 적용하면 일어날 일을 확인하고 저장하세요.
+            </p>
           )}
-          <span className={dirty ? "warn" : "muted"} data-testid="file-state">
-            {saved === null ? "읽는 중…" : dirty ? "바뀜 · 아직 저장 안 함" : "저장됨"}
-          </span>
+          <ComposeEditor
+            ref={box}
+            initial="text"
+            showCli={showCli}
+            label="compose 파일 내용"
+            value={text}
+            onChange={setText}
+            style={tall ? { height: tall, minHeight: 0, boxSizing: "border-box" } : undefined}
+          />
+          <div className="dialog-actions">
+            <button disabled={!dirty} onClick={() => setText(saved ?? "")}>
+              되돌리기
+            </button>
+            <button disabled={!dirty || !!problem || unsure} onClick={save}>
+              저장만
+            </button>
+            <button className="primary" disabled={busy || !!problem || saved === null || unsure} onClick={apply}>
+              {dirty ? "저장하고 적용" : "적용"}
+            </button>
+          </div>
         </div>
-        {draft && draft.file === file && text === draft.text && (
-          <p className="note-box" data-testid="draft-note">
-            그림에서 고친 내용({draft.what})을 파일의 글에 반영했습니다. 아직 저장하지 않았습니다. 아래에서 적용하면 일어날 일을 확인하고 저장하세요.
-          </p>
-        )}
-        <CodeEditor ref={box} className="editor" aria-label="compose 파일 내용" value={text} onChange={setText} style={tall ? { height: tall, minHeight: 0, boxSizing: "border-box" } : undefined} />
-        <div className="dialog-actions">
-          <button disabled={!dirty} onClick={() => setText(saved ?? "")}>
-            되돌리기
-          </button>
-          <button disabled={!dirty || !!problem || unsure} onClick={save}>
-            저장만
-          </button>
-          <button className="primary" disabled={busy || !!problem || saved === null || unsure} onClick={apply}>
-            {dirty ? "저장하고 적용" : "적용"}
-          </button>
-        </div>
-      </div>
-      <aside className="apply-plan" data-testid="apply-plan">
-        <strong>적용하면 생기는 일</strong>
-        {problem ? (
-          <p className="warn" role="alert">
-            이대로는 적용할 수 없습니다: {problem}
-          </p>
-        ) : changes === null ? (
-          <p className="muted">확인하는 중…</p>
-        ) : news.length === 0 && waits.length === 0 ? (
-          <p className="muted">{dirty ? "바뀐 내용이 실행 중인 것과 같아, 아무것도 다시 만들지 않습니다." : "없습니다. 파일이 실행 중인 내용과 같습니다."}</p>
-        ) : (
-          <ul className="plan">
-            {waits.map((c) => (
-              <li key={"waits" + c.name} className="start" data-testid="plan-waits">
-                <span className="dot" />
-                <span>
-                  <strong>{c.name}</strong>
-                  <span className="sub">지금 멈춰 있어, 적용하면 먼저 켜고 준비(healthy)될 때까지 기다린 뒤 그것을 기다리는 서비스들을 켭니다. 미리 보기는 실제로 켜 보지 않아 그 뒤는 따라가지 못했습니다.</span>
-                </span>
-              </li>
-            ))}
-            {news.map((c) => (
-              <li key={c.kind + c.name} className={c.action}>
-                <span className="dot" />
-                <span>
-                  <strong>{c.name}</strong>
-                  <span className="sub">
-                    {c.kind === "Container" ? "" : c.kind === "Network" ? "네트워크 · " : "볼륨 · "}
-                    {changeText[c.action]}
+        <aside className="apply-plan" data-testid="apply-plan">
+          <strong>적용하면 생기는 일</strong>
+          {problem ? (
+            <p className="warn" role="alert">
+              이대로는 적용할 수 없습니다: {problem}
+            </p>
+          ) : changes === null ? (
+            <p className="muted">확인하는 중…</p>
+          ) : news.length === 0 && waits.length === 0 ? (
+            <p className="muted">{dirty ? "바뀐 내용이 실행 중인 것과 같아, 아무것도 다시 만들지 않습니다." : "없습니다. 파일이 실행 중인 내용과 같습니다."}</p>
+          ) : (
+            <ul className="plan">
+              {waits.map((c) => (
+                <li key={"waits" + c.name} className="start" data-testid="plan-waits">
+                  <span className="dot" />
+                  <span>
+                    <strong>{c.name}</strong>
+                    <span className="sub">
+                      지금 멈춰 있어, 적용하면 먼저 켜고 준비(healthy)될 때까지 기다린 뒤 그것을 기다리는 서비스들을 켭니다. 미리 보기는 실제로 켜 보지 않아 그 뒤는 따라가지 못했습니다.
+                    </span>
                   </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {checking && changes !== null && <p className="muted">다시 확인하는 중…</p>}
-        <p className="muted plan-foot">
-          "적용"은 파일을 저장한 다음 <code>docker compose up -d</code>를 실행합니다. 바뀌지 않은 서비스는 계속 돕니다.
-        </p>
-      </aside>
-    </div>
+                </li>
+              ))}
+              {news.map((c) => (
+                <li key={c.kind + c.name} className={c.action}>
+                  <span className="dot" />
+                  <span>
+                    <strong>{c.name}</strong>
+                    <span className="sub">
+                      {c.kind === "Container" ? "" : c.kind === "Network" ? "네트워크 · " : "볼륨 · "}
+                      {changeText[c.action]}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {checking && changes !== null && <p className="muted">다시 확인하는 중…</p>}
+          <p className="muted plan-foot">
+            "적용"은 파일을 저장한 다음 <code>docker compose up -d</code>를 실행합니다. 바뀌지 않은 서비스는 계속 돕니다.
+          </p>
+        </aside>
+      </div>
     </>
   );
 }
@@ -764,7 +819,10 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
         image: c.image,
         ports: published(c).map((p) => `${p.public}→${p.private}`),
         volumes: c.volumes,
-        deps: (c.labels?.["com.docker.compose.depends_on"] ?? "").split(",").map((d) => d.split(":")[0]).filter(Boolean),
+        deps: (c.labels?.["com.docker.compose.depends_on"] ?? "")
+          .split(",")
+          .map((d) => d.split(":")[0])
+          .filter(Boolean),
         container: c,
       });
     }
@@ -773,7 +831,9 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
 
   const up = project.members.filter(isUp).length;
   const oldest = Math.min(...project.members.map((c) => c.created));
-  const nets = Object.values<any>(config?.networks ?? {}).map((n) => n.name).filter(Boolean);
+  const nets = Object.values<any>(config?.networks ?? {})
+    .map((n) => n.name)
+    .filter(Boolean);
   const netNames = nets.length ? nets : [...new Set(project.members.flatMap((c) => c.networks.map((n) => n.network)))];
   const tabs: [Tab, string][] = [
     ["graph", "구조"],
@@ -856,7 +916,9 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
           {project.files.length > 0 && (
             <div className="graph-bar">
               <button onClick={() => setEditing("")}>서비스 추가</button>
-              <span className="muted">상자의 연필을 누르면 그 서비스의 설정(이미지 · 포트 · 환경변수 · 저장 공간)을 고칩니다. 상자 오른쪽의 점을 다른 상자로 끌면 "먼저 시작할 서비스"로 잇고, 선을 누르면 끊습니다.</span>
+              <span className="muted">
+                상자의 연필을 누르면 그 서비스의 설정(이미지 · 포트 · 환경변수 · 저장 공간)을 고칩니다. 상자 오른쪽의 점을 다른 상자로 끌면 "먼저 시작할 서비스"로 잇고, 선을 누르면 끊습니다.
+              </span>
             </div>
           )}
           {linkNote && (
@@ -864,7 +926,13 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
               {linkNote}
             </p>
           )}
-          <Graph services={services} onOpen={onOpen} onEdit={project.files.length > 0 ? setEditing : undefined} onLink={project.files.length > 0 ? link : undefined} onUnlink={project.files.length > 0 ? unlink : undefined} />
+          <Graph
+            services={services}
+            onOpen={onOpen}
+            onEdit={project.files.length > 0 ? setEditing : undefined}
+            onLink={project.files.length > 0 ? link : undefined}
+            onUnlink={project.files.length > 0 ? unlink : undefined}
+          />
           <p className="muted footnote">
             화살표는 서비스가 필요로 하는 대상을 가리킵니다. Compose는 화살표가 가리키는 쪽을 먼저 시작합니다.
             {services.every((s) => s.deps.length === 0) && " 이 프로젝트에는 서로 기다리는 관계(depends_on)가 없습니다."}
@@ -903,7 +971,7 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
                       <>
                         <span className={"state " + (c.failed ? "failed" : c.state)}>
                           <span className="dot" />
-                          {c.failed ? "실패" : stateLabel[c.state] ?? c.state}
+                          {c.failed ? "실패" : (stateLabel[c.state] ?? c.state)}
                         </span>
                         <span className="sub">{statusText(c)}</span>
                       </>
@@ -940,6 +1008,7 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
 
       {tab === "file" && (
         <FileTab
+          showCli={showCli}
           project={project}
           run={run}
           busy={busy}

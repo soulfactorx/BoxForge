@@ -33,6 +33,154 @@ type ServiceEdit struct {
 	Locked []string `json:"locked"`
 	// Build says the service is built from source rather than an image.
 	Build bool `json:"build"`
+
+	// The fields below are left as they are when they are not sent (nil),
+	// so an edit that knows nothing of them keeps them.
+
+	// BuildContext is the folder built from ("build: ./web" or its
+	// "context").
+	BuildContext *string `json:"buildContext,omitempty"`
+	// Command replaces the image's start command, in shell words.
+	Command *string `json:"command,omitempty"`
+	// ContainerName fixes the container's name.
+	ContainerName *string `json:"containerName,omitempty"`
+	// Networks the service joins, by name.
+	Networks []string `json:"networks,omitempty"`
+	// Extra names the service's other settings, which only the text shows.
+	Extra []string `json:"extra,omitempty"`
+}
+
+// ComposeOutline is a compose file as the cards show it.
+type ComposeOutline struct {
+	Services []ServiceEdit `json:"services"`
+	Volumes  []string      `json:"volumes"`  // named volumes declared at the top
+	Networks []string      `json:"networks"` // networks declared at the top
+}
+
+// The service settings the cards show; others are named in Extra.
+var shownKeys = map[string]bool{"image": true, "build": true, "command": true, "container_name": true, "ports": true, "environment": true, "volumes": true, "networks": true, "restart": true, "depends_on": true}
+
+// ComposeOutlineOf reads a compose file's text for the cards: its services
+// in the file's order, and the volumes and networks it declares.
+func (a *App) ComposeOutlineOf(text string) (ComposeOutline, error) {
+	out := ComposeOutline{Services: []ServiceEdit{}, Volumes: []string{}, Networks: []string{}}
+	if strings.TrimSpace(text) == "" {
+		return out, nil
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal([]byte(text), &doc); err != nil {
+		return out, fmt.Errorf("the compose file can't be read: %w", err)
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return out, fmt.Errorf("the compose file is not a mapping at its top")
+	}
+	root := doc.Content[0]
+	for _, key := range []string{"volumes", "networks"} {
+		if m := get(root, key); m != nil && m.Kind == yaml.MappingNode {
+			for i := 0; i+1 < len(m.Content); i += 2 {
+				if key == "volumes" {
+					out.Volumes = append(out.Volumes, m.Content[i].Value)
+				} else {
+					out.Networks = append(out.Networks, m.Content[i].Value)
+				}
+			}
+		}
+	}
+	all := get(root, "services")
+	if all == nil {
+		return out, nil
+	}
+	if all.Kind != yaml.MappingNode {
+		return out, fmt.Errorf("\"services\" in the compose file is not a mapping")
+	}
+	for i := 0; i+1 < len(all.Content); i += 2 {
+		e, err := a.ComposeService(text, all.Content[i].Value)
+		if err != nil {
+			continue
+		}
+		out.Services = append(out.Services, e)
+	}
+	return out, nil
+}
+
+// splitWords splits a command the way a shell would: quotes keep spaces.
+func splitWords(s string) []string {
+	out := []string{}
+	var cur strings.Builder
+	has, quote := false, rune(0)
+	rs := []rune(s)
+	for i := 0; i < len(rs); i++ {
+		c := rs[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else if c == '\\' && quote == '"' && i+1 < len(rs) {
+				i++
+				cur.WriteRune(rs[i])
+			} else {
+				cur.WriteRune(c)
+			}
+		case c == '"' || c == '\'':
+			quote, has = c, true
+		case c == '\\' && i+1 < len(rs):
+			i++
+			cur.WriteRune(rs[i])
+			has = true
+		case c == ' ' || c == '\t' || c == '\n':
+			if has {
+				out = append(out, cur.String())
+			}
+			cur.Reset()
+			has = false
+		default:
+			cur.WriteRune(c)
+			has = true
+		}
+	}
+	if has {
+		out = append(out, cur.String())
+	}
+	return out
+}
+
+// joinWords writes words back as one line, quoting those that need it.
+func joinWords(words []string) string {
+	parts := make([]string, len(words))
+	for i, w := range words {
+		if w == "" || strings.ContainsAny(w, " \t\n\"'\\$") {
+			w = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(w) + `"`
+		}
+		parts[i] = w
+	}
+	return strings.Join(parts, " ")
+}
+
+// namedVolume is the volume a "name:/path" entry uses, "" for a folder.
+func namedVolume(entry string) string {
+	src, _, has := strings.Cut(entry, ":")
+	if !has || src == "" || strings.ContainsAny(src[:1], "./~$\\") || (len(src) == 1 && strings.Contains(entry, ":\\")) {
+		return ""
+	}
+	if !serviceName.MatchString(src) {
+		return ""
+	}
+	return src
+}
+
+// declare makes sure the top of the file declares a volume or network a
+// service uses: compose refuses a name it doesn't know.
+func declare(doc *yaml.Node, key, name string) {
+	root := doc.Content[0]
+	m := get(root, key)
+	if m == nil {
+		m = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		root.Content = append(root.Content, scalar(key), m)
+	}
+	if m.Kind != yaml.MappingNode || get(m, name) != nil {
+		return
+	}
+	m.Content = append(m.Content, scalar(name), &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Style: yaml.FlowStyle})
 }
 
 var serviceName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
@@ -167,6 +315,41 @@ func (a *App) ComposeService(text, name string) (ServiceEdit, error) {
 		e.Image = n.Value
 	}
 	e.Build = get(svc, "build") != nil
+	if b := get(svc, "build"); b != nil {
+		ctx := ""
+		if b.Kind == yaml.ScalarNode {
+			ctx = b.Value
+		} else if c := get(b, "context"); c != nil {
+			ctx = c.Value
+		}
+		e.BuildContext = &ctx
+	}
+	cmd := ""
+	if n := get(svc, "command"); n != nil {
+		switch n.Kind {
+		case yaml.ScalarNode:
+			cmd = n.Value
+		case yaml.SequenceNode:
+			words := []string{}
+			for _, w := range n.Content {
+				words = append(words, w.Value)
+			}
+			cmd = joinWords(words)
+		default:
+			e.Locked = append(e.Locked, "command")
+		}
+	}
+	e.Command = &cmd
+	name0 := ""
+	if n := get(svc, "container_name"); n != nil {
+		name0 = n.Value
+	}
+	e.ContainerName = &name0
+	for i := 0; i+1 < len(svc.Content); i += 2 {
+		if k := svc.Content[i].Value; !shownKeys[k] {
+			e.Extra = append(e.Extra, k)
+		}
+	}
 	if n := get(svc, "restart"); n != nil {
 		e.Restart = n.Value
 	}
@@ -181,6 +364,16 @@ func (a *App) ComposeService(text, name string) (ServiceEdit, error) {
 	e.Ports = read("ports", "")
 	e.Volumes = read("volumes", "")
 	e.Environment = read("environment", "=")
+	if n := get(svc, "networks"); n != nil && n.Kind == yaml.MappingNode {
+		// The long form (aliases, addresses): its names, left as written.
+		e.Networks = []string{}
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			e.Networks = append(e.Networks, n.Content[i].Value)
+		}
+		e.Locked = append(e.Locked, "networks")
+	} else {
+		e.Networks = read("networks", "")
+	}
 	// depends_on as a mapping carries conditions: its names are shown, and
 	// it is left alone unless the names change.
 	if n := get(svc, "depends_on"); n != nil && n.Kind == yaml.MappingNode {
@@ -267,8 +460,8 @@ func (a *App) ComposeEdit(text string, e ServiceEdit) (string, error) {
 		if svc != nil {
 			return "", fmt.Errorf("there is a service named %q already", e.Name)
 		}
-		if strings.TrimSpace(e.Image) == "" {
-			return "", fmt.Errorf("a new service needs an image")
+		if strings.TrimSpace(e.Image) == "" && (e.BuildContext == nil || strings.TrimSpace(*e.BuildContext) == "") {
+			return "", fmt.Errorf("a new service needs an image or a folder to build")
 		}
 		svc = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 		all.Content = append(all.Content, scalar(e.Name), svc)
@@ -320,6 +513,75 @@ func (a *App) ComposeEdit(text string, e ServiceEdit) (string, error) {
 				}
 			}
 			set(svc, key, seq)
+		}
+		if e.BuildContext != nil {
+			ctx := strings.TrimSpace(*e.BuildContext)
+			b := get(svc, "build")
+			switch {
+			case b != nil && b.Kind == yaml.MappingNode:
+				if ctx != "" {
+					set(b, "context", scalar(ctx))
+				}
+			case ctx == "":
+				drop(svc, "build")
+			default:
+				set(svc, "build", scalar(ctx))
+			}
+		}
+		if e.Command != nil && !locked["command"] {
+			c := strings.TrimSpace(*e.Command)
+			old := get(svc, "command")
+			switch {
+			case c == "":
+				drop(svc, "command")
+			case old != nil && old.Kind == yaml.SequenceNode:
+				seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: old.Style}
+				for _, w := range splitWords(c) {
+					seq.Content = append(seq.Content, quoted(w))
+				}
+				if joinWords(splitWords(c)) != func() string {
+					words := []string{}
+					for _, w := range old.Content {
+						words = append(words, w.Value)
+					}
+					return joinWords(words)
+				}() {
+					set(svc, "command", seq)
+				}
+			default:
+				set(svc, "command", scalar(c))
+			}
+		}
+		if e.ContainerName != nil {
+			if c := strings.TrimSpace(*e.ContainerName); c != "" {
+				set(svc, "container_name", scalar(c))
+			} else {
+				drop(svc, "container_name")
+			}
+		}
+		if e.Networks != nil && !locked["networks"] {
+			put := clean(e.Networks)
+			if len(put) == 0 {
+				drop(svc, "networks")
+			} else {
+				seq := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+				for _, n := range put {
+					seq.Content = append(seq.Content, scalar(n))
+					if n != "default" {
+						declare(&doc, "networks", n)
+					}
+				}
+				if old, _ := list(get(svc, "networks"), ""); !same(old, put) {
+					set(svc, "networks", seq)
+				}
+			}
+		}
+		if !locked["volumes"] {
+			for _, v := range clean(e.Volumes) {
+				if n := namedVolume(v); n != "" {
+					declare(&doc, "volumes", n)
+				}
+			}
 		}
 		put("ports", e.Ports, true)
 		put("volumes", e.Volumes, false)

@@ -96,3 +96,92 @@ func TestComposeEdit(t *testing.T) {
 		t.Errorf("adding to an empty file: %v %q", err, out)
 	}
 }
+
+func TestComposeOutlineAndNewFields(t *testing.T) {
+	a := &App{}
+	text := `# the shop
+services:
+  web:
+    build: ./web
+    command: ["npm", "run", "start dev"]
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD", "true"]
+  db:
+    image: postgres:16
+    networks:
+      back:
+        aliases: [database]
+networks:
+  back: {}
+`
+	o, err := a.ComposeOutlineOf(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(o.Services) != 2 || o.Services[0].Name != "web" || o.Services[1].Name != "db" {
+		t.Fatalf("services in the file's order: %+v", o.Services)
+	}
+	web := o.Services[0]
+	if *web.BuildContext != "./web" || *web.Command != `npm run "start dev"` || len(web.Extra) != 1 || web.Extra[0] != "healthcheck" {
+		t.Fatalf("web: %+v %q %q", web, *web.BuildContext, *web.Command)
+	}
+	db := o.Services[1]
+	if len(db.Networks) != 1 || db.Networks[0] != "back" || !contains(db.Locked, "networks") {
+		t.Fatalf("db networks: %+v", db)
+	}
+	if len(o.Networks) != 1 || o.Networks[0] != "back" {
+		t.Fatalf("top networks: %+v", o.Networks)
+	}
+
+	// The command keeps its list form; the build folder changes.
+	cmd, ctx, name := "npm start", "./site", "shop-web"
+	web.Command, web.BuildContext, web.ContainerName = &cmd, &ctx, &name
+	web.Volumes = []string{"cache:/cache", "./data:/data"}
+	web.Networks = []string{"front"}
+	out, err := a.ComposeEdit(text, web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"build: ./site", `command: ["npm", "start"]`, "container_name: shop-web", "healthcheck:", "# the shop", "- front"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	// What the service now uses is declared at the top; folders are not.
+	o2, err := a.ComposeOutlineOf(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(o2.Volumes, ",") != "cache" || strings.Join(o2.Networks, ",") != "back,front" {
+		t.Fatalf("declared: %v %v\n%s", o2.Volumes, o2.Networks, out)
+	}
+
+	// An edit that knows nothing of the new fields leaves them alone.
+	old := ServiceEdit{Op: "set", Name: "web", Ports: []string{"8080:80"}, Locked: []string{}}
+	kept, err := a.ComposeEdit(out, old)
+	if err != nil || !strings.Contains(kept, "build: ./site") || !strings.Contains(kept, "container_name: shop-web") || !strings.Contains(kept, "- front") {
+		t.Fatalf("old-style edit dropped fields: %v\n%s", err, kept)
+	}
+
+	// A new service may be built rather than pulled.
+	b := "./api"
+	added, err := a.ComposeEdit(out, ServiceEdit{Op: "add", Name: "api", BuildContext: &b})
+	if err != nil || !strings.Contains(added, "api:\n        build: ./api") && !strings.Contains(added, "build: ./api") {
+		t.Fatalf("add with build: %v\n%s", err, added)
+	}
+	if _, err := a.ComposeEdit(out, ServiceEdit{Op: "add", Name: "none"}); err == nil {
+		t.Fatal("a service with neither image nor build should be refused")
+	}
+}
+
+func TestSplitWords(t *testing.T) {
+	w := splitWords(`sh -c "echo 'a b'; ls" x\ y`)
+	if strings.Join(w, "|") != `sh|-c|echo 'a b'; ls|x y` {
+		t.Fatal(w)
+	}
+	if joinWords(w) != `sh -c "echo 'a b'; ls" "x y"` {
+		t.Fatal(joinWords(w))
+	}
+}

@@ -538,7 +538,7 @@ export default function App() {
           <Agents containers={containers} run={run} showCli={showCli} onOpen={(id) => setDetail({ id, tab: "overview" })} />
         </div>
         <div hidden={page !== "builds"}>
-          <Builds run={run} onRun={(image) => setRunning({ image })} />
+          <Builds run={run} showCli={showCli} onRun={(image) => setRunning({ image })} />
         </div>
         {page === "volumes" && (
           <Volumes volumes={volumes} containers={containers} run={run} showCli={showCli} onOpen={(id) => setDetail({ id, tab: "overview" })} />

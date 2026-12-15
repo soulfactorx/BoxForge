@@ -1695,17 +1695,48 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 .df-num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--bg); font-size: 12px; font-weight: 600; }
 .df-ins { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--bg); color: var(--accent); font-weight: 600; margin-left: 6px; }
 .df-step > .help { margin: 4px 0 6px; }
-.df-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 12px; }
-.df-field { display: grid; gap: 3px; font-size: 13px; }
 .df-field input, .df-field textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: 13px; width: 100%; }
 .df-field textarea { resize: vertical; white-space: pre; }
-.df-fields > .df-field:last-child, .df-step.k-run .df-field:first-child, .df-step.k-env .df-field:first-child, .df-step.k-other .df-field:first-child { grid-column: 1 / -1; }
 .df-line { margin: 8px 0 0; padding: 6px 10px; border-radius: 6px; background: var(--bg); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .df-add { margin-top: 10px; }
-.df-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; margin-top: 8px; }
 .dialog.resizable > .df-edit { flex: 1 1 auto; min-height: 180px; }
 .dialog.resizable > .df-edit > .df-gui { flex: 1 1 auto; max-height: none; }
 .dialog.resizable > .df-edit > .code-edit { flex: 1 1 auto; min-height: 140px; display: flex; flex-direction: column; }
 .dialog.resizable > .df-edit > .code-edit textarea.editor { flex: 1 1 auto; height: auto !important; min-height: 0 !important; resize: none; }
 .starter-list + .df-edit .code-edit textarea.editor { min-height: 150px; height: 24vh; }
 .dialog.resizable > .starter-list { max-height: 168px; overflow: auto; }
+/* Dockerfile cards: every field's name in one column of the same width, so the boxes line up from card to card. */
+.df-fields { display: grid; gap: 6px; }
+.df-field { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: start; gap: 4px 12px; font-size: 13px; }
+.df-label { padding-top: 7px; color: var(--muted); font-weight: 600; text-align: right; }
+.df-input { display: grid; gap: 3px; min-width: 0; }
+.df-input.check { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
+.df-pair { display: flex; gap: 6px; }
+.df-pair > input { flex: 1; min-width: 0; }
+.df-step .df-line { margin-left: 162px; }
+@media (max-width: 640px) {
+  .df-field { grid-template-columns: 1fr; }
+  .df-label { text-align: left; padding-top: 0; }
+  .df-step .df-line { margin-left: 0; }
+}
+/* The steps one can add */
+.df-catalog { margin-top: 8px; display: grid; gap: 8px; }
+.df-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.df-kind { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--panel); display: grid; gap: 4px; align-content: start; }
+.df-kind-head { display: flex; align-items: center; gap: 6px; }
+.df-kind-head button { padding: 3px 10px; }
+.df-kind p { margin: 0; }
+.df-when strong { color: var(--text); }
+.df-examples { display: grid; gap: 4px; margin-top: 2px; }
+.df-example { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; padding: 4px 8px; border-radius: 6px; font-size: 12px; }
+.df-example code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.df-ex-label { font-weight: 600; white-space: nowrap; }
+/* Image picker */
+.ip-typed { margin-bottom: 4px; }
+.ip-sources { margin-bottom: 4px; }
+.ip-body { overflow: auto; min-height: 0; flex: 1 1 auto; display: grid; gap: 8px; align-content: start; }
+.dialog.resizable > .ip-body { flex: 1 1 auto; }
+.ip-group h4 { margin: 6px 0 4px; font-size: 13px; }
+.ip-group .help { margin: 0 0 4px; }
+.ip-tags { display: grid; gap: 8px; }
+.ip-tags-head { display: flex; gap: 12px; align-items: center; }

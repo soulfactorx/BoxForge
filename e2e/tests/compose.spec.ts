@@ -11,6 +11,7 @@ let holder: Server | null = null;
 test.afterAll(() => {
   holder?.close();
   sh(`docker compose -p bfe2e-shop down -v`, true);
+  sh(`docker compose -p bfe2e-cards down -v -t 1`, true);
   sweep();
 });
 
@@ -21,6 +22,7 @@ test("a new project: a taken port is found and moved, and it comes up", async ({
   await go(page, "compose");
   await page.getByRole("button", { name: "새로 만들기" }).click();
   const form = page.getByRole("dialog", { name: "새 Compose 프로젝트" });
+  await form.getByRole("tab", { name: "compose.yaml 글" }).click();
   await expect(form.getByLabel("새 compose 파일 내용")).toHaveValue(/# 내 PC의 8080/);
   await expect(form.getByTestId("ports-taken")).toContainText("8080");
   await form.getByLabel("프로젝트 폴더").fill("not/a/whole/path");
@@ -226,4 +228,68 @@ test("the file editor fills the window to its buttons, a flow list in colour", a
   } finally {
     sh(`${compose} down`, true);
   }
+});
+
+test("a compose file made with cards: an image from this PC, its settings, the text beside it, then the file tab", async ({ page }) => {
+  const cards = join(mkdtempSync(join(tmpdir(), "bfe2e-compose-")), "bfe2e-cards");
+  await open(page);
+  await go(page, "compose");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
+  const form = page.getByRole("dialog", { name: "새 Compose 프로젝트" });
+  await form.getByRole("button", { name: "거의 빈 파일" }).click();
+  await expect(form.getByRole("tab", { name: "쉬운 편집" })).toHaveAttribute("aria-selected", "true");
+  const app = form.getByRole("listitem", { name: "app 서비스" });
+  await expect(app.getByLabel("이미지", { exact: true })).toHaveValue("nginx:alpine");
+
+  // The image, found on this PC.
+  await app.getByRole("button", { name: "찾기" }).click();
+  const picker = page.getByRole("dialog", { name: "이미지 고르기" });
+  await picker.getByRole("tab", { name: "내 PC" }).click();
+  await picker.getByLabel("내 PC 이미지 거르기").fill(ALPINE);
+  await picker.getByTestId("ip-local-list").getByText(ALPINE, { exact: true }).click();
+  await expect(app.getByLabel("이미지", { exact: true })).toHaveValue(ALPINE);
+  await app.getByLabel("실행 명령").fill("sleep 300");
+  // Enter in a card's box does not send the whole form.
+  await app.getByLabel("실행 명령").press("Enter");
+  await expect(page.getByTestId("compose-progress")).toHaveCount(0);
+  await app.getByRole("button", { name: "+ 환경 변수 추가" }).click();
+  await app.getByLabel("환경 변수 1 이름").fill("MODE");
+  await app.getByLabel("환경 변수 1 값").fill("cards");
+  await app.getByRole("button", { name: "+ 저장 공간 추가" }).click();
+  await app.getByLabel("저장 공간 1", { exact: true }).fill("bfe2e-cards-data:/data");
+  await app.getByLabel("꺼졌을 때").selectOption("always");
+
+  // A second service, for the first to wait for.
+  await form.getByRole("button", { name: "+ 서비스 추가" }).click();
+  await form.getByLabel("새 서비스 이름").fill("worker");
+  await form.getByLabel("새 서비스 이미지").fill(ALPINE);
+  await form.getByRole("button", { name: "추가", exact: true }).click();
+  const worker = form.getByRole("listitem", { name: "worker 서비스" });
+  await worker.getByLabel("실행 명령").fill("sleep 300");
+  await app.getByRole("checkbox", { name: "worker" }).check();
+
+  // The text says the same, and what is changed there shows on the cards.
+  await form.getByRole("tab", { name: "compose.yaml 글" }).click();
+  const box = form.getByLabel("새 compose 파일 내용");
+  const text = await box.inputValue();
+  for (const want of [`image: ${ALPINE}`, "command: sleep 300", "- MODE=cards", "- bfe2e-cards-data:/data", "restart: always", "depends_on:", "- worker", "bfe2e-cards-data: {}"]) expect(text).toContain(want);
+  await box.fill(text.replace("MODE=cards", "MODE=text"));
+  await form.getByRole("tab", { name: "쉬운 편집" }).click();
+  await expect(form.getByRole("listitem", { name: "app 서비스" }).getByLabel("환경 변수 1 값")).toHaveValue("text");
+
+  await form.getByLabel("프로젝트 폴더").fill(cards);
+  await form.getByRole("button", { name: "만들고 올리기" }).click();
+  await expect(page.getByTestId("compose-progress")).toContainText("끝났습니다", { timeout: 120_000 });
+  await expect.poll(() => sh(`docker exec bfe2e-cards-app-1 sh -c 'echo $MODE'`, true), { timeout: 60_000 }).toBe("text");
+
+  // The project's file, edited with the cards too.
+  await page.locator(".project", { hasText: "bfe2e-cards" }).getByRole("button", { name: "자세히" }).first().click();
+  await page.getByRole("tab", { name: "Compose 파일" }).click();
+  await page.getByRole("tab", { name: "쉬운 편집" }).click();
+  const card = page.getByRole("listitem", { name: "app 서비스" });
+  await card.getByLabel("환경 변수 1 값").fill("gui");
+  await expect(page.getByTestId("file-state")).toHaveText("바뀜 · 아직 저장 안 함");
+  await page.getByRole("button", { name: "저장만" }).click();
+  await expect(page.getByTestId("file-state")).toHaveText("저장됨");
+  expect(readFileSync(join(cards, "compose.yaml"), "utf8")).toContain("MODE=gui");
 });
