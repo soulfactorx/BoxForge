@@ -290,3 +290,16 @@ func TestUnnamed(t *testing.T) {
 		t.Errorf("remove: %v", err)
 	}
 }
+
+func TestLinuxSource(t *testing.T) {
+	for in, want := range map[string]string{
+		`C:\Users\07912\app\license`: "/mnt/c/Users/07912/app/license",
+		"D:/data":                    "/mnt/d/data",
+		"pgdata":                     "pgdata",
+		"/home/me":                   "/home/me",
+	} {
+		if got := linuxSource(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}

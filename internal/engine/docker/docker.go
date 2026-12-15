@@ -373,6 +373,15 @@ func (c containers) Run(ctx context.Context, spec engine.RunSpec) (string, error
 		}
 	}
 	created, err := c.cli.ContainerCreate(ctx, cfg, host, j.networking(), nil, spec.Name)
+	if err != nil && windowsSources(host) {
+		// A folder of Windows (C:\Users\…): an engine on Linux splits it
+		// at the colon after the drive ("invalid mode"). An engine in WSL
+		// sees that drive as /mnt/c: made again with the folder named so.
+		toEnginePaths(host)
+		if again, err2 := c.cli.ContainerCreate(ctx, cfg, host, j.networking(), nil, spec.Name); err2 == nil {
+			created, err = again, nil
+		}
+	}
 	if err != nil {
 		return "", err
 	}

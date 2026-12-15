@@ -332,7 +332,7 @@ func runArgs(spec engine.RunSpec) []string {
 		args = append(args, "-p", m)
 	}
 	for _, m := range spec.Mounts {
-		args = append(args, "-v", m.Source+":"+m.Target)
+		args = append(args, "-v", linuxSource(m.Source)+":"+m.Target)
 	}
 	for _, e := range spec.Env {
 		args = append(args, "-e", e)
@@ -816,4 +816,18 @@ func (s containers) CreateFrom(ctx context.Context, raw []byte, img string) (str
 		return "", nil, errors.New("nerdctl did not say which container it made")
 	}
 	return f[len(f)-1], notes, nil
+}
+
+// linuxSource is a folder of Windows (C:\Users\…, C:/…) as nerdctl, which
+// runs on Linux (WSL), sees it: /mnt/c/Users/…. Left as it is, the colon
+// after the drive splits the -v value ("invalid mode"). Others stay.
+func linuxSource(p string) string {
+	if len(p) < 3 || p[1] != ':' || (p[2] != '/' && p[2] != '\\') {
+		return p
+	}
+	d := p[0] | 0x20
+	if d < 'a' || d > 'z' {
+		return p
+	}
+	return path.Clean("/mnt/" + string(d) + strings.ReplaceAll(p[2:], "\\", "/"))
 }

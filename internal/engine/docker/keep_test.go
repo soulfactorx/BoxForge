@@ -338,3 +338,36 @@ func TestCreateFromWindowsLive(t *testing.T) {
 		t.Fatalf("binds %s", got)
 	}
 }
+
+// TestRunWithWindowsFolderLive: a folder typed the Windows way
+// (C:\Users\…) for a new container on an engine on Linux (one in WSL) is
+// mounted from /mnt/c/…, not split at the drive's colon ("invalid mode").
+func TestRunWithWindowsFolderLive(t *testing.T) {
+	img := os.Getenv("BOXFORGE_DOCKER_IMAGE")
+	if img == "" {
+		t.Skip("BOXFORGE_DOCKER_IMAGE is not set")
+	}
+	// Starting it makes the folder on the engine's machine (as root):
+	// removed again. Drive Q:, which the tests of /mnt/c don't look at.
+	clean := func() {
+		_ = exec.Command("docker", "rm", "-f", "bfk-win-run").Run()
+		_ = exec.Command("docker", "run", "--rm", "-v", "/mnt:/host-mnt", img, "rm", "-rf", "/host-mnt/q").Run()
+	}
+	clean()
+	t.Cleanup(clean)
+	rt, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = rt.Containers().Run(context.Background(), engine.RunSpec{
+		Image: img, Name: "bfk-win-run", Command: []string{"true"},
+		Mounts: []engine.MountSpec{{Source: `Q:\Users\07912\bfk-run\license`, Target: "/license"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := exec.Command("docker", "inspect", "-f", "{{json .HostConfig.Binds}}", "bfk-win-run").Output()
+	if strings.TrimSpace(string(got)) != `["/mnt/q/Users/07912/bfk-run/license:/license"]` {
+		t.Fatalf("binds %s", got)
+	}
+}
