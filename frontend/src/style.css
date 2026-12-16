@@ -1716,6 +1716,8 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 .df-label { padding-top: 7px; color: var(--muted); font-weight: 600; text-align: right; }
 .df-input { display: grid; gap: 3px; min-width: 0; }
 .df-input.check { display: flex; align-items: center; gap: 6px; padding-top: 6px; }
+.df-check { display: flex; align-items: center; gap: 8px; padding-top: 7px; cursor: pointer; }
+.df-field .df-check input { width: auto; flex: none; margin: 0; }
 .df-pair { display: flex; gap: 6px; }
 .df-pair > input { flex: 1; min-width: 0; }
 .df-step .df-line { margin-left: 162px; }

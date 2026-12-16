@@ -270,6 +270,19 @@ test("Dockerfile cards: boxes line up, steps are found by keyword with examples,
   await expect(dlg.getByRole("listitem", { name: "5. 상태 검사" }).getByLabel("이 단계의 Dockerfile 줄")).toHaveText(
     "HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD curl -f http://localhost:8080/ || exit 1",
   );
+  // Its "turn off" box sits where every box starts, with its words next to it.
+  const health = dlg.getByRole("listitem", { name: "5. 상태 검사" });
+  const off = (await health.getByRole("checkbox", { name: /기반 이미지의 상태 검사를 끄기/ }).boundingBox())!;
+  expect(Math.abs(off.x - x1)).toBeLessThan(4);
+  expect(off.width).toBeLessThan(30);
+  await expect(health).toContainText("기반 이미지(FROM에 적은 이미지)에 상태 검사가 이미 들어 있으면");
+  // A port asked by bash alone, as a list: Docker puts CMD before it itself.
+  await dlg.getByRole("button", { name: "+ 단계 더하기" }).click();
+  await catalog.getByLabel("단계 찾기").fill("healthcheck");
+  await catalog.getByTestId("kind-HEALTHCHECK").getByRole("button", { name: /포트 열림 확인/ }).click();
+  await expect(dlg.getByLabel("이 단계의 Dockerfile 줄").filter({ hasText: "/dev/tcp" })).toHaveText(
+    'HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=3 CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]',
+  );
 
   // The base image: the usual ones (scratch too), this PC, a registry of one's own, a public one.
   const image = from.getByLabel("이미지", { exact: true });

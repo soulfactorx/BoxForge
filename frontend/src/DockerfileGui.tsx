@@ -261,7 +261,8 @@ export function lineOf(s: DStep): string {
         t("start") && `--start-period=${t("start")}`,
         t("retries") && `--retries=${t("retries")}`,
       ].filter(Boolean);
-      const cmd = f.form === "json" ? `[${["CMD", ...words(t("cmd"))].map((x) => JSON.stringify(x)).join(", ")}]` : t("cmd");
+      // The list is the program and its words: Docker puts "CMD" before it.
+      const cmd = f.form === "json" ? `[${words(t("cmd")).map((x) => JSON.stringify(x)).join(", ")}]` : t("cmd");
       return ["HEALTHCHECK", ...opts, "CMD", cmd].join(" ");
     }
     case "VOLUME":
@@ -473,6 +474,7 @@ export const kinds: Record<Kind, KindInfo> = {
     examples: [
       { label: "웹 주소 확인", f: { cmd: "curl -f http://localhost:8080/ || exit 1", form: "shell", interval: "30s", timeout: "5s", retries: "3", start: "10s", none: "" } },
       { label: "wget으로(alpine)", f: { cmd: "wget -q --spider http://localhost/ || exit 1", form: "shell", interval: "30s", timeout: "", retries: "3", start: "", none: "" } },
+      { label: "포트 열림 확인(bash)", f: { cmd: 'bash -c "exec 3<>/dev/tcp/127.0.0.1/8080"', form: "json", interval: "10s", timeout: "5s", retries: "3", start: "30s", none: "" } },
       { label: "기반 이미지 것 끄기", f: { cmd: "", form: "shell", interval: "", timeout: "", retries: "", start: "", none: "1" } },
     ],
   },
@@ -688,10 +690,15 @@ function Fields({ s, set, onFind }: { s: DStep; set: (k: string, v: string) => v
         <>
           <div className="df-field">
             <span className="df-label">검사</span>
-            <label className="check df-input">
-              <input type="checkbox" checked={!!f.none} onChange={(e) => set("none", e.target.checked ? "1" : "")} />
-              기반 이미지의 상태 검사를 끄기(NONE)
-            </label>
+            <div className="df-input">
+              <label className="df-check">
+                <input type="checkbox" checked={!!f.none} onChange={(e) => set("none", e.target.checked ? "1" : "")} />
+                기반 이미지의 상태 검사를 끄기(NONE)
+              </label>
+              <span className="help">
+                기반 이미지(FROM에 적은 이미지)에 상태 검사가 이미 들어 있으면 이 이미지도 그것을 물려받습니다. 그 검사가 맞지 않을 때(예: 다른 포트를 확인함) 켜서 끕니다. 아래에 검사를 새로 적으면 물려받은 것 대신 그것을 쓰므로 켤 필요가 없습니다.
+              </span>
+            </div>
           </div>
           {!f.none && (
             <>
