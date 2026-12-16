@@ -59,10 +59,13 @@ type App struct {
 	hub    *hub.Hub
 	cancel context.CancelFunc
 
-	mu    sync.Mutex
-	logs  map[string]context.CancelFunc // open log streams, by container ID
-	stats map[string]context.CancelFunc // open stats streams, by container ID
-	terms map[string]engine.Session     // open terminals, by session ID
+	mu   sync.Mutex
+	logs map[string]logStream // open log streams, by container ID
+	// logsStopped are the tickets of log streams stopped before they began:
+	// the page's stop and start can arrive in either order.
+	logsStopped map[string]bool
+	stats       map[string]context.CancelFunc // open stats streams, by container ID
+	terms       map[string]engine.Session     // open terminals, by session ID
 	// boxTerms are the terminals open in AI agent boxes, by session ID:
 	// what one started is stopped when it is closed.
 	boxTerms map[string]boxTerm
@@ -134,7 +137,8 @@ func New() (*App, error) {
 // function, not a method, so that it is not bound.
 func Start(a *App, emit hub.Emit) {
 	a.emit = emit
-	a.logs = map[string]context.CancelFunc{}
+	a.logs = map[string]logStream{}
+	a.logsStopped = map[string]bool{}
 	a.stats = map[string]context.CancelFunc{}
 	a.terms = map[string]engine.Session{}
 	a.builds = map[string]context.CancelFunc{}
@@ -169,8 +173,8 @@ func (a *App) follow() {
 func (a *App) hangUp() {
 	a.stopForwards(false)
 	a.mu.Lock()
-	for id, cancel := range a.logs {
-		cancel()
+	for id, l := range a.logs {
+		l.cancel()
 		delete(a.logs, id)
 	}
 	for id, cancel := range a.stats {
@@ -417,6 +421,9 @@ type LogChunk struct {
 	Text  string `json:"text"`
 	End   bool   `json:"end"`
 	Error string `json:"error"`
+	// Ticket is the one StartLogs was given: the page leaves out what an
+	// earlier stream of the same container sends after it.
+	Ticket string `json:"ticket,omitempty"`
 }
 
 // How many earlier lines a log view starts with, and how often output
@@ -426,15 +433,30 @@ const (
 	logFlush = 100 * time.Millisecond
 )
 
+// logStream is an open log stream, and the ticket the page opened it with.
+type logStream struct {
+	ticket string
+	cancel context.CancelFunc
+}
+
 // StartLogs begins sending the container's output as "logs" events: its
-// last lines first, then new ones as they are written, until StopLogs.
-func (a *App) StartLogs(id string) {
+// last lines first, then new ones as they are written, until StopLogs with
+// the same ticket. Calls are handled at once, not in turn: a page that
+// stops a stream and starts another (the container started) may have the
+// stop arrive last; the ticket keeps it from ending the new stream.
+func (a *App) StartLogs(id, ticket string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.mu.Lock()
-	if old := a.logs[id]; old != nil {
-		old()
+	if ticket != "" && a.logsStopped[ticket] {
+		delete(a.logsStopped, ticket)
+		a.mu.Unlock()
+		cancel()
+		return
 	}
-	a.logs[id] = cancel
+	if old := a.logs[id]; old.cancel != nil {
+		old.cancel()
+	}
+	a.logs[id] = logStream{ticket, cancel}
 	a.mu.Unlock()
 
 	w := &batcher{}
@@ -447,13 +469,13 @@ func (a *App) StartLogs(id string) {
 			select {
 			case <-tick.C:
 				if text := w.take(); text != "" {
-					a.emit("logs", LogChunk{ID: id, Text: text})
+					a.emit("logs", LogChunk{ID: id, Text: text, Ticket: ticket})
 				}
 			case err := <-done:
 				if ctx.Err() != nil {
 					return // stopped by the page: it is no longer listening
 				}
-				last := LogChunk{ID: id, Text: w.take(), End: true}
+				last := LogChunk{ID: id, Text: w.take(), End: true, Ticket: ticket}
 				if err != nil {
 					last.Error = err.Error()
 				}
@@ -464,14 +486,22 @@ func (a *App) StartLogs(id string) {
 	}()
 }
 
-// StopLogs ends the stream StartLogs began.
-func (a *App) StopLogs(id string) {
+// StopLogs ends the stream StartLogs began with ticket: not one begun
+// since with another.
+func (a *App) StopLogs(id, ticket string) {
 	a.mu.Lock()
-	if cancel := a.logs[id]; cancel != nil {
-		cancel()
+	defer a.mu.Unlock()
+	if cur := a.logs[id]; cur.cancel != nil && (ticket == "" || cur.ticket == ticket) {
+		cur.cancel()
 		delete(a.logs, id)
+		return
 	}
-	a.mu.Unlock()
+	if ticket != "" {
+		if len(a.logsStopped) > 1000 {
+			clear(a.logsStopped)
+		}
+		a.logsStopped[ticket] = true
+	}
 }
 
 // batcher collects writes between flushes.

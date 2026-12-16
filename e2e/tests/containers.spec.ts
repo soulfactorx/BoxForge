@@ -113,6 +113,24 @@ test("remade with more options, a container keeps what the form doesn't show, it
   expect(sh(`docker ps -a --format '{{.Names}}' --filter name=bfe2e-keep-old`)).toBe("");
 });
 
+test("after remaking, the log tab shows the new container's output as it comes", async ({ page }) => {
+  sh(`docker run -d --name bfe2e-relog --hostname h1 ${ALPINE} sh -c 'i=0; while true; do i=$((i+1)); echo tick-$i; sleep 1; done'`);
+  await open(page);
+  await go(page, "containers");
+  await page.locator("tr", { hasText: "bfe2e-relog" }).getByRole("button", { name: "더보기" }).click();
+  await page.getByRole("menuitem", { name: "설정 바꿔 다시 만들기" }).click();
+  const dlg = page.getByRole("dialog");
+  const options = dlg.getByRole("textbox", { name: "추가 옵션" });
+  await expect(options).toHaveValue(/--hostname h1/);
+  await options.fill("--hostname h2");
+  await dlg.getByRole("button", { name: "지우고 다시 만들기" }).click();
+  await expect(dlg).toBeHidden({ timeout: 60_000 });
+  // without going to another tab and back
+  await expect(page.getByTestId("logs")).toContainText("tick-3", { timeout: 15_000 });
+  await expect(page.getByTestId("logs")).toContainText("tick-6", { timeout: 15_000 });
+  await closeDetail(page);
+});
+
 test("a pasted docker run keeps the flags without a field as more options", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Control+k");

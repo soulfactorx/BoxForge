@@ -99,6 +99,7 @@ export interface LogChunk {
   text: string;
   end: boolean;
   error: string;
+  ticket?: string;
 }
 
 /** Runs one engine call for the user, showing the docker command it stands for. Resolves false when it failed. */

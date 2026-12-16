@@ -66,8 +66,12 @@ function Logs({ c, showCli }: { c: Container; showCli: (cmd: string) => void }) 
     setLines([]);
     setEnded("");
     partial.current = "";
+    // Its own ticket: a stop sent for this one, if it arrives after the
+    // next one's start, ends only this one; what an earlier one still
+    // sends is left out.
+    const ticket = Math.random().toString(36).slice(2) + Date.now().toString(36);
     const off = on("logs", (chunk: LogChunk) => {
-      if (chunk.id !== c.id) return;
+      if (chunk.id !== c.id || (chunk.ticket && chunk.ticket !== ticket)) return;
       if (chunk.text) {
         const parts = (partial.current + chunk.text.replace(ansi, "")).split("\n");
         partial.current = parts.pop() ?? "";
@@ -75,11 +79,11 @@ function Logs({ c, showCli }: { c: Container; showCli: (cmd: string) => void }) 
       }
       if (chunk.end) setEnded(chunk.error || "로그가 끝났습니다. 컨테이너가 멈췄습니다.");
     });
-    call("StartLogs", c.id).catch((e) => setEnded(e.message));
+    call("StartLogs", c.id, ticket).catch((e) => setEnded(e.message));
     cli();
     return () => {
       off();
-      call("StopLogs", c.id).catch(() => {});
+      call("StopLogs", c.id, ticket).catch(() => {});
     };
     // The stream restarts when the container starts again: its state is in the key.
   }, [c.id, c.state === "running"]);
