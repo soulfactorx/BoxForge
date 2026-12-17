@@ -336,7 +336,18 @@ func (c containers) Run(ctx context.Context, spec engine.RunSpec) (string, error
 		bindings[port] = append(bindings[port], nat.PortBinding{HostIP: p.IP, HostPort: strconv.Itoa(int(p.Host))})
 	}
 	binds := make([]string, 0, len(spec.Mounts))
+	var fresh map[string]struct{}
 	for _, m := range spec.Mounts {
+		if m.Source == "" {
+			// -v /dir: a new volume with no name, filled with what the
+			// image has there (what keeps part of a mounted folder the
+			// image's own).
+			if fresh == nil {
+				fresh = map[string]struct{}{}
+			}
+			fresh[m.Target] = struct{}{}
+			continue
+		}
 		binds = append(binds, m.Source+":"+m.Target)
 	}
 	var tmpfs map[string]string
@@ -347,7 +358,7 @@ func (c containers) Run(ctx context.Context, spec engine.RunSpec) (string, error
 		}
 	}
 	cfg := &container.Config{
-		Image: spec.Image, Env: spec.Env, Cmd: spec.Command, Entrypoint: spec.Entrypoint, ExposedPorts: exposed, Labels: spec.Labels,
+		Image: spec.Image, Env: spec.Env, Cmd: spec.Command, Entrypoint: spec.Entrypoint, ExposedPorts: exposed, Labels: spec.Labels, Volumes: fresh,
 		Tty: spec.Interactive, OpenStdin: spec.Interactive,
 	}
 	host := &container.HostConfig{

@@ -69,6 +69,8 @@ export function parseRun(line: string): RunInit | null {
       const m = /^(.+?):(\/[^:]*)(:[\w,]+)?$/.exec(value);
       // One read-only (":ro") keeps its mode among the more options.
       if (m && !m[3]) init.mounts!.push({ a: m[1], b: m[2] });
+      // "-v /path": a new unnamed volume with the image's own files
+      else if (/^\/[^:]*$/.test(value)) init.mounts!.push({ a: "", b: value });
       else keep(flag, value);
     } else if (flag === "-e" || flag === "--env") init.env!.push(cut(value, "="));
     else if (flag === "--name") init.name = value;

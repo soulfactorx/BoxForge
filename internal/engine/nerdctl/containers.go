@@ -332,6 +332,10 @@ func runArgs(spec engine.RunSpec) []string {
 		args = append(args, "-p", m)
 	}
 	for _, m := range spec.Mounts {
+		if m.Source == "" {
+			args = append(args, "-v", m.Target)
+			continue
+		}
 		args = append(args, "-v", linuxSource(m.Source)+":"+m.Target)
 	}
 	for _, e := range spec.Env {

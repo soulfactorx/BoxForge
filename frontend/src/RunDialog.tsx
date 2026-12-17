@@ -124,7 +124,8 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     image: image.trim(),
     name: name.trim(),
     ports: filled(ports).map((p) => ({ host: +p.a, container: +p.b, proto: "tcp" })),
-    mounts: filled(mounts).map((m) => ({ source: m.a.trim(), target: m.b.trim() })),
+    // An empty left side: -v /dir, a new unnamed volume filled with the image's own files there.
+    mounts: mounts.filter((m) => m.b.trim()).map((m) => ({ source: m.a.trim(), target: m.b.trim() })),
     env: env.filter((e) => e.a.trim()).map((e) => `${e.a.trim()}=${e.b}`),
     restart,
     command: words(command),
@@ -189,7 +190,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
     !netInOptions && spec.network && `--network ${shq(spec.network)}`,
     spec.name && `--name ${shq(spec.name)}`,
     ...spec.ports.map((p) => `-p ${p.host}:${p.container}`),
-    ...spec.mounts.map((m) => `-v ${shq(m.source + ":" + m.target)}`),
+    ...spec.mounts.map((m) => `-v ${shq(m.source ? m.source + ":" + m.target : m.target)}`),
     ...spec.env.map((e) => `-e ${shq(e)}`),
     spec.restart && `--restart ${spec.restart}`,
     entry.length > 0 && `--entrypoint ${shq(entry[0])}`,
@@ -277,7 +278,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
         )}
         <Pairs label="포트" help="내 PC의 포트로 들어온 접속을 컨테이너의 포트로 보냅니다. 예: 8080 → 80 이면 브라우저에서 localhost:8080 으로 엽니다." rows={ports} onChange={setPorts} a="내 PC 포트" b="컨테이너 포트" sep="→" numeric />
         {badPort && <p className="warn">포트는 1부터 65535 사이의 숫자여야 합니다.</p>}
-        <Pairs label="저장 공간" help="컨테이너를 지워도 남길 데이터의 자리입니다. 왼쪽에 볼륨 이름(예: pgdata)이나 내 PC의 폴더 경로를 적습니다." rows={mounts} onChange={setMounts} a="볼륨 이름 또는 폴더" b="컨테이너 안 경로" sep="→" />
+        <Pairs label="저장 공간" help="컨테이너를 지워도 남길 데이터의 자리입니다. 왼쪽에 볼륨 이름(예: pgdata)이나 내 PC의 폴더 경로를 적습니다. 왼쪽을 비워 두면 그 경로는 이미지에 들어 있던 원본 파일로 채운 새 볼륨이 됩니다(docker run -v /경로). 내 PC 폴더를 /app에 연결하고 /app/node_modules만 이미지의 것을 그대로 쓰고 싶을 때처럼, 연결한 폴더 안의 일부를 이미지 원본으로 남길 때 씁니다." rows={mounts} onChange={setMounts} a="볼륨 이름 또는 폴더 (비우면 이미지 원본)" b="컨테이너 안 경로" sep="→" />
         <Pairs label="환경변수" help="프로그램에 넘기는 설정값입니다. 예: POSTGRES_PASSWORD = 비밀번호" rows={env} onChange={setEnv} a="이름" b="값" sep="=" />
 
         {blank.length > 0 && (

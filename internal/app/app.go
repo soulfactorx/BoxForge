@@ -758,6 +758,10 @@ func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) 
 		args = append(args, "-p", m)
 	}
 	for _, m := range spec.Mounts {
+		if m.Source == "" {
+			args = append(args, "-v", m.Target)
+			continue
+		}
 		args = append(args, "-v", folder(m.Source)+":"+m.Target)
 	}
 	for _, e := range spec.Env {

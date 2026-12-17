@@ -41,6 +41,32 @@ test("run a container from the form, then look inside it", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("a folder from this PC, with one path in it left as the image has it (-v without a colon)", async ({ page }) => {
+  const host = mkdtempSync(join(tmpdir(), "bfe2e-keep-"));
+  writeFileSync(join(host, "mine.txt"), "from the PC");
+  await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "새 컨테이너 실행" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByPlaceholder("예: nginx, postgres:17").fill(ALPINE);
+  await dlg.getByPlaceholder("비워 두면 Docker가 지어 줍니다").fill("bfe2e-keep");
+  await dlg.getByRole("button", { name: "추가" }).nth(1).click();
+  await dlg.getByPlaceholder("볼륨 이름 또는 폴더").fill(host);
+  await dlg.getByPlaceholder("컨테이너 안 경로").fill("/etc/apk");
+  await dlg.getByRole("button", { name: "추가" }).nth(1).click();
+  await dlg.getByPlaceholder("컨테이너 안 경로").last().fill("/etc/apk/keys");
+  await dlg.getByPlaceholder("비워 두면 이미지에 정해진 대로 실행합니다").fill("sleep 1d");
+  await expect(dlg.getByTestId("run-cli")).toContainText(`-v ${host}:/etc/apk -v /etc/apk/keys `);
+  await dlg.getByRole("button", { name: "실행", exact: true }).click();
+  await expect.poll(() => sh(`docker inspect bfe2e-keep --format '{{.State.Status}}'`, true)).toBe("running");
+  // the PC's folder is there, and inside it the image's own keys
+  expect(sh(`docker exec bfe2e-keep cat /etc/apk/mine.txt`)).toBe("from the PC");
+  expect(sh(`docker exec bfe2e-keep ls /etc/apk/keys`)).toMatch(/\.pub/);
+  expect(sh(`docker inspect bfe2e-keep --format '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}'`)).toContain("volume:/etc/apk/keys");
+  await closeDetail(page);
+  sh(`docker rm -fv bfe2e-keep`);
+});
+
 test("a base image is kept running with a terminal", async ({ page }) => {
   await open(page);
   await go(page, "containers");
