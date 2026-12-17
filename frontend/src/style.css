@@ -1119,7 +1119,7 @@ fieldset.plain legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
 .run-form textarea.lines { min-height: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; font-size: 13px; resize: vertical; }
 .dialog-actions .spacer { flex: 1; }
 
-textarea.editor.starter { min-height: 0; height: auto; font-size: 13px; }
+textarea.editor.starter-text { min-height: 200px; height: 34vh; font-size: 13px; }
 .pull-bar label { white-space: nowrap; }
 @media (max-width: 760px) {
   /* Image pull bar: its label on a line of its own, the box taking the width. */

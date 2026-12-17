@@ -14,7 +14,8 @@ export const CodeEditor = forwardRef<
   const coloured = useMemo(() => (lang === "dockerfile" ? highlightDockerfile(value) : lang === "ignore" ? highlightIgnore(value) : highlightYaml(value)), [value, lang]);
   return (
     <div className="code-edit">
-      <pre className={"code-under " + (className ?? "")} ref={under} aria-hidden="true">
+      {/* Its own class only: the textarea's (a dialog's, a list's) may lay it out otherwise. */}
+      <pre className="code-under" ref={under} aria-hidden="true">
         {coloured}
         {"\n\n"}
       </pre>

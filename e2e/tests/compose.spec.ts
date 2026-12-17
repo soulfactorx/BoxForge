@@ -15,6 +15,34 @@ test.afterAll(() => {
   sweep();
 });
 
+test("a new project's text: pasted YAML goes in whole and its colours stay under the letters typed", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await open(page);
+  await go(page, "compose");
+  await page.getByRole("button", { name: "새로 만들기" }).click();
+  const form = page.getByRole("dialog", { name: "새 Compose 프로젝트" });
+  await form.getByRole("tab", { name: "compose.yaml 글" }).click();
+  const box = form.getByLabel("새 compose 파일 내용");
+  const yml = Array.from({ length: 40 }, (_, i) => (i % 4 === 0 ? `svc${i}:` : `  key${i}: "value ${i} with a long tail that goes past the right edge of the box"`)).join("\n");
+  await page.evaluate((t) => navigator.clipboard.writeText(t), yml);
+  await box.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.press("Control+v");
+  await page.keyboard.type("\nend: 1");
+  await expect(box).toHaveValue(yml + "\nend: 1");
+  // the box is big enough to work in
+  expect((await box.boundingBox())!.height).toBeGreaterThan(150);
+  // the coloured copy under it is laid out line for line, and scrolled with it
+  const m = await box.evaluate((t: HTMLTextAreaElement) => {
+    const p = t.parentElement!.querySelector("pre")!;
+    return { tall: p.scrollHeight - t.scrollHeight, top: p.scrollTop - t.scrollTop, left: p.scrollLeft - t.scrollLeft, pad: getComputedStyle(p).padding === getComputedStyle(t).padding };
+  });
+  expect(m.tall).toBeLessThan(60);
+  expect(m.top).toBe(0);
+  expect(m.left).toBe(0);
+  expect(m.pad).toBe(true);
+});
+
 test("a new project: a taken port is found and moved, and it comes up", async ({ page }) => {
   // Something else holds 8080, as on many PCs.
   holder = createServer().listen(8080, "0.0.0.0");

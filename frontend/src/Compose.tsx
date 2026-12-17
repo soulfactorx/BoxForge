@@ -484,7 +484,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
               </div>
               <span className="help">{starters.find((s) => s.id === making.kind)?.about}</span>
             </fieldset>
-            <ComposeEditor className="editor starter" showCli={showCli} label="새 compose 파일 내용" value={making.text} onChange={(t) => setMaking({ ...making, text: t })} />
+            <ComposeEditor className="editor starter-text" showCli={showCli} label="새 compose 파일 내용" value={making.text} onChange={(t) => setMaking({ ...making, text: t })} />
             {taken.length > 0 && (
               <p className="warn" data-testid="ports-taken">
                 내 PC의 {taken.join(", ")}번 포트는 이미 다른 프로그램이나 컨테이너가 쓰고 있어서, 이대로 올리면 실패합니다.{" "}
