@@ -33,14 +33,13 @@ test("a new project's text: pasted YAML goes in whole and its colours stay under
   // the box is big enough to work in
   expect((await box.boundingBox())!.height).toBeGreaterThan(150);
   // the coloured copy under it is laid out line for line, and scrolled with it
-  const m = await box.evaluate((t: HTMLTextAreaElement) => {
-    const p = t.parentElement!.querySelector("pre")!;
-    return { tall: p.scrollHeight - t.scrollHeight, top: p.scrollTop - t.scrollTop, left: p.scrollLeft - t.scrollLeft, pad: getComputedStyle(p).padding === getComputedStyle(t).padding };
-  });
-  expect(m.tall).toBeLessThan(60);
-  expect(m.top).toBe(0);
-  expect(m.left).toBe(0);
-  expect(m.pad).toBe(true);
+  // (it follows the box's scroll events, which come a frame later)
+  const gap = () =>
+    box.evaluate((t: HTMLTextAreaElement) => {
+      const p = t.parentElement!.querySelector("pre")!;
+      return { tall: p.scrollHeight - t.scrollHeight < 60, top: p.scrollTop - t.scrollTop, left: p.scrollLeft - t.scrollLeft, pad: getComputedStyle(p).padding === getComputedStyle(t).padding };
+    });
+  await expect.poll(gap).toEqual({ tall: true, top: 0, left: 0, pad: true });
 });
 
 test("a new project: a taken port is found and moved, and it comes up", async ({ page }) => {
