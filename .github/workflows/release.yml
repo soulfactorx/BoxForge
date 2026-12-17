@@ -162,6 +162,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the tags too: the tests picked are those for what changed since the last release
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -178,9 +181,17 @@ jobs:
       - name: Browser
         working-directory: e2e
         run: npm ci && npx playwright install --with-deps chromium
+      # The core tests always; the others when what they cover changed
+      # since the last release (e2e/pick.mjs). Run by hand: all of them.
+      - name: Pick the tests
+        id: pick
+        working-directory: e2e
+        run: node pick.mjs
+        env:
+          E2E_ALL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
       - name: Test the screens
         working-directory: e2e
-        run: npx playwright test --trace off
+        run: npx playwright test --trace off ${{ steps.pick.outputs.specs }}
         env:
           # The runner can take a real service: the server's -install is tried.
           E2E_INSTALL: "1"

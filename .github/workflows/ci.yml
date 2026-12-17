@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Every test once a week, and when run by hand: what the picked runs
+  # leave out is still tried.
+  schedule:
+    - cron: "23 17 * * 0"
+  workflow_dispatch:
 
 jobs:
   check:
@@ -36,6 +41,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -52,9 +59,18 @@ jobs:
       - name: Browser
         working-directory: e2e
         run: npm ci && npx playwright install --with-deps chromium
+      # A push or a pull request: the core tests and those for what it
+      # changed (e2e/pick.mjs). The weekly run and one by hand: all.
+      - name: Pick the tests
+        id: pick
+        working-directory: e2e
+        run: node pick.mjs "$BASE"
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          E2E_ALL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1' || '' }}
       - name: Test the screens
         working-directory: e2e
-        run: npx playwright test --trace off
+        run: npx playwright test --trace off ${{ steps.pick.outputs.specs }}
         env:
           # The runner can take a real service: the server's -install is tried.
           E2E_INSTALL: "1"

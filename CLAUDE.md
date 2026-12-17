@@ -24,10 +24,10 @@ gofmt -l . && go vet ./internal/... ./cmd/... ./frontend . && go test ./internal
 cd frontend && npm run build
 ```
 
-화면 테스트는 `e2e/`에 있다(Playwright, 실제 Docker 상대). CI와 릴리스가 돌리며, 실패하면 릴리스가 나가지 않는다.
+화면 테스트는 `e2e/`에 있다(Playwright, 실제 Docker 상대). CI와 릴리스가 돌리며, 실패하면 릴리스가 나가지 않는다. 다 돌리면 20분이 넘으므로 `e2e/pick.mjs`가 고른 것만 돈다: 핵심(컨테이너 · 이미지 · 네트워크 · Compose · 옆 창)은 늘, 나머지는 그 테스트가 맡은 파일이 바뀌었을 때만(릴리스는 지난 릴리스 태그부터, CI는 그 푸시의 바뀐 것). 엔진 층 · bridge · 테스트 도우미 · 도구 버전처럼 모두가 기대는 것이 바뀌면 전부 돈다. 매주 한 번(CI 일정)과 Actions에서 손으로 돌릴 때도 전부. 새 화면이나 테스트 파일을 더하면 `pick.mjs`의 `rules`에 그 파일들을 적는다.
 
 ```bash
-cd e2e && npm ci && npx playwright test --trace off
+cd e2e && npm ci && npx playwright test --trace off $(node pick.mjs)
 ```
 
 이 환경처럼 Docker Hub에 닿지 않으면 `E2E_ALPINE=mirror.gcr.io/library/alpine:3 E2E_REGISTRY=mirror.gcr.io/library/registry:2 E2E_K3S=mirror.gcr.io/rancher/k3s:v1.33.5-k3s1 E2E_KUBE_NO_PODS=1`을 붙인다(이 환경의 k3s 안에서는 파드가 뜨지 못한다: 파드가 실제로 도는 Kubernetes 테스트는 CI에서만 돈다). 기능을 더하거나 고치면 그 기능의 테스트도 `e2e/tests/`에 더한다. 화면은 `go run ./cmd/devserver`(실제 Docker) 또는 `BOXFORGE_ENGINE=fake go run ./cmd/devserver`로 띄워 브라우저에서 확인한다.
