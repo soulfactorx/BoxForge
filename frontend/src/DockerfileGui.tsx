@@ -53,6 +53,35 @@ let ids = 0;
 const known = ["FROM", "WORKDIR", "COPY", "ADD", "RUN", "ENV", "ARG", "EXPOSE", "USER", "VOLUME", "CMD", "ENTRYPOINT", "LABEL", "HEALTHCHECK", "STOPSIGNAL", "SHELL", "ONBUILD"];
 const anyInstruction = /^\s*([A-Za-z]+)(\s+|$)/;
 
+/**
+ * Whether a command needs a shell to mean what it says: &&, |, ;, > and the
+ * like, $VAR, * (outside quotes), or a shell's own command first (cd,
+ * export…). Written as a list it would run none of that: "cd" is no program.
+ */
+export function needsShell(s: string): boolean {
+  // Already a shell's: sh -c "…" is left to it.
+  if (/^\s*(\/(usr\/)?bin\/)?(sh|bash|ash|dash|zsh)(\s|$)/.test(s)) return false;
+  if (/^\s*(cd|export|source|\.|set|unset|exec|if|for|while)(\s|$)/.test(s)) return true;
+  let quote = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === quote) quote = "";
+      else if (quote === '"' && (ch === "$" || ch === "`")) return true;
+      else if (ch === "\\" && quote === '"') i++;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "\\") i++;
+    else if ("&|;<>$`*?~(){}".includes(ch)) return true;
+  }
+  return false;
+}
+
+/** The list form of a command: words as they are, or handed to sh -c when it needs a shell. */
+function execList(s: string): string {
+  const list = needsShell(s) ? ["sh", "-c", s.trim()] : words(s);
+  return `[${list.map((x) => JSON.stringify(x)).join(", ")}]`;
+}
+
 /** Splits words the way a shell would: quotes keep spaces, a backslash keeps the next character. */
 export function words(s: string): string[] {
   const out: string[] = [];
@@ -262,7 +291,7 @@ export function lineOf(s: DStep): string {
         t("retries") && `--retries=${t("retries")}`,
       ].filter(Boolean);
       // The list is the program and its words: Docker puts "CMD" before it.
-      const cmd = f.form === "json" ? `[${words(t("cmd")).map((x) => JSON.stringify(x)).join(", ")}]` : t("cmd");
+      const cmd = f.form === "json" ? execList(t("cmd")) : t("cmd");
       return ["HEALTHCHECK", ...opts, "CMD", cmd].join(" ");
     }
     case "VOLUME":
@@ -292,9 +321,7 @@ export function lineOf(s: DStep): string {
     case "ENTRYPOINT":
       return f.form === "shell"
         ? `${s.kind} ${t("cmd")}`
-        : `${s.kind} [${words(t("cmd"))
-            .map((x) => JSON.stringify(x))
-            .join(", ")}]`;
+        : `${s.kind} ${execList(t("cmd"))}`;
   }
   return f.text ?? "";
 }
@@ -719,7 +746,13 @@ function Fields({ s, set, onFind }: { s: DStep; set: (k: string, v: string) => v
           value={v("cmd")}
           onChange={(x) => set("cmd", x)}
           placeholder="예: java -jar app.jar"
-          help={f.form === "shell" ? "셸로 실행합니다(이 Dockerfile에 적힌 방식)." : '빈칸으로 나눈 낱말이 그대로 프로그램과 인자가 됩니다. 빈칸이 든 낱말은 "따옴표"로 묶습니다.'}
+          help={
+            f.form === "shell"
+              ? "셸로 실행합니다(이 Dockerfile에 적힌 방식)."
+              : needsShell(v("cmd"))
+                ? "&& · | · ; · > · $변수 · cd처럼 셸이 풀어 주는 글이 있어 sh -c로 실행합니다(이미지에 sh가 있어야 합니다). 폴더를 옮기려는 것이면 cd 대신 \"작업 폴더(WORKDIR)\" 단계를 앞에 두는 것이 더 깔끔합니다."
+                : '빈칸으로 나눈 낱말이 그대로 프로그램과 인자가 됩니다. 빈칸이 든 낱말은 "따옴표"로 묶습니다. &&나 cd처럼 셸이 필요한 글을 쓰면 sh -c로 실행합니다.'
+          }
         />
       );
   }

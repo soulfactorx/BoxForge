@@ -185,6 +185,13 @@ test("a Dockerfile made with cards: steps filled in, added and moved, the text s
   await expect(dlg.getByRole("listitem", { name: "5. 시작 명령" })).toBeVisible();
   const cmd = dlg.getByRole("listitem", { name: "5. 시작 명령" }).getByLabel("실행할 명령", { exact: true });
   await expect(cmd).toHaveValue('sh -c "echo hello; ls -la"');
+  // What needs a shell (cd, &&) is handed to sh -c, and said so.
+  const start = dlg.getByRole("listitem", { name: "5. 시작 명령" });
+  await cmd.fill("cd bin && ./startup.sh");
+  await expect(start.getByLabel("이 단계의 Dockerfile 줄")).toHaveText('CMD ["sh", "-c", "cd bin && ./startup.sh"]');
+  await expect(start).toContainText("sh -c로 실행합니다");
+  await cmd.fill("./startup.sh --port 8080");
+  await expect(start.getByLabel("이 단계의 Dockerfile 줄")).toHaveText('CMD ["./startup.sh", "--port", "8080"]');
   await cmd.fill('sh -c "echo $GREETING; ls /app"');
   // Moved: the variable up above the folder.
   await env.getByRole("button", { name: "위로" }).click();
