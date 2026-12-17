@@ -228,6 +228,23 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
     await compose(`${file} · 올리기`, `docker compose -f ${file} up -d`, { project: "", workDir: dirname(file), files: [file], action: "up" });
   };
   const [downing, setDowning] = useState<Project | null>(null);
+  const [unwrapping, setUnwrapping] = useState<Project | null>(null);
+  // Its containers made again without Compose's labels: plain ones.
+  const unwrap = async (p: Project) => {
+    setUnwrapping(null);
+    const names = p.members.map((m) => m.name);
+    const command = [
+      `docker stop ${names.join(" ")}`,
+      ...names.map((n) => `docker rename ${n} ${n}-old`),
+      ...p.members.map((m) => `docker create --name ${m.name} ${m.image}`),
+      `docker start ${names.join(" ")}`,
+      `docker rm ${names.map((n) => n + "-old").join(" ")}`,
+    ].join(" && ") + "  # 같은 설정 그대로, compose 라벨만 빼고";
+    setBusy({ key: p.name, text: "일반 컨테이너로 바꾸는 중" });
+    const ok = await run(command, () => call("ComposeToPlain", p.name));
+    setBusy(null);
+    if (ok && opened === p.name) setOpened(null);
+  };
   const [viewing, setViewing] = useState<{ file: string; text: string } | null>(null);
   const [fileError, setFileError] = useState("");
   const serial = useRef(0);
@@ -358,6 +375,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
           busy={off || !!busy}
           act={act}
           onDown={() => setDowning(projects.find((p) => p.name === opened)!)}
+          onPlain={() => setUnwrapping(projects.find((p) => p.name === opened)!)}
           onOpen={onOpen}
           onBack={() => setOpened(null)}
           onKube={onKube}
@@ -384,6 +402,9 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
                 </div>
                 <div className="actions">
                   <button onClick={() => setOpened(p.name)}>자세히</button>
+                  <button type="button" disabled={off || !!busy} onClick={() => setUnwrapping(p)}>
+                    일반 컨테이너로
+                  </button>
                   <IconButton
                     icon="play"
                     label={up === p.members.length ? "모두 실행 중입니다 (파일을 고쳤다면 자세히 → 올리기로 적용)" : "올리기 (파일대로 만들고 시작)"}
@@ -534,6 +555,26 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
               </button>
             </div>
           </form>
+        </Dialog>
+      )}
+
+      {unwrapping && (
+        <Dialog title={`${unwrapping.name}: 일반 컨테이너로 바꾸기`} onClose={() => setUnwrapping(null)}>
+          <p>{`프로젝트의 컨테이너 ${unwrapping.members.length}개(${unwrapping.members.map((m) => m.name).join(", ")})를 같은 이름 · 설정 · 볼륨 · 네트워크로 다시 만들되, Compose 표시(라벨)를 뺍니다.`}</p>
+          <ul className="plain-list muted">
+            <li>그 뒤로는 Compose 화면이 아니라 컨테이너 화면에서 하나씩 다룹니다. 켜져 있던 것은 다시 켭니다(먼저 켤 서비스 순서대로).</li>
+            <li>compose 파일은 폴더에 그대로 남습니다. 그 파일로 다시 올리면 새 Compose 프로젝트가 됩니다(그때는 이 컨테이너들을 먼저 지워야 합니다).</li>
+            <li>볼륨 · 내 PC 폴더의 데이터는 그대로입니다. 볼륨 밖, 컨테이너 안에 직접 쓴 파일은 새 컨테이너에 없습니다.</li>
+            <li>하나라도 만들지 못하면 모두 원래대로 되돌립니다.</li>
+          </ul>
+          <div className="dialog-actions">
+            <button type="button" onClick={() => setUnwrapping(null)}>
+              취소
+            </button>
+            <button type="button" className="danger solid" onClick={() => unwrap(unwrapping)}>
+              바꾸기
+            </button>
+          </div>
         </Dialog>
       )}
 

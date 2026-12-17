@@ -40,6 +40,8 @@ interface Props {
   busy: boolean;
   act: (p: Project, action: Action, services?: string[]) => Promise<unknown>;
   onDown: () => void;
+  /** Makes its containers plain ones (asks first). */
+  onPlain?: () => void;
   onOpen: (containerId: string) => void;
   onBack: () => void;
   /** Moves the project to Kubernetes (opens that page, applies it there). */
@@ -747,7 +749,7 @@ function LogsTab({ project, showCli }: { project: Project; showCli: (cmd: string
 
 // ---- the page
 
-export default function ComposeProject({ project, run, showCli, busy, act, onDown, onOpen, onBack, onKube }: Props) {
+export default function ComposeProject({ project, run, showCli, busy, act, onDown, onPlain, onOpen, onBack, onKube }: Props) {
   const [moving, setMoving] = useState(false);
   const [tab, setTab] = useState<Tab>("graph");
   // A service being changed in the picture ("" for a new one), and what the form made of the file.
@@ -870,6 +872,11 @@ export default function ComposeProject({ project, run, showCli, busy, act, onDow
         {onKube && project.files.length > 0 && (
           <button type="button" onClick={() => setMoving(true)}>
             Kubernetes로 옮기기
+          </button>
+        )}
+        {onPlain && (
+          <button type="button" disabled={busy} onClick={onPlain}>
+            일반 컨테이너로 바꾸기
           </button>
         )}
       </header>

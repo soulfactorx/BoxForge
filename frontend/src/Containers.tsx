@@ -6,6 +6,7 @@ import { ExportDialog, ImportDialog } from "./Bundle";
 import type { RunInit } from "./recipes";
 import { type Deploy, kubeName } from "./KubeExtras";
 import EngineCopy, { explain } from "./EngineCopy";
+import ComposeFrom from "./ComposeFrom";
 import { BulkBar, Dialog, Icon, IconButton, Menu, PickBox, useSelection, type MenuItem } from "./ui";
 
 type Filter = "all" | "running" | "stopped" | "failed";
@@ -43,6 +44,9 @@ interface Props {
   onRecreate: (init: RunInit) => void;
   /** Opens Kubernetes' deploy form filled from a container. */
   onKube?: (init: Partial<Deploy>) => void;
+  showCli?: (cmd: string) => void;
+  /** Goes to the Compose screen: a project was made. */
+  onCompose?: () => void;
 }
 
 const healthText: Record<string, string> = { healthy: "정상", unhealthy: "이상", starting: "확인 중" };
@@ -201,7 +205,7 @@ export async function settingsOf(c: Container): Promise<RunInit> {
   };
 }
 
-export default function Containers({ containers, sizes, images, run, onOpen, onNew, onRecreate, onKube }: Props) {
+export default function Containers({ containers, sizes, images, run, onOpen, onNew, onRecreate, onKube, showCli, onCompose }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   // Compose projects' containers, the ones on their own, or both.
@@ -212,6 +216,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
   const [removing, setRemoving] = useState<{ c: Container; volumes: boolean } | null>(null);
   const [copying, setCopying] = useState<Container | null>(null);
   const [exporting, setExporting] = useState<string[] | null>(null);
+  const [composing, setComposing] = useState<Container[] | null>(null);
   const [limiting, setLimiting] = useState<Container | null>(null);
   const [importing, setImporting] = useState(false);
   const [copied, setCopied] = useState<{ text: string; notes: string[] } | null>(null);
@@ -543,6 +548,19 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
         </label>
       </div>
 
+      {composing && showCli && (
+        <ComposeFrom
+          picked={composing}
+          run={run}
+          showCli={showCli}
+          onClose={() => setComposing(null)}
+          onDone={() => {
+            setComposing(null);
+            pick.clear();
+            onCompose?.();
+          }}
+        />
+      )}
       <BulkBar count={pick.size} onClear={pick.clear}>
         {picked.some((c) => c.project) && (
           <span className="muted bulk-note" data-testid="bulk-compose-note">
@@ -561,6 +579,16 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
         <button type="button" onClick={() => setExporting(picked.map((c) => c.id))}>
           파일로 내보내기
         </button>
+        {showCli && (
+          <button
+            type="button"
+            disabled={picked.some((c) => c.project)}
+            title={picked.some((c) => c.project) ? "Compose 프로젝트의 컨테이너는 고를 수 없습니다(이미 Compose 파일이 있음)." : undefined}
+            onClick={() => setComposing(picked)}
+          >
+            Compose로 만들기
+          </button>
+        )}
         <button type="button" className="danger" onClick={() => setBulkRemoving({ volumes: false })}>
           삭제
         </button>

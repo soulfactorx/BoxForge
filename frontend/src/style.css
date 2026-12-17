@@ -1747,3 +1747,6 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 .ip-group .help { margin: 0 0 4px; }
 .ip-tags { display: grid; gap: 8px; }
 .ip-tags-head { display: flex; gap: 12px; align-items: center; }
+.confirm-box { border: 1px solid var(--warn); border-radius: 8px; padding: 10px 12px; margin: 10px 0; display: grid; gap: 6px; }
+.confirm-box p { margin: 0; }
+.confirm-box .dialog-actions { margin-top: 4px; }

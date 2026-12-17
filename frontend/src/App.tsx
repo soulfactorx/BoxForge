@@ -492,6 +492,8 @@ export default function App() {
               setToKube(init);
               setPage("kube");
             }}
+            showCli={showCli}
+            onCompose={() => setPage("compose")}
           />
         )}
         {page === "images" && <Images
