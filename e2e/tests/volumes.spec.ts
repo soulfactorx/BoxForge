@@ -64,7 +64,7 @@ test("a whole volume is saved as one .tar file", async ({ page }) => {
 
 test("a volume is renamed: its data and the container using it go along", async ({ page }) => {
   sh(`docker volume create bfe2e-oldname`);
-  sh(`docker run -d --name bfe2e-renuser -v bfe2e-oldname:/data ${ALPINE} sh -c "echo kept > /data/note; sleep 1d"`);
+  sh(`docker run -d --name bfe2e-renuser -v bfe2e-oldname:/data ${ALPINE} sh -c "echo kept > /data/note; head -c 20000000 /dev/urandom > /data/big; sleep 1d"`);
   await expect.poll(() => sh(`docker exec bfe2e-renuser cat /data/note`, true)).toBe("kept");
   await open(page);
   await go(page, "volumes");
@@ -75,6 +75,14 @@ test("a volume is renamed: its data and the container using it go along", async 
   await d.getByRole("button", { name: "바꾸기" }).click();
   await expect(d.getByRole("alert")).toContainText("이미 있습니다");
   await d.getByLabel("새 볼륨 이름").fill("bfe2e-newname");
+  // every step it shows while it works, kept to look at after
+  await page.evaluate(() => {
+    const seen: string[] = ((window as any).renameSteps = []);
+    new MutationObserver(() => {
+      const t = document.querySelector('[data-testid="rename-progress"]')?.textContent;
+      if (t && seen[seen.length - 1] !== t) seen.push(t);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true });
+  });
   await d.getByRole("button", { name: "바꾸기" }).click();
   await expect(page.getByText("볼륨 이름을 bfe2e-oldname → bfe2e-newname(으)로 바꿨습니다.")).toBeVisible({ timeout: 60_000 });
   await expect(row(page, "bfe2e-newname")).toBeVisible();
@@ -82,6 +90,8 @@ test("a volume is renamed: its data and the container using it go along", async 
   expect(sh(`docker volume ls -q --filter name=bfe2e-oldname`)).toBe("");
   expect(sh(`docker inspect -f '{{.State.Running}} {{range .Mounts}}{{.Name}}{{end}}' bfe2e-renuser`)).toBe("true bfe2e-newname");
   expect(sh(`docker exec bfe2e-renuser cat /data/note`)).toBe("kept");
+  const steps = (await page.evaluate(() => (window as any).renameSteps)).join("\n");
+  for (const step of ["컨테이너를 멈추는 중", "데이터를 새 볼륨으로 옮기는 중", "다시 만드는 중", "지금 볼륨을 지우는 중"]) expect(steps).toContain(step);
   expect(sh(`docker ps -a --format '{{.Names}}' --filter name=bfe2e-renuser`)).toBe("bfe2e-renuser");
 });
 

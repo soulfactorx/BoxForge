@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { call, viewer, type Container, type Run, type Volume } from "./bridge";
+import { call, on, viewer, type Container, type Run, type Volume } from "./bridge";
 import { ago, bytes } from "./format";
 import EngineCopy from "./EngineCopy";
-import { BulkBar, Dialog, Icon, IconButton, Note, PickBox, useSelection } from "./ui";
+import { BulkBar, Dialog, Icon, IconButton, Note, PickBox, Progress, useSelection } from "./ui";
 import VolumeBrowser from "./VolumeBrowser";
 
 interface Props {
@@ -30,6 +30,16 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
   const [copying, setCopying] = useState<Volume | null>(null);
   const [renaming, setRenaming] = useState<{ v: Volume; draft: string } | null>(null);
   const [renameError, setRenameError] = useState("");
+  // How far a rename has got: null when none is under way.
+  const [renameStep, setRenameStep] = useState<{ step: string; done: number; total: number } | null>(null);
+  const renamingName = renaming?.v.name;
+  useEffect(
+    () =>
+      on("volume-rename", (s: { volume: string; step: string; done: number; total: number }) => {
+        if (s.volume === renamingName) setRenameStep((cur) => cur && { step: s.step, done: s.done, total: s.total });
+      }),
+    [renamingName],
+  );
 
   // The whole volume, as one .tar file, into this PC's Downloads (the
   // desktop app asks where).
@@ -60,6 +70,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
       .filter(Boolean)
       .join(" && ");
     setRenameError("");
+    setRenameStep({ step: "시작하는 중", done: 0, total: 0 });
     let failed = "";
     const ok = await run(command, () =>
       call("VolumeRename", v.name, to).catch((e: Error) => {
@@ -67,6 +78,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
         throw e;
       }),
     );
+    setRenameStep(null);
     if (ok) {
       setRenaming(null);
       setNote(`볼륨 이름을 ${v.name} → ${to}(으)로 바꿨습니다.`);
@@ -286,7 +298,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
       )}
 
       {renaming && (
-        <Dialog title="볼륨 이름 바꾸기" onClose={() => setRenaming(null)}>
+        <Dialog title="볼륨 이름 바꾸기" onClose={() => !renameStep && setRenaming(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -311,19 +323,36 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
               aria-label="새 볼륨 이름"
               placeholder="예: pgdata"
               value={renaming.draft}
+              disabled={!!renameStep}
               onChange={(e) => setRenaming({ ...renaming, draft: e.target.value })}
             />
+            {renameStep && (
+              <div className="pull-progress" data-testid="rename-progress">
+                <span>
+                  {renameStep.step}
+                  {renameStep.done > 0 &&
+                    (renameStep.total > 0
+                      ? ` · ${bytes(Math.min(renameStep.done, renameStep.total))} / ${bytes(renameStep.total)}`
+                      : ` · ${bytes(renameStep.done)}`)}
+                </span>
+                <Progress
+                  percent={
+                    renameStep.total > 0 && renameStep.done > 0 ? Math.min(99, Math.floor((renameStep.done * 100) / renameStep.total)) : -1
+                  }
+                />
+              </div>
+            )}
             {renameError && (
               <p className="error" role="alert">
                 {renameError}
               </p>
             )}
             <div className="dialog-actions">
-              <button type="button" onClick={() => setRenaming(null)}>
+              <button type="button" onClick={() => setRenaming(null)} disabled={!!renameStep}>
                 취소
               </button>
-              <button className="primary" type="submit" disabled={!renaming.draft.trim() || renaming.draft.trim() === renaming.v.name}>
-                바꾸기
+              <button className="primary" type="submit" disabled={!!renameStep || !renaming.draft.trim() || renaming.draft.trim() === renaming.v.name}>
+                {renameStep ? "바꾸는 중…" : "바꾸기"}
               </button>
             </div>
           </form>

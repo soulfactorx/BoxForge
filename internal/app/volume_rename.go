@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/soulfactorx/boxforge/internal/engine"
 	"github.com/soulfactorx/boxforge/internal/engine/nerdctl"
@@ -38,6 +39,16 @@ func (a *App) VolumeUsers(name string) []VolumeUser {
 		}
 	}
 	return out
+}
+
+// RenameState is how far a rename has got, sent as "volume-rename" events:
+// the step under way and, while the data moves, the bytes moved of about
+// Total (0 when the size is not known).
+type RenameState struct {
+	Volume string `json:"volume"`
+	Step   string `json:"step"`
+	Done   int64  `json:"done"`
+	Total  int64  `json:"total"`
 }
 
 // VolumeRename gives the volume another name, as said above.
@@ -79,6 +90,20 @@ func (a *App) VolumeRename(old, name string) error {
 			return err
 		}
 	}
+	var total int64
+	say := func(step string, done int64) {
+		a.emit("volume-rename", RenameState{Volume: old, Step: step, Done: done, Total: total})
+	}
+	say("데이터 크기를 재는 중", 0)
+	// Only to show how far the copy has got: without it the bar just moves.
+	sctx, scancel := context.WithTimeout(ctx, 30*time.Second)
+	if sizes, err := vs.Sizes(sctx); err == nil {
+		total = sizes[old]
+	}
+	scancel()
+	if len(users) > 0 {
+		say("이 볼륨을 쓰는 컨테이너를 멈추는 중", 0)
+	}
 	// Stopped first, so that nothing writes while the data is copied.
 	set, err := a.setAside(ctx, users)
 	if err != nil {
@@ -97,17 +122,21 @@ func (a *App) VolumeRename(old, name string) error {
 		}
 		a.putBack(set)
 	}
+	say("데이터를 새 볼륨으로 옮기는 중", 0)
 	data, err := vs.Archive(ctx, old, "/")
 	if err != nil {
 		undo()
 		return err
 	}
 	copied = true
-	err = vs.Restore(ctx, name, data)
+	err = vs.Restore(ctx, name, &counting{r: data, tell: func(n int64) { say("데이터를 새 볼륨으로 옮기는 중", n) }})
 	data.Close()
 	if err != nil {
 		undo()
 		return fmt.Errorf("데이터를 새 볼륨으로 옮기지 못했습니다: %w", err)
+	}
+	if len(users) > 0 {
+		say("컨테이너를 새 볼륨으로 다시 만드는 중", 0)
 	}
 	for _, c := range users {
 		id, _, err := cs.CreateFrom(ctx, raws[c.ID], c.Image)
@@ -128,6 +157,7 @@ func (a *App) VolumeRename(old, name string) error {
 	for _, s := range set {
 		_ = cs.Remove(ctx, s.id, true, false)
 	}
+	say("지금 볼륨을 지우는 중", 0)
 	return vs.Remove(ctx, old)
 }
 

@@ -2651,5 +2651,10 @@
  "찾기 (Ctrl+F)": "Find (Ctrl+F)",
  "찾기 닫기 (Esc)": "Close find (Esc)",
  "찾을 글": "Find",
- "파일 내용 (읽기 전용)": "File contents (read-only)"
+ "파일 내용 (읽기 전용)": "File contents (read-only)",
+ "데이터 크기를 재는 중": "Measuring the data",
+ "데이터를 새 볼륨으로 옮기는 중": "Moving the data to the new volume",
+ "이 볼륨을 쓰는 컨테이너를 멈추는 중": "Stopping the containers that use this volume",
+ "지금 볼륨을 지우는 중": "Removing the old volume",
+ "컨테이너를 새 볼륨으로 다시 만드는 중": "Recreating the containers on the new volume"
 }
