@@ -159,8 +159,13 @@ test("after remaking, the log tab shows the new container's output as it comes",
 
 test("a pasted docker run keeps the flags without a field as more options", async ({ page }) => {
   await open(page);
-  await page.keyboard.press("Control+k");
-  await page.keyboard.type(`docker run -it --rm --name bfe2e-pasted --network host -v /srv:/srv:ro -p 8080:80 --memory=2g --cap-add NET_ADMIN ${ALPINE} sh`);
+  // Ctrl+K may come before the screen listens for it: pressed again until the box is there
+  const box = page.getByLabel("찾을 이름이나 docker run 명령");
+  await expect(async () => {
+    if (!(await box.isVisible())) await page.keyboard.press("Control+k");
+    await expect(box).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await box.fill(`docker run -it --rm --name bfe2e-pasted --network host -v /srv:/srv:ro -p 8080:80 --memory=2g --cap-add NET_ADMIN ${ALPINE} sh`);
   await page.getByText(`실행 창에서 열기: ${ALPINE}`).click();
   const dlg = page.getByRole("dialog");
   await expect(dlg.getByRole("textbox", { name: "추가 옵션" })).toHaveValue("--rm -v /srv:/srv:ro --memory 2g --cap-add NET_ADMIN");
