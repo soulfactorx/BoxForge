@@ -113,6 +113,9 @@ func main() {
 	hideOnClose := goruntime.GOOS == "darwin" && tray && engines.Setting("tray.close") != "off"
 	err = wails.Run(&options.App{
 		StartHidden: hidden,
+		// Files and folders dragged from the PC onto a files view are put
+		// there: the window gives their paths (frontend/src/drops.ts).
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 		// Opening BoxForge while it is running (in the tray, perhaps)
 		// brings its window back instead of starting another.
 		SingleInstanceLock: &options.SingleInstanceLock{

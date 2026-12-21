@@ -84,3 +84,29 @@ test("a volume is renamed: its data and the container using it go along", async 
   expect(sh(`docker exec bfe2e-renuser cat /data/note`)).toBe("kept");
   expect(sh(`docker ps -a --format '{{.Names}}' --filter name=bfe2e-renuser`)).toBe("bfe2e-renuser");
 });
+
+test("files dragged onto a volume's files go into the folder shown; the note it leaves can be closed", async ({ page }) => {
+  sh(`docker volume create bfe2e-drop`);
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-drop").getByRole("button", { name: "내용 보기" }).click();
+  const area = page.getByTestId("drop-area");
+  await expect(page.getByRole("button", { name: "폴더 올리기" })).toBeVisible();
+  // What a file manager hands over, made in the page.
+  const dt = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(["dropped a"], "a.txt", { type: "text/plain" }));
+    d.items.add(new File(["dropped b"], "b.txt", { type: "text/plain" }));
+    return d;
+  });
+  await area.dispatchEvent("dragover", { dataTransfer: dt });
+  await expect(page.getByText("여기에 놓으면 /에 올립니다 (파일 · 폴더)")).toBeVisible();
+  await area.dispatchEvent("drop", { dataTransfer: dt });
+  await expect(page.getByText("여기에 놓으면")).toHaveCount(0);
+  const note = page.getByTestId("file-note");
+  await expect(note).toContainText("올렸습니다: a.txt 외 1개 → / (파일 2개)", { timeout: 30_000 });
+  expect(files("bfe2e-drop")).toEqual(["./a.txt", "./b.txt"]);
+  expect(sh(`docker run --rm -v bfe2e-drop:/v ${ALPINE} cat /v/b.txt`)).toBe("dropped b");
+  await note.getByRole("button", { name: "닫기" }).click();
+  await expect(note).toHaveCount(0);
+});

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { call, type Run, inWindow, upload, viewer } from "./bridge";
+import { carriesFiles, dropZone, droppedFiles, type Dropped } from "./drops";
 import { ago, bytes, shq } from "./format";
-import { Dialog, Icon, IconButton } from "./ui";
+import { Dialog, Icon, IconButton, Note } from "./ui";
 import Drawer from "./Drawer";
 import { CodeEditor } from "./CodeEditor";
 
@@ -64,6 +65,11 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const [removing, setRemoving] = useState<{ path: string; kind: Entry["kind"] } | null>(null);
   const [removed, setRemoved] = useState("");
   const picker = useRef<HTMLInputElement>(null);
+  // Files dragged in from the PC go into the folder shown, as if chosen.
+  const dropArea = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const takesDrops = !viewer();
+  const dropPaths = useRef<(paths: string[]) => void>(() => {});
   const folderPicker = useRef<HTMLInputElement>(null);
 
   // Files and folders of this PC (desktop: the system's window) or of this
@@ -95,14 +101,15 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     );
     setUploading("");
   };
-  const sendUpload = async (list: FileList | null) => {
-    const files = Array.from(list ?? []);
+  const sendUpload = (list: FileList | null) =>
+    sendFiles(Array.from(list ?? []).map((f) => ({ file: f, as: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name })));
+  const sendFiles = async (files: Dropped[]) => {
     if (files.length === 0) return;
     const items: { file: string; as: string }[] = [];
     try {
       for (const f of files) {
         setUploading(`보내는 중… ${items.length + 1}/${files.length}`);
-        items.push({ file: await upload(f), as: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name });
+        items.push({ file: await upload(f.file), as: f.as });
       }
       setUploading("올리는 중…");
       // A folder is shown by its name, files by theirs.
@@ -115,6 +122,38 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     if (picker.current) picker.current.value = "";
     if (folderPicker.current) folderPicker.current.value = "";
   };
+
+  dropPaths.current = (paths) => {
+    setDragging(false);
+    if (open || uploading || paths.length === 0) return;
+    setUploading("올리는 중…");
+    putMany(
+      paths.map((p) => ({ file: p, as: "" })),
+      paths,
+    ).finally(() => setUploading(""));
+  };
+  useEffect(() => (takesDrops && dropArea.current ? dropZone(dropArea.current, (p) => dropPaths.current(p)) : undefined), [takesDrops]);
+  const dragProps = takesDrops
+    ? {
+        onDragOver: (e: React.DragEvent) => {
+          if (!carriesFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = open ? "none" : "copy";
+          if (!open) setDragging(true);
+        },
+        onDragLeave: (e: React.DragEvent) => {
+          if (!dropArea.current?.contains(e.relatedTarget as Node)) setDragging(false);
+        },
+        onDrop: (e: React.DragEvent) => {
+          if (!carriesFiles(e.dataTransfer)) return;
+          e.preventDefault();
+          setDragging(false);
+          // The desktop app's window gives the paths itself (dropZone).
+          if (inWindow() || open || uploading) return;
+          droppedFiles(e.dataTransfer).then(sendFiles, (err) => setError(String(err?.message ?? err)));
+        },
+      }
+    : {};
 
   // A look inside a volume is made from a small image with a shell. With
   // none on the engine, busybox is fetched first, once, and said so: made
@@ -257,7 +296,8 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   }, "/");
 
   const body = (
-    <>
+    <div ref={dropArea} className={"drop-area" + (dragging ? " dragging" : "")} data-testid="drop-area" {...dragProps}>
+      {dragging && <div className="drop-hint">{`여기에 놓으면 ${dir}에 올립니다 (파일 · 폴더)`}</div>}
         <nav className="crumbs" aria-label="현재 위치">
           {crumbs.map(([path, text], i) => (
             <span key={path}>
@@ -292,9 +332,9 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             {error}
           </p>
         )}
-        {removed && <p className="note">{`지웠습니다: ${removed}`}</p>}
-        {edited && <p className="note">{`고친 내용을 저장했습니다: ${edited}`}</p>}
-        {saved && <p className="note">{saved.startsWith("올렸습니다") ? saved : `저장했습니다: ${saved}`}</p>}
+        {removed && <Note testid="file-note" onClose={() => setRemoved("")}>{`지웠습니다: ${removed}`}</Note>}
+        {edited && <Note testid="file-note" onClose={() => setEdited("")}>{`고친 내용을 저장했습니다: ${edited}`}</Note>}
+        {saved && <Note testid="file-note" onClose={() => setSaved("")}>{saved.startsWith("올렸습니다") ? saved : `저장했습니다: ${saved}`}</Note>}
         {!open && !viewer() && (
           <div className="upload-bar">
             <button type="button" onClick={() => chooseUpload(false)} disabled={!!uploading}>
@@ -308,7 +348,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
                 <Icon name="download" /> 통째로 내려받기
               </button>
             )}
-            <span className="muted">{uploading || "지금 보고 있는 폴더에 넣습니다. 파일은 여러 개를 함께 고를 수 있고, 폴더는 안의 하위 폴더까지 통째로 올라갑니다. 같은 이름의 파일이 있으면 바뀝니다."}</span>
+            <span className="muted">{uploading || "지금 보고 있는 폴더에 넣습니다. 파일은 여러 개를 함께 고를 수 있고, 폴더는 안의 하위 폴더까지 통째로 올라갑니다. 내 PC의 파일 · 폴더를 여기로 끌어다 놓아도 됩니다. 같은 이름의 파일이 있으면 바뀝니다."}</span>
             <input ref={picker} type="file" multiple hidden aria-label="올릴 파일" data-testid="upload-input" onChange={(e) => sendUpload(e.target.files)} />
             <input
               ref={folderPicker}
@@ -459,7 +499,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             </div>
           </Dialog>
         )}
-    </>
+    </div>
   );
   if (embedded) {
     return (
