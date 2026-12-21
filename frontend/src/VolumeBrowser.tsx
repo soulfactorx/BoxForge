@@ -55,7 +55,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const [open, setOpen] = useState<{ path: string; preview: Preview | null } | null>(null);
   const [saved, setSaved] = useState("");
   const [round, setRound] = useState(0);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState("");
   // The text of the open file being edited; null while it is only read.
   const [draft, setDraft] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
@@ -64,38 +64,56 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   const [removing, setRemoving] = useState<{ path: string; kind: Entry["kind"] } | null>(null);
   const [removed, setRemoved] = useState("");
   const picker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
 
-  // A file of this PC (desktop: the system's window) or of this device
-  // (browser: sent to the server first) goes into the folder shown.
-  const put = async (path: string, shown: string) => {
+  // Files and folders of this PC (desktop: the system's window) or of this
+  // device (browser: each file sent to the server first) go into the
+  // folder shown, folders with all that is in them.
+  const putMany = async (items: { file: string; as: string }[], shown: string[]) => {
     const where = dir === "/" ? "/" : dir;
     const command =
-      kind === "Container" ? `docker cp ${shq(shown)} ${label}:${where}` : `docker run --rm -i -v ${name}:/v alpine tar -x -C ${shq("/v" + (dir === "/" ? "" : dir))} < ${shq(shown)}`;
+      kind === "Container"
+        ? shown.map((s) => `docker cp ${shq(s)} ${label}:${where}`).join(" && ")
+        : `tar -cf - ${shown.map(shq).join(" ")} | docker run --rm -i -v ${name}:/v alpine tar -x -C ${shq("/v" + (dir === "/" ? "" : dir))}`;
     setSaved("");
-    if (await run(command, () => call(`${kind}Upload`, name, dir, path))) {
-      setSaved(`올렸습니다: ${shown} → ${where}`);
-      setRound((n) => n + 1);
+    let n = 0;
+    if (await run(command, async () => (n = await call<number>(`${kind}UploadMany`, name, dir, items)))) {
+      setSaved(`올렸습니다: ${shown.length === 1 ? shown[0] : `${shown[0]} 외 ${shown.length - 1}개`} → ${where} (파일 ${n}개)`);
+      setRound((r) => r + 1);
     }
   };
-  const chooseUpload = async () => {
-    if (!inWindow()) return picker.current?.click();
-    const path = await call<string>("PickUploadFile").catch(() => "");
-    if (path) {
-      setUploading(true);
-      await put(path, path);
-      setUploading(false);
-    }
+  const chooseUpload = async (folder: boolean) => {
+    if (!inWindow()) return (folder ? folderPicker : picker).current?.click();
+    const paths = folder
+      ? [await call<string>("PickUploadFolder").catch(() => "")].filter(Boolean)
+      : await call<string[]>("PickUploadFiles").catch(() => [] as string[]);
+    if (paths.length === 0) return;
+    setUploading("올리는 중…");
+    await putMany(
+      paths.map((p) => ({ file: p, as: "" })),
+      paths,
+    );
+    setUploading("");
   };
-  const sendUpload = async (f: File | undefined) => {
-    if (!f) return;
-    setUploading(true);
+  const sendUpload = async (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    if (files.length === 0) return;
+    const items: { file: string; as: string }[] = [];
     try {
-      await put(await upload(f), f.name);
+      for (const f of files) {
+        setUploading(`보내는 중… ${items.length + 1}/${files.length}`);
+        items.push({ file: await upload(f), as: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name });
+      }
+      setUploading("올리는 중…");
+      // A folder is shown by its name, files by theirs.
+      const tops = [...new Set(items.map((i) => i.as.split("/")[0]))];
+      await putMany(items, tops);
     } catch (e: any) {
       setError(e.message);
     }
-    setUploading(false);
+    setUploading("");
     if (picker.current) picker.current.value = "";
+    if (folderPicker.current) folderPicker.current.value = "";
   };
 
   // A look inside a volume is made from a small image with a shell. With
@@ -170,7 +188,11 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     const leaf = path.split("/").pop() ?? "";
     const dir_ = "/v" + path.slice(0, path.length - leaf.length - 1);
     const command =
-      kind === "Volume" ? inside(`tar -cf - -C ${shq(dir_ || "/v")} ${shq(leaf)}`) + ` | tar -xf - -C ~/Downloads` : `docker cp ${label}:${shq(path)} ~/Downloads/`;
+      kind === "Volume" && path === "/"
+        ? inside(`tar -cf - -C /v .`) + ` > ~/Downloads/${name}.tar`
+        : kind === "Volume"
+          ? inside(`tar -cf - -C ${shq(dir_ || "/v")} ${shq(leaf)}`) + ` | tar -xf - -C ~/Downloads`
+          : `docker cp ${label}:${shq(path)} ~/Downloads/`;
     if (await run(command, async () => (where = await call<string>(`${kind}Save`, name, path)))) {
       setSaved(where);
     }
@@ -275,11 +297,28 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
         {saved && <p className="note">{saved.startsWith("올렸습니다") ? saved : `저장했습니다: ${saved}`}</p>}
         {!open && !viewer() && (
           <div className="upload-bar">
-            <button type="button" onClick={chooseUpload} disabled={uploading}>
-              <Icon name="plus" /> {uploading ? "올리는 중…" : "파일 올리기"}
+            <button type="button" onClick={() => chooseUpload(false)} disabled={!!uploading}>
+              <Icon name="plus" /> 파일 올리기
             </button>
-            <span className="muted">지금 보고 있는 폴더에 넣습니다. 같은 이름의 파일이 있으면 바뀝니다.</span>
-            <input ref={picker} type="file" hidden aria-label="올릴 파일" data-testid="upload-input" onChange={(e) => sendUpload(e.target.files?.[0])} />
+            <button type="button" onClick={() => chooseUpload(true)} disabled={!!uploading}>
+              <Icon name="folder" /> 폴더 올리기
+            </button>
+            {kind === "Volume" && dir === "/" && (
+              <button type="button" onClick={() => save("/")}>
+                <Icon name="download" /> 통째로 내려받기
+              </button>
+            )}
+            <span className="muted">{uploading || "지금 보고 있는 폴더에 넣습니다. 파일은 여러 개를 함께 고를 수 있고, 폴더는 안의 하위 폴더까지 통째로 올라갑니다. 같은 이름의 파일이 있으면 바뀝니다."}</span>
+            <input ref={picker} type="file" multiple hidden aria-label="올릴 파일" data-testid="upload-input" onChange={(e) => sendUpload(e.target.files)} />
+            <input
+              ref={folderPicker}
+              type="file"
+              hidden
+              aria-label="올릴 폴더"
+              data-testid="upload-folder-input"
+              {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+              onChange={(e) => sendUpload(e.target.files)}
+            />
           </div>
         )}
 

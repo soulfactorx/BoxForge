@@ -145,9 +145,14 @@ func main() {
 					Filters: []runtime.FileFilter{{DisplayName: "인증서 (*.crt, *.pem, *.cer)", Pattern: "*.crt;*.pem;*.cer"}},
 				})
 			})
-			app.SetAnyFilePicker(func() (string, error) {
-				return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{Title: "올릴 파일"})
-			})
+			app.SetUploadPickers(
+				func() ([]string, error) {
+					return runtime.OpenMultipleFilesDialog(ctx, runtime.OpenDialogOptions{Title: "올릴 파일 (여러 개 고를 수 있음)"})
+				},
+				func() (string, error) {
+					return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{Title: "올릴 폴더"})
+				},
+			)
 			bundles := []runtime.FileFilter{{DisplayName: "BoxForge 묶음 (*.boxforge)", Pattern: "*.boxforge"}}
 			app.SetBundlePickers(
 				func(name string) (string, error) {

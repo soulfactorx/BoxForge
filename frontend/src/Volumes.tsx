@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { call, type Container, type Run, type Volume } from "./bridge";
+import { call, viewer, type Container, type Run, type Volume } from "./bridge";
 import { ago, bytes } from "./format";
 import EngineCopy from "./EngineCopy";
 import { BulkBar, Dialog, Icon, IconButton, Note, PickBox, useSelection } from "./ui";
@@ -28,6 +28,50 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
   const [note, setNote] = useState("");
   const [browsing, setBrowsing] = useState<string | null>(null);
   const [copying, setCopying] = useState<Volume | null>(null);
+  const [renaming, setRenaming] = useState<{ v: Volume; draft: string } | null>(null);
+  const [renameError, setRenameError] = useState("");
+
+  // The whole volume, as one .tar file, into this PC's Downloads (the
+  // desktop app asks where).
+  const saveAll = async (v: Volume) => {
+    let where = "";
+    if (await run(`docker run --rm -v ${v.name}:/v:ro alpine tar -cf - -C /v . > ${v.name}.tar`, async () => (where = await call<string>("VolumeSave", v.name, "/")))) {
+      if (where) setNote(`${v.name} 볼륨을 통째로 저장했습니다: ${where}`);
+    }
+  };
+
+  // Docker can't rename a volume: a new one is made, the data copied, the
+  // containers that used it made again on it, the old one removed.
+  const users = (name: string) => containers.filter((c) => c.volumes.includes(name));
+  const confirmRename = async () => {
+    if (!renaming) return;
+    const { v, draft } = renaming;
+    const to = draft.trim();
+    const us = users(v.name);
+    const names = us.map((c) => c.name);
+    const command = [
+      names.length > 0 && `docker stop ${names.join(" ")}`,
+      `docker volume create ${to}`,
+      `docker run --rm -v ${v.name}:/from -v ${to}:/to alpine cp -a /from/. /to/`,
+      ...names.map((n) => `docker rm ${n} && docker create --name ${n} -v ${to}:… (같은 설정)`),
+      names.length > 0 && `docker start ${names.join(" ")}`,
+      `docker volume rm ${v.name}`,
+    ]
+      .filter(Boolean)
+      .join(" && ");
+    setRenameError("");
+    let failed = "";
+    const ok = await run(command, () =>
+      call("VolumeRename", v.name, to).catch((e: Error) => {
+        failed = e.message;
+        throw e;
+      }),
+    );
+    if (ok) {
+      setRenaming(null);
+      setNote(`볼륨 이름을 ${v.name} → ${to}(으)로 바꿨습니다.`);
+    } else if (failed) setRenameError(failed);
+  };
 
   const names = volumes.map((v) => v.name).sort().join(",");
   useEffect(() => {
@@ -188,6 +232,17 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
                 <td className="muted nowrap">{ago(v.created)}</td>
                 <td className="actions">
                   <IconButton icon="folder" label="내용 보기" onClick={() => setBrowsing(v.name)} />
+                  <IconButton icon="download" label="통째로 내 PC에 저장(.tar)" onClick={() => saveAll(v)} />
+                  {!viewer() && (
+                    <IconButton
+                      icon="edit"
+                      label="이름 바꾸기"
+                      onClick={() => {
+                        setRenameError("");
+                        setRenaming({ v, draft: anonymous(v.name) ? "" : v.name });
+                      }}
+                    />
+                  )}
                   <IconButton icon="send" label="다른 엔진으로 복사" onClick={() => setCopying(v)} />
                   <IconButton icon="trash" label="삭제" tone="danger" onClick={() => setRemoving(v)} />
                 </td>
@@ -228,6 +283,51 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
             setCopying(null);
           }}
         />
+      )}
+
+      {renaming && (
+        <Dialog title="볼륨 이름 바꾸기" onClose={() => setRenaming(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              confirmRename();
+            }}
+          >
+            <p>{`Docker는 볼륨 이름을 바로 바꾸지 못합니다. 새 이름의 볼륨을 만들어 데이터를 그대로 옮기고, 지금 볼륨(${label(renaming.v.name)})은 지웁니다.`}</p>
+            {renaming.v.project ? (
+              <p className="warn">{`Compose 프로젝트 ${renaming.v.project}의 볼륨입니다. 여기서 바꾸면 그 프로젝트가 다시 올라올 때 새 빈 볼륨을 만듭니다. compose 파일의 볼륨 이름을 바꾸는 편이 맞습니다.`}</p>
+            ) : null}
+            {users(renaming.v.name).length > 0 && (
+              <p className="warn" data-testid="rename-users">
+                {`이 볼륨을 쓰는 컨테이너 ${users(renaming.v.name)
+                  .map((c) => c.name)
+                  .join(", ")}를 멈추고, 같은 이름 · 같은 설정으로 새 볼륨을 쓰게 다시 만듭니다(켜져 있던 것은 다시 켭니다). 볼륨 밖, 컨테이너 안에 직접 쓴 파일은 새 컨테이너에 없습니다.`}
+              </p>
+            )}
+            <p className="muted">데이터가 많으면 옮기는 데 시간이 걸립니다. 하다가 안 되면 모두 원래대로 되돌립니다.</p>
+            <input
+              autoFocus
+              className="field"
+              aria-label="새 볼륨 이름"
+              placeholder="예: pgdata"
+              value={renaming.draft}
+              onChange={(e) => setRenaming({ ...renaming, draft: e.target.value })}
+            />
+            {renameError && (
+              <p className="error" role="alert">
+                {renameError}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <button type="button" onClick={() => setRenaming(null)}>
+                취소
+              </button>
+              <button className="primary" type="submit" disabled={!renaming.draft.trim() || renaming.draft.trim() === renaming.v.name}>
+                바꾸기
+              </button>
+            </div>
+          </form>
+        </Dialog>
       )}
 
       {creating !== null && (

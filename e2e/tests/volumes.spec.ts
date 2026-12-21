@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { ALPINE, closeDetail, go, open, sh, sweep } from "./helpers";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(sweep);
+test.afterAll(sweep);
+
+const base = mkdtempSync(join(tmpdir(), "bfe2e-vol-"));
+const files = (vol: string, dir = "/v") => sh(`docker run --rm -v ${vol}:/v ${ALPINE} sh -c 'cd ${dir} && find . -type f | sort'`).split("\n");
+const row = (page, name: string) => page.getByTestId(`volume-${name}`);
+
+test("several files, and a folder with its subfolders, go into a volume and a container", async ({ page }) => {
+  sh(`docker volume create bfe2e-many`);
+  sh(`docker run -d --name bfe2e-many-c ${ALPINE} sleep 1d`);
+  const site = join(base, "site");
+  mkdirSync(join(site, "css", "deep"), { recursive: true });
+  writeFileSync(join(site, "index.html"), "<p>hi</p>");
+  writeFileSync(join(site, "css", "a.css"), "p{}");
+  writeFileSync(join(site, "css", "deep", "b.css"), "b{}");
+  writeFileSync(join(base, "one.txt"), "1");
+  writeFileSync(join(base, "two.txt"), "2");
+
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-many").getByRole("button", { name: "내용 보기" }).click();
+  await expect(page.getByRole("button", { name: "폴더 올리기" })).toBeVisible();
+  await page.getByTestId("upload-input").setInputFiles([join(base, "one.txt"), join(base, "two.txt")]);
+  await expect(page.getByText("올렸습니다: one.txt 외 1개 → / (파일 2개)")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("upload-folder-input").setInputFiles(site);
+  await expect(page.getByText("올렸습니다: site → / (파일 3개)")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("file-site")).toBeVisible();
+  expect(files("bfe2e-many")).toEqual(["./one.txt", "./site/css/a.css", "./site/css/deep/b.css", "./site/index.html", "./two.txt"]);
+  expect(sh(`docker run --rm -v bfe2e-many:/v ${ALPINE} cat /v/site/css/deep/b.css`)).toBe("b{}");
+  await page.keyboard.press("Escape");
+
+  // a container's folder takes them the same way
+  await go(page, "containers");
+  await page.getByRole("button", { name: "bfe2e-many-c", exact: true }).click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await page.getByTestId("file-srv").getByRole("button").first().click();
+  await page.getByTestId("upload-folder-input").setInputFiles(site);
+  await expect(page.getByText("올렸습니다: site → /srv (파일 3개)")).toBeVisible({ timeout: 30_000 });
+  expect(sh(`docker exec bfe2e-many-c cat /srv/site/css/deep/b.css`)).toBe("b{}");
+  await closeDetail(page);
+});
+
+test("a whole volume is saved as one .tar file", async ({ page }) => {
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-many").getByRole("button", { name: "통째로 내 PC에 저장(.tar)" }).click();
+  const note = page.getByText(/bfe2e-many 볼륨을 통째로 저장했습니다: /);
+  await expect(note).toBeVisible({ timeout: 30_000 });
+  const saved = (await note.innerText()).replace(/^.*저장했습니다: /, "").trim();
+  expect(saved).toMatch(/bfe2e-many.*\.tar$/);
+  expect(existsSync(saved)).toBe(true);
+  const list = sh(`tar -tf ${JSON.stringify(saved)}`);
+  expect(list).toContain("site/css/deep/b.css");
+  expect(list).toContain("one.txt");
+  await expect(page.getByTestId("cli")).toContainText("tar -cf - -C /v .");
+});
+
+test("a volume is renamed: its data and the container using it go along", async ({ page }) => {
+  sh(`docker volume create bfe2e-oldname`);
+  sh(`docker run -d --name bfe2e-renuser -v bfe2e-oldname:/data ${ALPINE} sh -c "echo kept > /data/note; sleep 1d"`);
+  await expect.poll(() => sh(`docker exec bfe2e-renuser cat /data/note`, true)).toBe("kept");
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-oldname").getByRole("button", { name: "이름 바꾸기" }).click();
+  const d = page.getByRole("dialog", { name: "볼륨 이름 바꾸기" });
+  await expect(d.getByTestId("rename-users")).toContainText("bfe2e-renuser");
+  await d.getByLabel("새 볼륨 이름").fill("bfe2e-many");
+  await d.getByRole("button", { name: "바꾸기" }).click();
+  await expect(d.getByRole("alert")).toContainText("이미 있습니다");
+  await d.getByLabel("새 볼륨 이름").fill("bfe2e-newname");
+  await d.getByRole("button", { name: "바꾸기" }).click();
+  await expect(page.getByText("볼륨 이름을 bfe2e-oldname → bfe2e-newname(으)로 바꿨습니다.")).toBeVisible({ timeout: 60_000 });
+  await expect(row(page, "bfe2e-newname")).toBeVisible();
+  await expect(row(page, "bfe2e-oldname")).toHaveCount(0);
+  expect(sh(`docker volume ls -q --filter name=bfe2e-oldname`)).toBe("");
+  expect(sh(`docker inspect -f '{{.State.Running}} {{range .Mounts}}{{.Name}}{{end}}' bfe2e-renuser`)).toBe("true bfe2e-newname");
+  expect(sh(`docker exec bfe2e-renuser cat /data/note`)).toBe("kept");
+  expect(sh(`docker ps -a --format '{{.Names}}' --filter name=bfe2e-renuser`)).toBe("bfe2e-renuser");
+});
