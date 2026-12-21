@@ -493,7 +493,29 @@ func (c containers) notRunning(ctx context.Context, id string, err error) error 
 	if ierr != nil || in.State == nil {
 		return err
 	}
-	return stateError(id, in.State, err)
+	return stateError(id, c.settled(ctx, id, in.State), err)
+}
+
+// settled is the state of a container seen stopped, watched for a moment:
+// a restart (docker restart, a cluster's container restarted by hand) stops
+// the container before starting it again, with nothing in between saying it
+// will come back, and a command cut by it was taken for one in a container
+// that stopped. Seen running (or restarting) again within that moment, it
+// is coming back.
+func (c containers) settled(ctx context.Context, id string, st *container.State) *container.State {
+	for i := 0; i < 15 && !st.Running && !st.Restarting && !st.Paused; i++ {
+		select {
+		case <-ctx.Done():
+			return st
+		case <-time.After(200 * time.Millisecond):
+		}
+		in, err := c.cli.ContainerInspect(ctx, id)
+		if err != nil || in.State == nil {
+			return st
+		}
+		st = in.State
+	}
+	return st
 }
 
 // cutShort says whether a command killed with code (128 and up) went with
@@ -508,7 +530,7 @@ func (c containers) cutShort(ctx context.Context, id, started string, code int) 
 			return nil
 		}
 		if !in.State.Running || in.State.Restarting || in.State.Paused || in.State.StartedAt != started {
-			return stateError(id, in.State, fmt.Errorf("the command was ended with code %d as its container stopped", code))
+			return stateError(id, c.settled(ctx, id, in.State), fmt.Errorf("the command was ended with code %d as its container stopped", code))
 		}
 		select {
 		case <-ctx.Done():
