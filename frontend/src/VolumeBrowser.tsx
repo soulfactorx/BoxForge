@@ -23,6 +23,11 @@ interface Preview {
   size: number;
 }
 
+// A file written on Windows ends its lines with "\r\n"; the text box keeps
+// "\n" alone. Shown and edited with "\n", written back as it was.
+const lf = (text: string) => (text.includes("\r") ? text.replace(/\r\n?/g, "\n") : text);
+const asBefore = (text: string, before: string) => (before.includes("\r\n") ? text.replace(/\r?\n/g, "\r\n") : text);
+
 const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
 /**
  * Where a link written as target, in the folder dir, leads: a clean path, or
@@ -266,10 +271,10 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     setSaved("");
     setEdited("");
     setWriting(true);
-    const ok = await run(command, () => call(`${kind}Write`, name, path, open.preview!.text, draft));
+    const ok = await run(command, () => call(`${kind}Write`, name, path, open.preview!.text, asBefore(draft, open.preview!.text)));
     setWriting(false);
     if (ok) {
-      const text = draft;
+      const text = asBefore(draft, open.preview.text);
       setDraft(null);
       setOpen({ path, preview: { ...open.preview, text, size: new TextEncoder().encode(text).length } });
       setEdited(path);
@@ -399,7 +404,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
               <button type="button" onClick={() => setDraft(null)} disabled={writing}>
                 취소
               </button>
-              <button type="button" className="primary" onClick={write} disabled={writing || draft === open.preview?.text}>
+              <button type="button" className="primary" onClick={write} disabled={writing || draft === lf(open.preview?.text ?? "")}>
                 {writing ? "저장하는 중…" : "저장 (Ctrl+S)"}
               </button>
             </div>
@@ -409,7 +414,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             <div className="logs-bar">
               <button type="button" onClick={() => backTo(dir)}>목록으로</button>
               {editable && (
-                <button type="button" onClick={() => setDraft(open.preview!.text)}>
+                <button type="button" onClick={() => setDraft(lf(open.preview!.text))}>
                   고치기
                 </button>
               )}
@@ -428,7 +433,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
             ) : (
               <>
                 {open.preview.text ? (
-                  <TextFile key={open.path} path={open.path} label="파일 내용 (읽기 전용)" testid="file-text" value={open.preview.text} />
+                  <TextFile key={open.path} path={open.path} label="파일 내용 (읽기 전용)" testid="file-text" value={lf(open.preview.text)} />
                 ) : (
                   <p className="muted" data-testid="file-text">
                     빈 파일입니다.

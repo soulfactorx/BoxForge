@@ -25,7 +25,10 @@ export const CodeEditor = forwardRef<
     current?: number;
     testid?: string;
   }
->(function CodeEditor({ value, onChange, className, onScroll, lang = "yaml", marks, current = -1, testid, ...rest }, ref) {
+>(function CodeEditor({ value: given, onChange, className, onScroll, lang = "yaml", marks, current = -1, testid, ...rest }, ref) {
+  // A textarea keeps a line's end as "\n" alone; a "\r" left in the copy
+  // under it would be one more line there, and all below drawn off its place.
+  const value = useMemo(() => (given.includes("\r") ? given.replace(/\r\n?/g, "\n") : given), [given]);
   const under = useRef<HTMLPreElement>(null);
   const over = useRef<HTMLPreElement>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);

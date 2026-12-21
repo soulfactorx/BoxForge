@@ -187,6 +187,51 @@ test("a text file is coloured by its kind; words are found, and replaced while e
   await page.screenshot({ path: "test-results/text-file.png" });
 });
 
+test("a file with Windows line ends: found pieces lie on their line, and it is saved with the same ends", async ({ page }) => {
+  sh(`docker volume create bfe2e-crlf`);
+  sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} sh -c 'printf "# Server\\r\\nserver.port=21610\\r\\nserver.thread.size=20\\r\\npool.size=5\\r\\n" > /v/app.properties'`);
+  expect(sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} sh -c 'tr -cd "\\r" < /v/app.properties | wc -c'`)).toBe("4");
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-crlf").getByRole("button", { name: "내용 보기" }).click();
+  await page.getByTestId("file-app.properties").getByRole("button").first().click();
+  const view = page.getByTestId("file-text");
+  await expect(view.locator(".hljs-attr").first()).toHaveText("server.port");
+  // drawn line for line with the text box: no line of its own for "\r"
+  expect(
+    await view.evaluate((d) => {
+      const t = d.querySelector("textarea")!;
+      return [...d.querySelectorAll("pre.code-under")].every((p) => p.textContent === t.value + "\n\n");
+    }),
+  ).toBe(true);
+  await page.getByLabel("파일 내용 (읽기 전용)").click();
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("찾을 글").fill("size");
+  await expect(page.getByTestId("find-count")).toHaveText("1 / 2");
+  // the first "size" is on the third line (0-based 2)
+  const line = await view.evaluate((d) => {
+    const m = d.querySelector("mark.cur")!.getBoundingClientRect();
+    const p = d.querySelector("pre.code-marks")!;
+    const top = p.getBoundingClientRect().top + parseFloat(getComputedStyle(p).paddingTop) + 1 - p.scrollTop;
+    return Math.round((m.top - top) / parseFloat(getComputedStyle(p).lineHeight));
+  });
+  expect(line).toBe(2);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "고치기" }).click();
+  const box = page.getByLabel("파일 내용", { exact: true });
+  await box.click();
+  await page.keyboard.press("Control+h");
+  await page.getByLabel("찾을 글").fill("20");
+  await page.getByLabel("바꿀 글").fill("40");
+  await page.getByTestId("find-bar").getByRole("button", { name: /모두 바꾸기/ }).click();
+  await page.keyboard.press("Control+s");
+  await expect(page.getByTestId("file-note")).toContainText("고친 내용을 저장했습니다");
+  const saved = sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} cat /v/app.properties`);
+  expect(saved).toBe("# Server\r\nserver.port=21610\r\nserver.thread.size=40\r\npool.size=5"); // the last end trimmed by sh
+  expect(sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} sh -c 'tr -cd "\\r" < /v/app.properties | wc -c'`)).toBe("4");
+});
+
 test("a link shows where it points, and goes there when clicked", async ({ page }) => {
   sh(`docker volume create bfe2e-links`);
   sh(
