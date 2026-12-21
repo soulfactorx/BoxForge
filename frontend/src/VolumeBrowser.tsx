@@ -4,7 +4,7 @@ import { carriesFiles, dropZone, droppedFiles, type Dropped } from "./drops";
 import { ago, bytes, shq } from "./format";
 import { Dialog, Icon, IconButton, Note } from "./ui";
 import Drawer from "./Drawer";
-import { CodeEditor } from "./CodeEditor";
+import TextFile from "./TextFile";
 
 interface Entry {
   name: string;
@@ -22,14 +22,6 @@ interface Preview {
 
 const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
 const kindLabel: Record<string, string> = { dir: "폴더", file: "파일", link: "바로가기", other: "특수 파일" };
-
-/** How a file is coloured while edited, by its name. */
-const langOf = (path: string): "yaml" | "dockerfile" | null => {
-  const leaf = (path.split("/").pop() ?? "").toLowerCase();
-  if (/\.ya?ml$/.test(leaf)) return "yaml";
-  if (leaf === "dockerfile" || leaf.endsWith(".dockerfile") || leaf.startsWith("dockerfile.")) return "dockerfile";
-  return null;
-};
 
 /** Looks inside a volume or a container: folders to walk, files to read, edit, save, delete or put in. */
 interface Props {
@@ -373,11 +365,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
               }
             }}
           >
-            {langOf(open.path) ? (
-              <CodeEditor lang={langOf(open.path)!} className="editor" aria-label="파일 내용" value={draft} onChange={setDraft} autoFocus />
-            ) : (
-              <textarea className="editor" aria-label="파일 내용" wrap="off" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
-            )}
+            <TextFile path={open.path} label="파일 내용" value={draft} onChange={setDraft} autoFocus />
             <p className="muted">
               {kind === "Container"
                 ? "컨테이너 안의 파일을 바로 고칩니다. 볼륨이나 내 PC 폴더에 있는 파일이 아니면, 이 컨테이너를 지우거나 \"설정 바꿔 다시 만들기\"를 하면 고친 내용이 사라집니다. 실행 중인 프로그램은 다시 시작해야 바뀐 내용을 읽는 경우가 많습니다."
@@ -415,9 +403,13 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
               <p className="muted">글자로 된 파일이 아니라 여기서 보여줄 수 없습니다. 내 PC로 저장해서 여세요.</p>
             ) : (
               <>
-                <pre className="log-box" data-testid="file-text">
-                  {open.preview.text || <span className="muted">빈 파일입니다.</span>}
-                </pre>
+                {open.preview.text ? (
+                  <TextFile key={open.path} path={open.path} label="파일 내용 (읽기 전용)" testid="file-text" value={open.preview.text} />
+                ) : (
+                  <p className="muted" data-testid="file-text">
+                    빈 파일입니다.
+                  </p>
+                )}
                 {open.preview.truncated && <p className="muted">파일이 커서 앞부분만 보여줍니다. 전체는 내 PC로 저장해서 보세요.</p>}
               </>
             )}

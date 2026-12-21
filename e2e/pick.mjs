@@ -41,10 +41,10 @@ const rules = {
   english: [/^frontend\/src\/i18n/, /^frontend\/src\/(App|ui)\.tsx$/],
   gaps: [/^frontend\/src\/(VolumeBrowser|Volumes|RunDialog|Detail|Alerts|Home|Settings|Containers)\.tsx$/, /^frontend\/src\/format\.ts$/, /^internal\/app\/(app|edit|browse|lookinside|images|strictca|enginecfg)[^/]*\.go$/],
   issue: [/^frontend\/src\/IssueReport\.tsx$/, /^frontend\/src\/(issue|shot)\.ts$/, /^internal\/app\/issue[^/]*\.go$/],
-  kube: [/^frontend\/src\/(Kubernetes|KubeExtras|ComposeKube|ProjectCheck)\.tsx$/, /^internal\/app\/(kube|forward)[^/]*\.go$/],
+  kube: [/^frontend\/src\/(Kubernetes|KubeExtras|ComposeKube|ProjectCheck|CodeEditor)\.tsx$/, /^internal\/app\/(kube|forward)[^/]*\.go$/],
   layout: [/^frontend\/src\/(App|ui|Home|Palette|Topology|brand|PathPicker)\.tsx$/, /^frontend\/src\/style\.css$/],
   server: [/^cmd\/boxforge-server\//, /^internal\/webserver\//, /^frontend\/src\/Login\.tsx$/],
-  volumes: [/^frontend\/src\/drops\.ts$/, /^frontend\/src\/(VolumeBrowser|Volumes)\.tsx$/, /^internal\/app\/(upload|volume)[^/]*\.go$/],
+  volumes: [/^frontend\/src\/(drops|syntax)\.ts$/, /^frontend\/src\/(VolumeBrowser|Volumes|TextFile|CodeEditor)\.tsx$/, /^internal\/app\/(upload|volume)[^/]*\.go$/],
   wsl: [/^frontend\/src\/(WSLDisks|SetupWizard|EngineDialog|EngineResources)\.tsx$/, /^internal\/(provision|engines|extterm)\//],
 };
 

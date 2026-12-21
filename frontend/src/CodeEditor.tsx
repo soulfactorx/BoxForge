@@ -1,4 +1,11 @@
-import { forwardRef, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useLayoutEffect, useMemo, useRef, type ReactNode, type TextareaHTMLAttributes } from "react";
+import { highlightHtml, hljsHas } from "./syntax";
+
+/** A found piece of the text: where it starts and ends. */
+export type Mark = [number, number];
+
+// Past this, colouring each key stroke would be felt: the text stays plain.
+const colourLimit = 300 << 10;
 
 /**
  * A text box for YAML (Compose files, Kubernetes objects) or a Dockerfile
@@ -8,29 +15,94 @@ import { forwardRef, useMemo, useRef, type ReactNode, type TextareaHTMLAttribute
  */
 export const CodeEditor = forwardRef<
   HTMLTextAreaElement,
-  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & { value: string; onChange: (text: string) => void; lang?: "yaml" | "dockerfile" | "ignore" }
->(function CodeEditor({ value, onChange, className, onScroll, lang = "yaml", ...rest }, ref) {
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange"> & {
+    value: string;
+    onChange: (text: string) => void;
+    /** yaml, dockerfile, ignore, a language of syntax.ts, or "" for plain text. */
+    lang?: string;
+    /** Pieces found by a search, the current one apart. */
+    marks?: Mark[];
+    current?: number;
+    testid?: string;
+  }
+>(function CodeEditor({ value, onChange, className, onScroll, lang = "yaml", marks, current = -1, testid, ...rest }, ref) {
   const under = useRef<HTMLPreElement>(null);
-  const coloured = useMemo(() => (lang === "dockerfile" ? highlightDockerfile(value) : lang === "ignore" ? highlightIgnore(value) : highlightYaml(value)), [value, lang]);
+  const over = useRef<HTMLPreElement>(null);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const coloured = useMemo((): { nodes?: ReactNode; html?: string } => {
+    if (value.length > colourLimit) return { nodes: value };
+    if (lang === "dockerfile") return { nodes: highlightDockerfile(value) };
+    if (lang === "ignore") return { nodes: highlightIgnore(value) };
+    if (lang === "yaml") return { nodes: highlightYaml(value) };
+    if (hljsHas(lang)) {
+      try {
+        return { html: highlightHtml(value, lang) };
+      } catch {
+        return { nodes: value };
+      }
+    }
+    return { nodes: value };
+  }, [value, lang]);
+  // The found pieces, drawn as clear text with a background, between the
+  // colours and the textarea.
+  const found = useMemo(() => {
+    if (!marks || marks.length === 0) return null;
+    const out: ReactNode[] = [];
+    let at = 0;
+    marks.forEach(([s, e], i) => {
+      out.push(value.slice(at, s));
+      out.push(
+        <mark key={i} className={i === current ? "cur" : undefined}>
+          {value.slice(s, e)}
+        </mark>,
+      );
+      at = e;
+    });
+    out.push(value.slice(at));
+    return out;
+  }, [marks, current, value]);
+  // Drawn anew, the found pieces start where the text is scrolled to.
+  useLayoutEffect(() => {
+    if (over.current && box.current) {
+      over.current.scrollTop = box.current.scrollTop;
+      over.current.scrollLeft = box.current.scrollLeft;
+    }
+  }, [found]);
   return (
-    <div className="code-edit">
+    <div className="code-edit" data-testid={testid}>
       {/* Its own class only: the textarea's (a dialog's, a list's) may lay it out otherwise. */}
-      <pre className="code-under" ref={under} aria-hidden="true">
-        {coloured}
-        {"\n\n"}
-      </pre>
+      {coloured.html !== undefined ? (
+        <pre className="code-under hljs-text" ref={under} aria-hidden="true" dangerouslySetInnerHTML={{ __html: coloured.html + "\n\n" }} />
+      ) : (
+        <pre className="code-under" ref={under} aria-hidden="true">
+          {coloured.nodes}
+          {"\n\n"}
+        </pre>
+      )}
+      {found && (
+        <pre className="code-under code-marks" ref={over} aria-hidden="true">
+          {found}
+          {"\n\n"}
+        </pre>
+      )}
       <textarea
         {...rest}
-        ref={ref}
+        ref={(el) => {
+          box.current = el;
+          if (typeof ref === "function") ref(el);
+          else if (ref) ref.current = el;
+        }}
         className={className}
         wrap="off"
         spellCheck={false}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onScroll={(e) => {
-          if (under.current) {
-            under.current.scrollTop = e.currentTarget.scrollTop;
-            under.current.scrollLeft = e.currentTarget.scrollLeft;
+          for (const p of [under.current, over.current]) {
+            if (p) {
+              p.scrollTop = e.currentTarget.scrollTop;
+              p.scrollLeft = e.currentTarget.scrollLeft;
+            }
           }
           onScroll?.(e);
         }}

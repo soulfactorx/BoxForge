@@ -110,3 +110,67 @@ test("files dragged onto a volume's files go into the folder shown; the note it 
   await note.getByRole("button", { name: "닫기" }).click();
   await expect(note).toHaveCount(0);
 });
+
+test("a text file is coloured by its kind; words are found, and replaced while editing", async ({ page }) => {
+  sh(`docker volume create bfe2e-text`);
+  const py = ["import os", "", "def hello(name):", '    print("hi", name)  # greet', "    return 42", "", 'print("done")', ""].join("\n");
+  sh(`docker run --rm -i -v bfe2e-text:/v ${ALPINE} sh -c 'cat > /v/app.py' <<'PYEOF'\n${py}PYEOF`);
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-text").getByRole("button", { name: "내용 보기" }).click();
+  await page.getByTestId("file-app.py").getByRole("button").first().click();
+  const view = page.getByTestId("file-text");
+  await expect(view.locator(".hljs-keyword", { hasText: "def" })).toBeVisible();
+  await expect(view.locator(".hljs-string").first()).toHaveText('"hi"');
+  await expect(view.locator(".hljs-comment")).toHaveText("# greet");
+  await expect(page.getByLabel("문법 색")).toHaveValue("auto");
+  await expect(page.getByLabel("문법 색").locator("option").first()).toHaveText("자동: Python");
+  // the colours lie under the text, line for line
+  const lay = () =>
+    view.evaluate((d) => {
+      const t = d.querySelector("textarea")!;
+      const p = d.querySelector("pre.code-under")!;
+      return { same: p.textContent === t.value + "\n\n", tall: Math.abs(p.scrollHeight - t.scrollHeight) < 45 };
+    });
+  expect(await lay()).toEqual({ same: true, tall: true });
+
+  // found while only read
+  await page.getByLabel("파일 내용 (읽기 전용)").click();
+  await page.keyboard.press("Control+f");
+  const find = page.getByLabel("찾을 글");
+  await expect(find).toBeFocused();
+  await find.fill("print");
+  await expect(page.getByTestId("find-count")).toHaveText("1 / 2");
+  await expect(view.locator("mark")).toHaveCount(2);
+  await find.press("Enter");
+  await expect(page.getByTestId("find-count")).toHaveText("2 / 2");
+  await expect(view.locator("mark.cur")).toHaveText("print");
+  await find.fill("PRINT");
+  await expect(page.getByTestId("find-count")).toHaveText("1 / 2");
+  await page.getByRole("checkbox", { name: "대소문자 구분" }).check();
+  await expect(page.getByTestId("find-count")).toHaveText("없음");
+  await expect(page.getByTestId("find-bar").getByRole("button", { name: /바꾸기/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "바꾸기 (Ctrl+H)" })).toHaveCount(0);
+
+  // replaced while editing, one and then all; a pattern's $1 used
+  await page.getByRole("button", { name: "고치기" }).click();
+  const box = page.getByLabel("파일 내용", { exact: true });
+  await box.click();
+  await page.keyboard.press("Control+h");
+  await page.getByLabel("찾을 글").fill("print");
+  await page.getByLabel("바꿀 글").fill("log");
+  await page.getByTestId("find-bar").getByRole("button", { name: "바꾸기", exact: true }).click();
+  await expect(box).toHaveValue(/log\("hi", name\)[\s\S]*print\("done"\)/);
+  await page.getByRole("checkbox", { name: "정규식" }).check();
+  await page.getByLabel("찾을 글").fill("return (\\d+)");
+  await page.getByLabel("바꿀 글").fill("return [$1]");
+  await page.getByTestId("find-bar").getByRole("button", { name: /모두 바꾸기/ }).click();
+  await expect(box).toHaveValue(/return \[42\]/);
+  await page.keyboard.press("Control+s");
+  await expect(page.getByTestId("file-note")).toContainText("고친 내용을 저장했습니다");
+  const saved = sh(`docker run --rm -v bfe2e-text:/v ${ALPINE} cat /v/app.py`);
+  expect(saved).toContain('log("hi", name)');
+  expect(saved).toContain('print("done")');
+  expect(saved).toContain("return [42]");
+  await page.screenshot({ path: "test-results/text-file.png" });
+});
