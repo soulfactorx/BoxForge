@@ -123,6 +123,8 @@ test("a text file is coloured by its kind; words are found, and replaced while e
   await expect(view.locator(".hljs-keyword", { hasText: "def" })).toBeVisible();
   await expect(view.locator(".hljs-string").first()).toHaveText('"hi"');
   await expect(view.locator(".hljs-comment")).toHaveText("# greet");
+  // upright like the text over it: an italic comment may take a wider font and push the caret off
+  expect(await view.locator(".hljs-comment").evaluate((e) => getComputedStyle(e).fontStyle)).toBe("normal");
   await expect(page.getByLabel("문법 색")).toHaveValue("auto");
   await expect(page.getByLabel("문법 색").locator("option").first()).toHaveText("자동: Python");
   // the colours lie under the text, line for line

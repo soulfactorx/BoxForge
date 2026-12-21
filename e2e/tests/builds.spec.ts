@@ -46,6 +46,7 @@ test("a first build, step by step: a folder, a Dockerfile made for it, a name, t
   await expect(under.locator(".d-ins", { hasText: /^FROM$/ }).first()).toBeVisible();
   await expect(under.locator(".d-ins", { hasText: /^COPY$/ }).first()).toBeVisible();
   await expect(under.locator(".y-com").first()).toContainText("#");
+  expect(await under.locator(".y-com").first().evaluate((e) => getComputedStyle(e).fontStyle)).toBe("normal");
   await expect(under.locator(".y-str", { hasText: '"app.jar"' }).first()).toBeAttached();
   // Its size is dragged by its lower right corner; the editor takes the room.
   const before = (await dlg.boundingBox())!;
