@@ -2656,5 +2656,11 @@
  "데이터를 새 볼륨으로 옮기는 중": "Moving the data to the new volume",
  "이 볼륨을 쓰는 컨테이너를 멈추는 중": "Stopping the containers that use this volume",
  "지금 볼륨을 지우는 중": "Removing the old volume",
- "컨테이너를 새 볼륨으로 다시 만드는 중": "Recreating the containers on the new volume"
+ "컨테이너를 새 볼륨으로 다시 만드는 중": "Recreating the containers on the new volume",
+ "(바로가기 → {0})": "(link → {0})",
+ "{0} 파일 열기": "Open the file {0}",
+ "{0} 폴더로 가기": "Go to the folder {0}",
+ "가리키는 것이 없습니다(깨진 바로가기)": "Points to nothing (broken link)",
+ "이 볼륨 밖을 가리켜 따라갈 수 없습니다": "Points outside this volume, so it can't be followed",
+ "이 볼륨을 쓰는 컨테이너 안의 경로라 여기서는 따라갈 수 없습니다": "A path inside the containers that use this volume: it can't be followed from here"
 }

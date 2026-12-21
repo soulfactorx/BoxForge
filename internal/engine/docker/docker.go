@@ -1312,6 +1312,10 @@ for f in * .[!.]* ..?*; do
   [ -e "$f" ] || [ -L "$f" ] || continue
   stat -c '%F/%s/%Y' -- "$f" || exit 3
   printf '%s\000' "$f"
+  if [ -L "./$f" ]; then
+    if [ -d "./$f" ]; then k=dir; elif [ -e "./$f" ]; then k=file; else k=none; fi
+    printf '>%s\n%s\000' "$k" "$(readlink "./$f")"
+  fi
 done`
 
 // inVolume turns a path the UI sent into the helper's path for it, never
@@ -1576,6 +1580,13 @@ func parseListing(text string) ([]engine.FileEntry, bool) {
 		if !ok {
 			continue
 		}
+		// ">dir\n../data": where the link just before points, and what is there.
+		if kind, ok := strings.CutPrefix(head, ">"); ok {
+			if n := len(entries); n > 0 && entries[n-1].Kind == "link" {
+				entries[n-1].Target, entries[n-1].TargetKind = fname, kind
+			}
+			continue
+		}
 		// "regular file/123/1700000000": the kind may hold spaces, never a slash.
 		parts := strings.Split(head, "/")
 		if len(parts) != 3 {
@@ -1642,7 +1653,7 @@ func listArchive(ctx context.Context, cli *client.Client, id, dir string) ([]eng
 		case tar.TypeSymlink:
 			kind = "link"
 		}
-		entries = append(entries, engine.FileEntry{Name: parts[1], Kind: kind, Size: h.Size, Modified: h.ModTime.Unix()})
+		entries = append(entries, engine.FileEntry{Name: parts[1], Kind: kind, Size: h.Size, Modified: h.ModTime.Unix(), Target: h.Linkname})
 	}
 	sortEntries(entries)
 	return entries, nil

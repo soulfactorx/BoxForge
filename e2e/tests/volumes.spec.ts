@@ -186,3 +186,37 @@ test("a text file is coloured by its kind; words are found, and replaced while e
   expect(saved).toContain("return [42]");
   await page.screenshot({ path: "test-results/text-file.png" });
 });
+
+test("a link shows where it points, and goes there when clicked", async ({ page }) => {
+  sh(`docker volume create bfe2e-links`);
+  sh(
+    `docker run --rm -v bfe2e-links:/v ${ALPINE} sh -c 'mkdir -p /v/data/sub && echo linked > /v/data/a.txt && cd /v && ln -s data cur && ln -s data/a.txt note && ln -s /etc abs && ln -s nope broken && ln -s ../../x up'`,
+  );
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-links").getByRole("button", { name: "내용 보기" }).click();
+  const link = (n: string) => page.getByTestId(`file-${n}`);
+  await expect(link("cur").getByTestId("link-target")).toHaveText("(바로가기 → data)");
+  await expect(link("abs").getByTestId("link-target")).toContainText("컨테이너 안의 경로");
+  await expect(link("broken").getByTestId("link-target")).toContainText("가리키는 것이 없습니다");
+  await expect(link("up").getByTestId("link-target")).toContainText("볼륨 밖");
+  for (const n of ["abs", "broken", "up"]) await expect(link(n).getByRole("button", { name: n })).toHaveCount(0);
+  // a link to a file opens it, one to a folder goes into it
+  await link("note").getByRole("button", { name: "note" }).click();
+  await expect(page.getByTestId("file-text")).toContainText("linked");
+  await page.getByRole("navigation", { name: "현재 위치" }).getByRole("button", { name: "bfe2e-links" }).click();
+  await link("cur").getByRole("button", { name: "cur" }).click();
+  await expect(page.getByTestId("file-sub")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "현재 위치" })).toContainText("data");
+  await closeDetail(page);
+
+  // in a container, a path from / is followed
+  sh(`docker run -d --name bfe2e-linker ${ALPINE} sh -c 'ln -s /etc/apk /apklink; sleep 1d'`);
+  await expect.poll(() => sh(`docker exec bfe2e-linker readlink /apklink`, true)).toBe("/etc/apk");
+  await go(page, "containers");
+  await page.locator("tr", { hasText: "bfe2e-linker" }).getByRole("button", { name: "bfe2e-linker" }).first().click();
+  await page.getByRole("tab", { name: "파일" }).click();
+  await expect(link("apklink").getByTestId("link-target")).toHaveText("(바로가기 → /etc/apk)");
+  await link("apklink").getByRole("button", { name: "apklink" }).click();
+  await expect(page.getByTestId("file-repositories")).toBeVisible();
+});

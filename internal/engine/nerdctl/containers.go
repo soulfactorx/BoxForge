@@ -640,7 +640,7 @@ func (s containers) filesExported(ctx context.Context, id, dir string) ([]engine
 		case tar.TypeSymlink:
 			kind = "link"
 		}
-		entries = append(entries, engine.FileEntry{Name: rel, Kind: kind, Size: h.Size, Modified: h.ModTime.Unix()})
+		entries = append(entries, engine.FileEntry{Name: rel, Kind: kind, Size: h.Size, Modified: h.ModTime.Unix(), Target: h.Linkname})
 		return nil
 	})
 	if err != nil {

@@ -351,6 +351,7 @@ select.field { background: var(--panel); border: 1px solid var(--line); border-r
 .crumbs button.link { padding: 0; }
 .file-name { display: flex; align-items: center; gap: 8px; }
 .file-name .icon { color: var(--muted); }
+.link-target { overflow-wrap: anywhere; }
 .grid.files td { padding: 5px 10px; }
 .file-view { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; }
 .spacer { flex: 1; }

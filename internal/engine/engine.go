@@ -416,6 +416,10 @@ type FileEntry struct {
 	Kind     string `json:"kind"` // dir, file, link, other
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"`
+	// For a link: where it points as written in it, and what is there
+	// (dir, file, none; "" when not known).
+	Target     string `json:"target,omitempty"`
+	TargetKind string `json:"targetKind,omitempty"`
 }
 
 // NetworkService is the network part of a Runtime.

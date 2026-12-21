@@ -11,6 +11,9 @@ interface Entry {
   kind: "dir" | "file" | "link" | "other";
   size: number;
   modified: number;
+  /** A link's: where it points, as written in it, and what is there (dir, file, none; unset when not known). */
+  target?: string;
+  targetKind?: "dir" | "file" | "none";
 }
 
 interface Preview {
@@ -21,6 +24,27 @@ interface Preview {
 }
 
 const join = (dir: string, name: string) => (dir === "/" ? "/" + name : dir + "/" + name);
+/**
+ * Where a link written as target, in the folder dir, leads: a clean path, or
+ * null when that is not inside what is looked into. In a volume, a path from
+ * / is where the containers that use it see it, not a place in the volume.
+ */
+function linkPath(dir: string, target: string, volume: boolean): string | null {
+  if (target.startsWith("/") && volume) return null;
+  const out: string[] = [];
+  for (const part of (target.startsWith("/") ? target : dir + "/" + target).split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (out.length === 0) {
+        if (volume) return null;
+        continue; // above / is / again
+      }
+      out.pop();
+    } else out.push(part);
+  }
+  return "/" + out.join("/");
+}
+
 const kindLabel: Record<string, string> = { dir: "폴더", file: "파일", link: "바로가기", other: "특수 파일" };
 
 /** Looks inside a volume or a container: folders to walk, files to read, edit, save, delete or put in. */
@@ -434,7 +458,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
                   <tr key={e.name} data-testid={`file-${e.name}`}>
                     <td>
                       <span className="file-name" title={kindLabel[e.kind]}>
-                        <Icon name={e.kind === "dir" ? "folder" : "file"} />
+                        <Icon name={e.kind === "dir" || (e.targetKind === "dir" && !(kind === "Volume" && e.target?.startsWith("/"))) ? "folder" : "file"} />
                         {e.kind === "dir" ? (
                           <button className="link name" onClick={() => setDir(join(dir, e.name))}>
                             {e.name}
@@ -443,6 +467,8 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
                           <button className="link name" onClick={() => show(join(dir, e.name))}>
                             {e.name}
                           </button>
+                        ) : e.kind === "link" && e.target ? (
+                          <LinkName e={e} dir={dir} volume={kind === "Volume"} onDir={setDir} onFile={show} />
                         ) : (
                           <span>
                             {e.name} <span className="muted">({kindLabel[e.kind]})</span>
@@ -504,5 +530,39 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     <Drawer testid="volume-browser" title={`${label} 볼륨의 내용`} onClose={() => onClose?.()}>
       <div className="drawer-body">{body}</div>
     </Drawer>
+  );
+}
+
+/** A link: its name, where it points, and, when that can be gone to, a button that goes. */
+function LinkName({ e, dir, volume, onDir, onFile }: { e: Entry; dir: string; volume: boolean; onDir: (p: string) => void; onFile: (p: string) => void }) {
+  const to = linkPath(dir, e.target!, volume);
+  const why =
+    to === null
+      ? volume && e.target!.startsWith("/")
+        ? "이 볼륨을 쓰는 컨테이너 안의 경로라 여기서는 따라갈 수 없습니다"
+        : "이 볼륨 밖을 가리켜 따라갈 수 없습니다"
+      : e.targetKind === "none"
+        ? "가리키는 것이 없습니다(깨진 바로가기)"
+        : "";
+  const go = () => (e.targetKind === "file" ? onFile(to!) : onDir(to!));
+  return (
+    <span className="link-entry">
+      {why ? (
+        <span>{e.name}</span>
+      ) : (
+        <button className="link name" onClick={go} title={e.targetKind === "file" ? `${to} 파일 열기` : `${to} 폴더로 가기`}>
+          {e.name}
+        </button>
+      )}{" "}
+      <span className="muted link-target" data-testid="link-target" title={why || undefined}>
+        {`(바로가기 → ${e.target})`}
+        {why && (
+          <>
+            {" · "}
+            <span>{why}</span>
+          </>
+        )}
+      </span>
+    </span>
   );
 }
