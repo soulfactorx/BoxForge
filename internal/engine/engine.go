@@ -384,9 +384,31 @@ type VolumeService interface {
 	Put(ctx context.Context, name, dir string, tar io.Reader) error
 	// Delete removes the file or folder (with all in it) at path.
 	Delete(ctx context.Context, name, path string) error
+	// Owner tells whose the volume is: its top folder, and what lies in it.
+	Owner(ctx context.Context, name string) (VolumeOwner, error)
+	// SetOwner gives the volume's top folder to a user and group; with all,
+	// everything in it too.
+	SetOwner(ctx context.Context, name string, uid, gid int, all bool) error
 	// Restore fills the volume, made if need be, from what Archive(name,
 	// "/") gave on another engine.
 	Restore(ctx context.Context, name string, tar io.Reader) error
+}
+
+// VolumeOwner is whose a volume is. Kept as numbers, which each container
+// gives names of its own.
+type VolumeOwner struct {
+	UID int `json:"uid"`
+	GID int `json:"gid"`
+	// Inside are the owners of what lies right in the top folder, the most
+	// frequent first; empty for an empty volume.
+	Inside []OwnerCount `json:"inside"`
+}
+
+// OwnerCount is how many files and folders one owner has.
+type OwnerCount struct {
+	UID   int `json:"uid"`
+	GID   int `json:"gid"`
+	Count int `json:"count"`
 }
 
 // HostNameGiver is what a ContainerService can tell: whether its engine

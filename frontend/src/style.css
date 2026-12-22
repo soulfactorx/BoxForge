@@ -1809,3 +1809,10 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
   :root:not([data-theme="light"]) .hljs-text :is(.hljs-title, .hljs-type, .hljs-class) { color: #f28bb0; }
   :root:not([data-theme="light"]) .hljs-text .hljs-deletion { color: #f87171; }
 }
+
+/* A volume's owner */
+.owner-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.owner-row label { display: grid; gap: 4px; font-size: 13px; }
+.owner-row input { width: 100%; min-width: 0; }
+.owner-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }
+.owner-picks button { white-space: normal; overflow-wrap: anywhere; height: auto; }

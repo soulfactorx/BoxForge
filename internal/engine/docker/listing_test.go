@@ -15,3 +15,18 @@ func TestParseListingLinks(t *testing.T) {
 		}
 	}
 }
+
+func TestParseOwner(t *testing.T) {
+	o, ok := ParseOwner("999:998\n0:0\n999:998\n999:998\n")
+	if !ok || o.UID != 999 || o.GID != 998 || len(o.Inside) != 2 || o.Inside[0].UID != 999 || o.Inside[0].Count != 2 || o.Inside[1].Count != 1 {
+		t.Fatalf("%+v %v", o, ok)
+	}
+	if o, ok := ParseOwner("0:0\n"); !ok || len(o.Inside) != 0 {
+		t.Fatalf("empty volume: %+v %v", o, ok)
+	}
+	for _, bad := range []string{"", "x"} {
+		if _, ok := ParseOwner(bad); ok {
+			t.Errorf("%q taken as an owner", bad)
+		}
+	}
+}

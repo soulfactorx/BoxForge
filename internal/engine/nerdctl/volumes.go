@@ -196,6 +196,31 @@ func (s volumes) Delete(ctx context.Context, name, p string) error {
 	return err
 }
 
+func (s volumes) Owner(ctx context.Context, name string) (engine.VolumeOwner, error) {
+	args, err := s.helper(ctx, name, ":ro")
+	if err != nil {
+		return engine.VolumeOwner{}, err
+	}
+	b, err := s.r.out(ctx, append(args, "/bin/sh", "-c", docker.OwnerScript, "sh", mount)...)
+	if err != nil {
+		return engine.VolumeOwner{}, err
+	}
+	o, ok := docker.ParseOwner(string(b))
+	if !ok {
+		return o, errors.New("the volume's owner could not be read")
+	}
+	return o, nil
+}
+
+func (s volumes) SetOwner(ctx context.Context, name string, uid, gid int, all bool) error {
+	args, err := s.helper(ctx, name, "")
+	if err != nil {
+		return err
+	}
+	_, err = s.r.out(ctx, append(args, docker.OwnerCommand(mount, uid, gid, all)...)...)
+	return err
+}
+
 // Restore unpacks at the top of a helper: the archive's first name is the
 // mount point itself.
 //

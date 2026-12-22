@@ -696,6 +696,12 @@ func (v volumes) Put(context.Context, string, string, io.Reader) error { return 
 
 func (v volumes) Delete(context.Context, string, string) error { return nil }
 
+func (v volumes) Owner(context.Context, string) (engine.VolumeOwner, error) {
+	return engine.VolumeOwner{Inside: []engine.OwnerCount{{Count: 2}}}, nil
+}
+
+func (v volumes) SetOwner(context.Context, string, int, int, bool) error { return nil }
+
 func (v volumes) Restore(ctx context.Context, name string, r io.Reader) error {
 	_, _ = io.Copy(io.Discard, r)
 	return v.Create(ctx, name)

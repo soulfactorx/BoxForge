@@ -39,7 +39,7 @@ const rules = {
   composefrom: [/^frontend\/src\/(ComposeFrom|ComposeProject|ComposeGui|Containers)\.tsx$/, /^internal\/app\/compose_from[^/]*\.go$/],
   dockercli: [/^frontend\/src\/DockerCLI\.tsx$/, /^internal\/dockercli\//, /^internal\/app\/dockerpipe[^/]*\.go$/],
   english: [/^frontend\/src\/i18n/, /^frontend\/src\/(App|ui)\.tsx$/],
-  gaps: [/^frontend\/src\/(VolumeBrowser|Volumes|RunDialog|Detail|Alerts|Home|Settings|Containers)\.tsx$/, /^frontend\/src\/format\.ts$/, /^internal\/app\/(app|edit|browse|lookinside|images|strictca|enginecfg)[^/]*\.go$/],
+  gaps: [/^frontend\/src\/(VolumeBrowser|VolumeOwner|Volumes|RunDialog|Detail|Alerts|Home|Settings|Containers)\.tsx$/, /^frontend\/src\/format\.ts$/, /^internal\/app\/(app|edit|browse|lookinside|images|strictca|enginecfg)[^/]*\.go$/],
   issue: [/^frontend\/src\/IssueReport\.tsx$/, /^frontend\/src\/(issue|shot)\.ts$/, /^internal\/app\/issue[^/]*\.go$/],
   kube: [/^frontend\/src\/(Kubernetes|KubeExtras|ComposeKube|ProjectCheck|CodeEditor)\.tsx$/, /^internal\/app\/(kube|forward)[^/]*\.go$/],
   layout: [/^frontend\/src\/(App|ui|Home|Palette|Topology|brand|PathPicker)\.tsx$/, /^frontend\/src\/style\.css$/],

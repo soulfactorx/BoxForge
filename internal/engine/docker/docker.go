@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1407,7 +1408,12 @@ func (v volumes) Put(ctx context.Context, name, dir string, tar io.Reader) error
 
 // Chown gives a folder of the engine's machine, and all in it, to a user.
 func (v volumes) Chown(ctx context.Context, p string, uid, gid int) error {
-	id, remove, err := v.helperMode(ctx, p, []string{"chown", "-R", fmt.Sprintf("%d:%d", uid, gid), helperMount}, "")
+	return v.runOnce(ctx, p, "chown", "-R", fmt.Sprintf("%d:%d", uid, gid), helperMount)
+}
+
+// runOnce runs a command that writes in a helper on the volume, to its end.
+func (v volumes) runOnce(ctx context.Context, name string, cmd ...string) error {
+	id, remove, err := v.helperMode(ctx, name, cmd, "")
 	if err != nil {
 		return err
 	}
@@ -1419,7 +1425,7 @@ func (v volumes) Chown(ctx context.Context, p string, uid, gid int) error {
 	select {
 	case w := <-waited:
 		if w.StatusCode != 0 {
-			return fmt.Errorf("chown ended with %d", w.StatusCode)
+			return fmt.Errorf("%s ended with %d", cmd[0], w.StatusCode)
 		}
 		return nil
 	case err := <-failed:
@@ -1434,26 +1440,70 @@ func (v volumes) Delete(ctx context.Context, name, p string) error {
 	if at == helperMount {
 		return errors.New("the volume's top folder can't be deleted: delete the volume instead")
 	}
-	id, remove, err := v.helperMode(ctx, name, []string{"rm", "-rf", "--", at}, "")
+	return v.runOnce(ctx, name, "rm", "-rf", "--", at)
+}
+
+// OwnerScript prints "uid:gid" of the directory $1, then of each name in it.
+const OwnerScript = `cd "$1" || exit 2
+stat -c '%u:%g' . || exit 3
+for f in * .[!.]* ..?*; do
+  [ -e "$f" ] || [ -L "$f" ] || continue
+  stat -c '%u:%g' "./$f" || exit 3
+done`
+
+// ParseOwner reads what OwnerScript printed.
+func ParseOwner(text string) (engine.VolumeOwner, bool) {
+	o := engine.VolumeOwner{Inside: []engine.OwnerCount{}}
+	at := map[[2]int]int{}
+	lines := strings.Fields(text)
+	for n, line := range lines {
+		u, g, ok := strings.Cut(line, ":")
+		uid, err1 := strconv.Atoi(u)
+		gid, err2 := strconv.Atoi(g)
+		if !ok || err1 != nil || err2 != nil {
+			return o, false
+		}
+		if n == 0 {
+			o.UID, o.GID = uid, gid
+			continue
+		}
+		key := [2]int{uid, gid}
+		if _, seen := at[key]; !seen {
+			at[key] = len(o.Inside)
+			o.Inside = append(o.Inside, engine.OwnerCount{UID: uid, GID: gid})
+		}
+		o.Inside[at[key]].Count++
+	}
+	slices.SortStableFunc(o.Inside, func(a, b engine.OwnerCount) int { return b.Count - a.Count })
+	return o, len(lines) > 0
+}
+
+func (v volumes) Owner(ctx context.Context, name string) (engine.VolumeOwner, error) {
+	id, remove, err := v.helper(ctx, name, []string{"/bin/sh", "-c", OwnerScript, "sh", helperMount})
 	if err != nil {
-		return err
+		return engine.VolumeOwner{}, err
 	}
 	defer remove()
-	waited, failed := v.cli.ContainerWait(ctx, id, container.WaitConditionNextExit)
-	if err := v.cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
-		return err
-	}
-	select {
-	case w := <-waited:
-		if w.StatusCode != 0 {
-			return fmt.Errorf("rm ended with %d", w.StatusCode)
+	if text, ok := v.outputOf(ctx, id); ok {
+		if o, ok := ParseOwner(text); ok {
+			return o, nil
 		}
-		return nil
-	case err := <-failed:
-		return err
-	case <-ctx.Done():
-		return ctx.Err()
 	}
+	return engine.VolumeOwner{}, errors.New("the volume's owner could not be read: pull busybox and try again")
+}
+
+// SetOwner changes links themselves (-h), never what they point to.
+func (v volumes) SetOwner(ctx context.Context, name string, uid, gid int, all bool) error {
+	return v.runOnce(ctx, name, OwnerCommand(helperMount, uid, gid, all)...)
+}
+
+// OwnerCommand is the command that gives dir to a user and group.
+func OwnerCommand(dir string, uid, gid int, all bool) []string {
+	cmd := []string{"chown", "-h"}
+	if all {
+		cmd = append(cmd, "-R")
+	}
+	return append(cmd, fmt.Sprintf("%d:%d", uid, gid), dir)
 }
 
 // canUntar reports whether the running helper has a tar to unpack with.
@@ -1547,28 +1597,37 @@ func (v volumes) filesWith(ctx context.Context, img, name, p string) ([]engine.F
 }
 
 func (v volumes) listByScript(ctx context.Context, id string) ([]engine.FileEntry, bool) {
-	if err := v.cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+	text, ok := v.outputOf(ctx, id)
+	if !ok {
 		return nil, false
+	}
+	return parseListing(text)
+}
+
+// outputOf starts a helper and gives what it printed; false when it failed.
+func (v volumes) outputOf(ctx context.Context, id string) (string, bool) {
+	if err := v.cli.ContainerStart(ctx, id, container.StartOptions{}); err != nil {
+		return "", false
 	}
 	statusCh, errCh := v.cli.ContainerWait(ctx, id, container.WaitConditionNotRunning)
 	select {
 	case st := <-statusCh:
 		if st.StatusCode != 0 {
-			return nil, false
+			return "", false
 		}
 	case <-errCh:
-		return nil, false
+		return "", false
 	}
 	rc, err := v.cli.ContainerLogs(ctx, id, container.LogsOptions{ShowStdout: true})
 	if err != nil {
-		return nil, false
+		return "", false
 	}
 	defer rc.Close()
 	var stdout bytes.Buffer
 	if _, err := stdcopy.StdCopy(&stdout, io.Discard, rc); err != nil {
-		return nil, false
+		return "", false
 	}
-	return parseListing(stdout.String())
+	return stdout.String(), true
 }
 
 // parseListing reads what listScript printed.

@@ -274,6 +274,40 @@ test("in the text box each letter lies on its coloured copy, to the end of a lon
   }
 });
 
+test("a volume's owner is shown and changed, with all in it or the top folder alone", async ({ page }) => {
+  sh(`docker volume create bfe2e-own`);
+  sh(`docker run --rm -v bfe2e-own:/v ${ALPINE} sh -c 'mkdir /v/d && echo a > /v/d/a && echo b > /v/b && chown 5:6 /v/b && ln -s /etc/passwd /v/l'`);
+  sh(`docker run -d --name bfe2e-owner --user 1234:2345 -v bfe2e-own:/data ${ALPINE} sleep 1d`);
+  const owners = () => sh(`docker run --rm -v bfe2e-own:/v ${ALPINE} stat -c '%u:%g' /v /v/d /v/d/a /v/b /v/l`).split("\n").join(" ");
+  await open(page);
+  await go(page, "volumes");
+  const ask = () => row(page, "bfe2e-own").getByRole("button", { name: "소유자 보기 · 바꾸기" }).click();
+  const d = page.getByRole("dialog", { name: "볼륨 소유자" });
+  await ask();
+  await expect(d.getByTestId("owner-now")).toContainText("지금 소유자: 0:0 (root)");
+  await expect(d.getByTestId("owner-now")).toContainText("0:0 (root) × 2, 5:6 × 1");
+  await expect(d.getByTestId("owner-users")).toContainText("bfe2e-owner");
+  // filled in from the container that uses it
+  await d.getByTestId("owner-picks").getByRole("button", { name: /bfe2e-owner/ }).click();
+  await expect(d.getByLabel("사용자 번호(UID)")).toHaveValue("1234");
+  await expect(d.getByLabel("그룹 번호(GID)")).toHaveValue("2345");
+  await page.screenshot({ path: "test-results/owner.png" });
+  await d.getByRole("button", { name: "소유자 바꾸기" }).click();
+  await expect(page.getByText("bfe2e-own 볼륨의 소유자를 1234:2345(으)로 바꿨습니다.")).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(".cli code")).toContainText("docker run --rm -v bfe2e-own:/v alpine chown -h -R 1234:2345 /v");
+  expect(owners()).toBe(Array(5).fill("1234:2345").join(" "));
+  sh(`docker exec bfe2e-owner sh -c 'echo mine > /data/d/a'`);
+  // the top folder alone; the group left out is the user's number
+  await ask();
+  await expect(d.getByTestId("owner-now")).toContainText("지금 소유자: 1234:2345");
+  await d.getByLabel("사용자 번호(UID)").fill("77");
+  await d.getByLabel("그룹 번호(GID)").fill("");
+  await d.getByRole("checkbox", { name: /모두 바꾸기/ }).uncheck();
+  await d.getByRole("button", { name: "소유자 바꾸기" }).click();
+  await expect(page.getByText("77:77(으)로 바꿨습니다.")).toBeVisible({ timeout: 60_000 });
+  expect(owners()).toBe("77:77 " + Array(4).fill("1234:2345").join(" "));
+});
+
 test("a link shows where it points, and goes there when clicked", async ({ page }) => {
   sh(`docker volume create bfe2e-links`);
   sh(

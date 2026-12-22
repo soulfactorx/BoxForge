@@ -4,6 +4,7 @@ import { ago, bytes } from "./format";
 import EngineCopy from "./EngineCopy";
 import { BulkBar, Dialog, Icon, IconButton, Note, PickBox, Progress, useSelection } from "./ui";
 import VolumeBrowser from "./VolumeBrowser";
+import VolumeOwner from "./VolumeOwner";
 
 interface Props {
   volumes: Volume[];
@@ -29,6 +30,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
   const [browsing, setBrowsing] = useState<string | null>(null);
   const [copying, setCopying] = useState<Volume | null>(null);
   const [renaming, setRenaming] = useState<{ v: Volume; draft: string } | null>(null);
+  const [owning, setOwning] = useState<Volume | null>(null);
   const [renameError, setRenameError] = useState("");
   // How far a rename has got: null when none is under way.
   const [renameStep, setRenameStep] = useState<{ step: string; done: number; total: number } | null>(null);
@@ -255,6 +257,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
                       }}
                     />
                   )}
+                  {!viewer() && <IconButton icon="user" label="소유자 보기 · 바꾸기" onClick={() => setOwning(v)} />}
                   <IconButton icon="send" label="다른 엔진으로 복사" onClick={() => setCopying(v)} />
                   <IconButton icon="trash" label="삭제" tone="danger" onClick={() => setRemoving(v)} />
                 </td>
@@ -293,6 +296,22 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
           onDone={(label) => {
             setNote(`${anonymous(copying.name) ? copying.name.slice(0, 12) : copying.name} 볼륨을 "${label}"(으)로 복사했습니다.`);
             setCopying(null);
+          }}
+        />
+      )}
+
+      {owning && (
+        <VolumeOwner
+          key={owning.name}
+          v={owning}
+          label={label(owning.name)}
+          users={users(owning.name).map((c) => c.name)}
+          run={run}
+          showCli={showCli}
+          onClose={() => setOwning(null)}
+          onDone={(owner) => {
+            setNote(`${label(owning.name)} 볼륨의 소유자를 ${owner}(으)로 바꿨습니다.`);
+            setOwning(null);
           }}
         />
       )}
