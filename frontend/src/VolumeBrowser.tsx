@@ -63,9 +63,11 @@ interface Props {
   onClose?: () => void;
   /** Shown inside another panel instead of as a panel of its own. */
   embedded?: boolean;
+  /** Embedded and out of sight for now, kept as it is. */
+  away?: boolean;
 }
 
-export default function VolumeBrowser({ kind = "Volume", name, label, run, showCli, onClose, embedded }: Props) {
+export default function VolumeBrowser({ kind = "Volume", name, label, run, showCli, onClose, embedded, away = false }: Props) {
   // What BoxForge does to look inside a volume: a throwaway container with
   // it attached read-only (any small image does; alpine stands for it). A
   // container is asked directly.
@@ -200,14 +202,35 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
     return helperAsked.current;
   };
 
+  // Back in sight, what is shown is read again quietly: it may have changed
+  // meanwhile (in the terminal, by the program). Not under someone's edits.
+  const listed = useRef("");
+  const now = useRef({ open, draft });
+  now.current = { open, draft };
+  const wasAway = useRef(false);
+  useEffect(() => {
+    const back = wasAway.current && !away;
+    wasAway.current = away;
+    if (!back) return;
+    setRound((n) => n + 1);
+    const path = open?.preview && draft === null ? open.path : "";
+    if (!path) return;
+    showCli(inside(`cat ${shq(root + path)}`));
+    call<Preview>(`${kind}Preview`, name, path).then(
+      (preview) => now.current.draft === null && setOpen((cur) => (cur?.path === path ? { path, preview } : cur)),
+      () => {}, // gone, or not to be read now: what was read stays
+    );
+  }, [away]);
+
   useEffect(() => {
     let stale = false;
-    setEntries(null);
+    if (listed.current !== dir) setEntries(null);
+    listed.current = dir;
     setError("");
     helperReady()
       .then(() => {
         if (stale) throw new Error("stale");
-        showCli(inside(`ls -la ${shq(root + (dir === "/" ? "" : dir) || "/")}`));
+        if (!now.current.open) showCli(inside(`ls -la ${shq(root + (dir === "/" ? "" : dir) || "/")}`));
         return call<Entry[]>(`${kind}Files`, name, dir);
       })
       .then(
@@ -526,7 +549,7 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
   );
   if (embedded) {
     return (
-      <div className="file-browser" data-testid="file-browser">
+      <div className="file-browser" data-testid="file-browser" style={away ? { display: "none" } : undefined}>
         {body}
       </div>
     );

@@ -20,8 +20,10 @@ export function dropZone(el: HTMLElement, onPaths: (paths: string[]) => void): (
     rt.OnFileDrop((x: number, y: number, paths: string[]) => {
       const at = document.elementFromPoint(x, y);
       // the innermost zone under the drop, else the only one there is
-      const under = [...zones].filter((z) => at && z.el.contains(at));
-      const zone = under.pop() ?? (zones.size === 1 ? [...zones][0] : undefined);
+      // one out of sight (another tab is shown) takes nothing
+      const seen = [...zones].filter((z) => z.el.getClientRects().length > 0);
+      const under = seen.filter((z) => at && z.el.contains(at));
+      const zone = under.pop() ?? (seen.length === 1 ? seen[0] : undefined);
       zone?.onPaths(paths ?? []);
     }, false);
   }

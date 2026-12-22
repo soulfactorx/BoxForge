@@ -1,5 +1,5 @@
 import { HealthBadge } from "./Containers";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { call, on, openURL, type Container, type LogChunk, type Run } from "./bridge";
 import Charts from "./Charts";
 import { canLook, lookInside, published } from "./Containers";
@@ -429,6 +429,18 @@ function Processes({ c, showCli }: { c: Container; showCli: (cmd: string) => voi
 export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo }: Props) {
   // The terminal picked in the tab, kept while away from it.
   const [activeTerm, setActiveTerm] = useState(0);
+  // The files tab, once opened, stays as it is while away from it (hidden):
+  // the folder, the open file, what is typed in it, and how far it is scrolled.
+  const [filesOf, setFilesOf] = useState("");
+  if (tab === "files" && filesOf !== c.id) setFilesOf(c.id);
+  const body = useRef<HTMLDivElement>(null);
+  const filesTop = useRef(0);
+  useEffect(() => {
+    filesTop.current = 0;
+  }, [c.id]);
+  useLayoutEffect(() => {
+    if (body.current) body.current.scrollTop = tab === "files" ? filesTop.current : 0;
+  }, [tab]);
   const [raw, setRaw] = useState("");
   const [error, setError] = useState("");
 
@@ -464,7 +476,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
           </button>
         ))}
       </div>
-      <div className="drawer-body">
+      <div className="drawer-body" ref={body} onScroll={(e) => tab === "files" && e.target === e.currentTarget && (filesTop.current = e.currentTarget.scrollTop)}>
         {error && <p className="warn">{error}</p>}
         {tab === "overview" && (
           <Overview c={c} raw={raw} onLogs={() => onTab("logs")} onEdit={onEdit} onLook={onEdit && (() => lookInside(c, run).then((id) => id && onGo(id), () => {}))} />
@@ -477,7 +489,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
           ) : (
             <p className="muted">터미널은 실행 중인 컨테이너에서만 열 수 있습니다. 먼저 컨테이너를 시작하세요.</p>
           ))}
-        {tab === "files" && <VolumeBrowser key={c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded />}
+        {(tab === "files" || filesOf === c.id) && <VolumeBrowser key={c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded away={tab !== "files"} />}
         {tab === "inspect" && (
           <>
             <p className="muted">

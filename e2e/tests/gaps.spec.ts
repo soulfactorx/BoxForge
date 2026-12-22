@@ -29,6 +29,55 @@ test("put a file into a running container and into a volume", async ({ page }) =
   expect(sh(`docker exec bfe2e-up cat /data/hello.txt`)).toBe("from this device");
 });
 
+test("the files tab stays as it was while another tab is looked at", async ({ page }) => {
+  sh(`docker run -d --name bfe2e-stay ${ALPINE} sh -c 'mkdir -p /srv/deep; seq 1 500 > /srv/deep/long.txt; echo one > /srv/deep/note.txt; sleep 1d'`);
+  await expect.poll(() => sh(`docker exec bfe2e-stay cat /srv/deep/note.txt`, true)).toBe("one");
+  await open(page);
+  await go(page, "containers");
+  await page.getByRole("button", { name: "bfe2e-stay", exact: true }).click();
+  const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+  await tab("파일");
+  await page.getByTestId("file-srv").getByRole("button").first().click();
+  await page.getByTestId("file-deep").getByRole("button").first().click();
+  await expect(page.getByTestId("file-note.txt")).toBeVisible();
+  // the folder is kept, and shows what was made in it meanwhile
+  await tab("개요");
+  await expect(page.getByTestId("file-browser")).toBeHidden();
+  sh(`docker exec bfe2e-stay sh -c 'echo x > /srv/deep/new.txt; echo two > /srv/deep/note.txt'`);
+  await tab("파일");
+  await expect(page.getByTestId("file-new.txt")).toBeVisible();
+  // a file only read is kept open, and read again
+  await page.getByTestId("file-note.txt").getByRole("button").first().click();
+  await expect(page.getByLabel("파일 내용 (읽기 전용)")).toHaveValue("two\n");
+  await tab("로그");
+  sh(`docker exec bfe2e-stay sh -c 'echo three > /srv/deep/note.txt'`);
+  await tab("파일");
+  await expect(page.getByLabel("파일 내용 (읽기 전용)")).toHaveValue("three\n");
+  // one being edited: what is typed, the search and the place in it stay
+  await page.getByRole("button", { name: "목록으로" }).click();
+  await page.getByTestId("file-long.txt").getByRole("button").first().click();
+  await page.getByRole("button", { name: "고치기" }).click();
+  const box = page.getByLabel("파일 내용", { exact: true });
+  await box.press("Control+Home");
+  await page.keyboard.type("typed ");
+  await page.keyboard.press("Control+f");
+  await page.getByLabel("찾을 글").fill("typed");
+  await box.evaluate((t) => (t.scrollTop = 3000));
+  const tops = () => box.evaluate((t) => [t.scrollTop, t.parentElement!.querySelector("pre")!.scrollTop]);
+  await expect.poll(tops).toEqual([3000, 3000]);
+  for (const other of ["터미널", "프로세스", "원본"]) {
+    await tab(other);
+    await expect(box).toBeHidden();
+    await tab("파일");
+    await expect(box).toHaveValue(/^typed 1\n/);
+    await expect(page.getByLabel("찾을 글")).toHaveValue("typed");
+    expect(await tops()).toEqual([3000, 3000]);
+  }
+  await box.press("Control+s");
+  await expect(page.getByTestId("file-note")).toContainText("고친 내용을 저장했습니다");
+  expect(sh(`docker exec bfe2e-stay head -n 1 /srv/deep/long.txt`)).toBe("typed 1");
+});
+
 test("edit a text file in a container, running or stopped, and in a volume", async ({ page }) => {
   sh(`docker rm -f bfe2e-ed; docker volume rm -f bfe2e-eddata`, true);
   sh(`docker run -d --name bfe2e-ed -v bfe2e-eddata:/data ${ALPINE} sh -c "[ -f /etc/app.conf ] || { printf 'port=1\\n' > /etc/app.conf; chmod 640 /etc/app.conf; chown nobody /etc/app.conf; echo v1 > /data/v.txt; }; sleep 1d"`);
