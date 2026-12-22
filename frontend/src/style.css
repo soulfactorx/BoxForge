@@ -1166,9 +1166,11 @@ textarea.editor.starter-text { min-height: 200px; height: 34vh; font-size: 13px;
 .health.starting { color: var(--muted); background: var(--hover); }
 .leftovers { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
 .leftovers span { flex: 1; }
-.alerts { position: fixed; right: 16px; bottom: 56px; z-index: 150; display: grid; gap: 8px; width: min(340px, calc(100vw - 32px)); }
+.alerts { position: fixed; right: 16px; bottom: 56px; z-index: 150; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; width: min(340px, calc(100vw - 32px)); }
 .alert { display: flex; align-items: flex-start; gap: 4px; background: var(--raised, var(--panel)); border: 1px solid #d64545; border-left-width: 4px; border-radius: 10px; box-shadow: var(--shadow-2); padding: 4px; animation: rise 0.15s ease-out; }
-.alert-body { flex: 1; display: grid; gap: 2px; text-align: left; height: auto; border: none; background: none; padding: 6px 8px; font-weight: 400; }
+/* Wraps, however long a name or a line: the close button beside it stays in the window. */
+.alert-body { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; text-align: left; height: auto; border: none; background: none; padding: 6px 8px; font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.alert > .icon-btn { flex: none; }
 .alert-body strong { font-weight: 600; }
 
 .resources-form { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }

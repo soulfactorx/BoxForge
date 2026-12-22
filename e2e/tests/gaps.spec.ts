@@ -205,7 +205,8 @@ test("a container that ends by itself with 0 is a green note, not a failure, als
   // --rm: dead for a moment while the engine removes it, its code not in the list.
   sh(`docker run -d --rm --name bfe2e-done-rm ${ALPINE} sh -c 'sleep 8; dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; exit 0'`);
   sh(`docker run -d --name bfe2e-done ${ALPINE} sh -c 'sleep 8; exit 0'`);
-  sh(`docker run -d --rm --name bfe2e-bad-rm ${ALPINE} sh -c 'sleep 8; dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; exit 5'`);
+  const badName = "bfe2e-bad-rm-with-a-name-so-long-that-it-does-not-fit-on-one-line-of-the-note";
+  sh(`docker run -d --rm --name ${badName} ${ALPINE} sh -c 'sleep 8; dd if=/dev/zero of=/big bs=1M count=100 2>/dev/null; exit 5'`);
   // Asked to stop, it ends with 0 too: nothing to say.
   sh(`docker run -d --name bfe2e-asked ${ALPINE} sh -c 'trap "exit 0" TERM; while true; do sleep 0.2; done'`);
   await open(page);
@@ -219,13 +220,24 @@ test("a container that ends by itself with 0 is a green note, not a failure, als
   const rm = alerts.locator(".alert", { has: page.getByText("bfe2e-done-rm", { exact: true }) });
   await expect(rm).toHaveAttribute("data-kind", "ok", { timeout: 30_000 });
   await expect(rm).toContainText("(--rm)");
-  const bad = alerts.locator(".alert", { has: page.getByText("bfe2e-bad-rm", { exact: true }) });
+  const bad = alerts.locator(".alert", { has: page.getByText(badName, { exact: true }) });
   await expect(bad).toHaveAttribute("data-kind", "fail", { timeout: 30_000 });
   await expect(bad).toContainText("실패로 멈췄습니다 (종료 코드 5)");
   await expect(alerts).not.toContainText("bfe2e-asked");
   // The note opens the logs.
   await done.locator(".alert-body").click();
   await expect(page.getByTestId("detail").getByRole("tab", { name: "로그" })).toHaveAttribute("aria-selected", "true");
+  // However long its text, the whole note is in the window and can be closed.
+  const close = bad.getByRole("button", { name: "알림 닫기" });
+  const width = page.viewportSize()!.width;
+  for (const part of [bad, close]) {
+    const b = (await part.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(0);
+    expect(b.x + b.width).toBeLessThanOrEqual(width);
+  }
+  await page.screenshot({ path: "test-results/alert.png" });
+  await close.click();
+  await expect(bad).toHaveCount(0);
 });
 
 test("images BoxForge left behind can be cleared from home", async ({ page }) => {
