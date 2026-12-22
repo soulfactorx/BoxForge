@@ -35,7 +35,7 @@ test("the files tab stays as it was while another tab is looked at", async ({ pa
   await open(page);
   await go(page, "containers");
   await page.getByRole("button", { name: "bfe2e-stay", exact: true }).click();
-  const tab = (name: string) => page.getByRole("tab", { name, exact: true }).click();
+  const tab = (name: string) => page.getByRole("tab", { name: new RegExp("^" + name) }).first().click({ timeout: 10_000 }); // "터미널 1" with one open
   await tab("파일");
   await page.getByTestId("file-srv").getByRole("button").first().click();
   await page.getByTestId("file-deep").getByRole("button").first().click();
@@ -72,6 +72,17 @@ test("the files tab stays as it was while another tab is looked at", async ({ pa
     await expect(box).toHaveValue(/^typed 1\n/);
     await expect(page.getByLabel("찾을 글")).toHaveValue("typed");
     expect(await tops()).toEqual([3000, 3000]);
+  }
+  // back and forth, each tab is there once, and only when it is looked at
+  const terms = page.getByTestId("detail").getByRole("button", { name: /새 터미널/ });
+  for (let i = 0; i < 4; i++) {
+    await tab("터미널");
+    await expect(terms).toHaveCount(1);
+    await expect(page.getByTestId("detail").locator(".xterm")).toHaveCount(1);
+    await tab("파일");
+    await expect(box).toBeVisible();
+    await expect(terms).toHaveCount(0);
+    await expect(page.getByTestId("file-browser")).toHaveCount(1);
   }
   await box.press("Control+s");
   await expect(page.getByTestId("file-note")).toContainText("고친 내용을 저장했습니다");

@@ -485,11 +485,11 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
         {tab === "logs" && <Logs c={c} showCli={showCli} />}
         {tab === "terminal" &&
           (c.state === "running" ? (
-            <TermsTab key={c.id} c={c} terms={terms} setTerms={setTerms} active={activeTerm} setActive={setActiveTerm} showCli={showCli} onGo={onGo} />
+            <TermsTab key={"terms-" + c.id} c={c} terms={terms} setTerms={setTerms} active={activeTerm} setActive={setActiveTerm} showCli={showCli} onGo={onGo} />
           ) : (
             <p className="muted">터미널은 실행 중인 컨테이너에서만 열 수 있습니다. 먼저 컨테이너를 시작하세요.</p>
           ))}
-        {(tab === "files" || filesOf === c.id) && <VolumeBrowser key={c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded away={tab !== "files"} />}
+        {(tab === "files" || filesOf === c.id) && <VolumeBrowser key={"files-" + c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded away={tab !== "files"} />}
         {tab === "inspect" && (
           <>
             <p className="muted">
