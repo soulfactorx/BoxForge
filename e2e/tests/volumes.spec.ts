@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -230,6 +231,47 @@ test("a file with Windows line ends: found pieces lie on their line, and it is s
   const saved = sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} cat /v/app.properties`);
   expect(saved).toBe("# Server\r\nserver.port=21610\r\nserver.thread.size=40\r\npool.size=5"); // the last end trimmed by sh
   expect(sh(`docker run --rm -v bfe2e-crlf:/v ${ALPINE} sh -c 'tr -cd "\\r" < /v/app.properties | wc -c'`)).toBe("4");
+});
+
+test("in the text box each letter lies on its coloured copy, to the end of a long line, scrolled too", async ({ page }) => {
+  sh(`docker volume create bfe2e-caret`);
+  const long = `<fileset dir="\${shared.resource.dir}/h2" includes="*.jar" note="${"한글 abc ".repeat(40)}"/>`;
+  const xml = Array.from({ length: 80 }, () => long).join("\n") + "\n";
+  const yml = "command: " + "abc ".repeat(80) + "# " + "주석 abc ".repeat(40) + "\n" + "a: 1\n".repeat(80);
+  for (const [name, text] of [["server.xml", xml], ["app.yml", yml]])
+    execFileSync("docker", ["run", "--rm", "-i", "-v", "bfe2e-caret:/v", ALPINE, "sh", "-c", `cat > /v/${name}`], { input: text });
+  await open(page);
+  await go(page, "volumes");
+  await row(page, "bfe2e-caret").getByRole("button", { name: "내용 보기" }).click();
+  for (const name of ["server.xml", "app.yml"]) {
+    await page.getByTestId(`file-${name}`).getByRole("button").first().click();
+    await page.getByRole("button", { name: "고치기" }).click();
+    const box = page.getByLabel("파일 내용", { exact: true });
+    await expect(box).toBeVisible();
+    const off = await box.evaluate(async (t: HTMLTextAreaElement) => {
+      const p = t.parentElement!.querySelector<HTMLElement>("pre.code-under")!;
+      const look = (e: Element) => {
+        const c = getComputedStyle(e);
+        return [c.fontFamily, c.fontSize, c.fontWeight, c.lineHeight, c.letterSpacing, c.wordSpacing, c.tabSize, c.fontVariantLigatures, c.fontKerning, c.textRendering, c.paddingLeft, c.paddingTop].join("|");
+      };
+      // How wide the first line is, set as each of the two sets it.
+      const wide = (e: Element) => {
+        const c = getComputedStyle(e);
+        const s = document.createElement("span");
+        s.style.cssText = `position:absolute;white-space:pre;font:${c.font};letter-spacing:${c.letterSpacing};word-spacing:${c.wordSpacing}`;
+        s.textContent = t.value.split("\n")[0];
+        document.body.append(s);
+        const w = s.getBoundingClientRect().width;
+        s.remove();
+        return w;
+      };
+      t.scrollLeft = t.scrollTop = 1e6;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return { looks: look(t) === look(p), wide: Math.round(wide(t) - wide(p)), scrolled: t.scrollLeft > 100 && t.scrollTop > 100, x: Math.round(t.scrollLeft - p.scrollLeft), y: Math.round(t.scrollTop - p.scrollTop) };
+    });
+    expect(off, name).toEqual({ looks: true, wide: 0, scrolled: true, x: 0, y: 0 });
+    await page.getByRole("navigation", { name: "현재 위치" }).getByRole("button", { name: "bfe2e-caret" }).click();
+  }
 });
 
 test("a link shows where it points, and goes there when clicked", async ({ page }) => {

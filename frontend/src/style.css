@@ -1495,6 +1495,9 @@ tr.picked td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
   background: var(--bg);
   color: var(--text);
 }
+/* The two must set each letter at the same place. The page's letter spacing reaches the pre but not a textarea:
+   a hair a letter, whole letters by the end of a line. */
+.code-edit textarea.editor, .code-edit pre.code-under { letter-spacing: 0; word-spacing: 0; font-kerning: none; font-variant-ligatures: none; text-rendering: auto; }
 .file-edit .code-edit pre.code-under { background: var(--panel); }
 .y-key { color: var(--accent); }
 .y-punct { color: var(--muted); }
