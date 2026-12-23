@@ -220,8 +220,8 @@ func TestComposeManualService(t *testing.T) {
 	if err := os.WriteFile(file, []byte(out), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if names, any := manualServices([]string{file}); !any || strings.Join(names, ",") != "tcp" {
-		t.Fatalf("manual: %v %v", names, any)
+	if names, profiles := manualServices([]string{file}); strings.Join(profiles, ",") != "manual,debug" || strings.Join(names, ",") != "tcp" {
+		t.Fatalf("manual: %v %v", names, profiles)
 	}
 	tcp.Manual = &no
 	if back, err := a.ComposeEdit(out, tcp); err != nil || strings.Contains(back, "manual") {

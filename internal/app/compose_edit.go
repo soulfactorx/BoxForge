@@ -433,8 +433,8 @@ func profilesOf(svc *yaml.Node) []string {
 func isManual(svc *yaml.Node) bool { return same(profilesOf(svc), []string{manualProfile}) }
 
 // manualServices names the services in the files that are started by hand
-// only, and says whether any service has a profile at all.
-func manualServices(files []string) (names []string, any bool) {
+// only, and every profile the services are in.
+func manualServices(files []string) (names, profiles []string) {
 	for _, f := range files {
 		text, err := os.ReadFile(f)
 		if err != nil {
@@ -453,13 +453,17 @@ func manualServices(files []string) (names []string, any bool) {
 			if svc.Kind != yaml.MappingNode || len(profilesOf(svc)) == 0 {
 				continue
 			}
-			any = true
+			for _, p := range profilesOf(svc) {
+				if serviceName.MatchString(p) && !slices.Contains(profiles, p) {
+					profiles = append(profiles, p)
+				}
+			}
 			if name := all.Content[i].Value; isManual(svc) && !slices.Contains(names, name) {
 				names = append(names, name)
 			}
 		}
 	}
-	return names, any
+	return names, profiles
 }
 
 // dropDependency takes name out of what the service waits for.

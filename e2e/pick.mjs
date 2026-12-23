@@ -45,7 +45,7 @@ const rules = {
   layout: [/^frontend\/src\/(App|ui|Home|Palette|Topology|brand|PathPicker)\.tsx$/, /^frontend\/src\/style\.css$/],
   server: [/^cmd\/boxforge-server\//, /^internal\/webserver\//, /^frontend\/src\/Login\.tsx$/],
   volumes: [/^frontend\/src\/(drops|syntax)\.ts$/, /^frontend\/src\/(VolumeBrowser|Volumes|TextFile|CodeEditor)\.tsx$/, /^internal\/app\/(upload|volume)[^/]*\.go$/],
-  wsl: [/^frontend\/src\/(WSLDisks|SetupWizard|EngineDialog|EngineResources)\.tsx$/, /^internal\/(provision|engines|extterm)\//],
+  wsl: [/^frontend\/src\/(WSLDisks|SetupWizard|EngineDialog|EngineResources)\.tsx$/, /^internal\/(provision|engines|extterm)\//, /^internal\/app\/compose[^/]*\.go$/],
 };
 
 const known = new Set(readdirSync(new URL("./tests/", import.meta.url)).filter((f) => f.endsWith(".spec.ts")).map((f) => f.replace(/\.spec\.ts$/, "")));

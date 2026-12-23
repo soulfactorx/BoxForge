@@ -116,8 +116,12 @@ func (a *App) ComposeAction(req ComposeRequest) error {
 	// their profile, so a project taken down would keep theirs. Brought up,
 	// theirs are made too, not started: there to be started by hand.
 	manual, profiles := manualServices(req.Files)
-	if profiles && (req.Action == "down" || req.Action == "purge" || req.Action == "stop" && len(req.Services) == 0) {
-		args = append(args, "--profile", "*")
+	if req.Action == "down" || req.Action == "purge" || req.Action == "stop" && len(req.Services) == 0 {
+		// By name, never "*": inside WSL the command goes through a shell,
+		// which would put the folder's files in its place.
+		for _, p := range profiles {
+			args = append(args, "--profile", p)
+		}
 	}
 	var then []string
 	if len(manual) > 0 && len(req.Services) == 0 && (req.Action == "up" || req.Action == "upbuild") {

@@ -3,6 +3,7 @@ import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { ALPINE, sh } from "./helpers";
 
 // The engine's resources on Windows (.wslconfig, the disk's sparse
 // setting). There is no Windows here: a stand-in wsl.exe runs commands on
@@ -29,7 +30,9 @@ case "$1" in
 esac
 while [ $# -gt 0 ] && [ "$1" != "--" ]; do shift; done
 shift
-exec "$@"
+# as wsl.exe does, through a shell: a * becomes the files of the folder
+IFS=
+exec $@
 `,
   );
   chmodSync(wsl, 0o755);
@@ -119,4 +122,31 @@ test("a WSL disk is shrunk: free blocks marked, WSL stopped, the file compacted"
   expect(said.indexOf("fstrim")).toBeLessThan(said.lastIndexOf("--shutdown"));
   expect(said).toContain(`select vdisk file="${join(dir, "kiri.vhdx")}"`);
   expect(said).toContain("compact vdisk");
+});
+
+test("a Compose project with a service started by hand only is stopped and taken down inside WSL", async ({ page }) => {
+  const at = join(dir, "bfe2e-wslturns");
+  mkdirSync(at);
+  const file = join(at, "compose.yaml");
+  writeFileSync(file, `services:\n  a:\n    image: ${ALPINE}\n    init: true\n    command: sleep 900\n  b:\n    image: ${ALPINE}\n    init: true\n    command: sleep 900\n    profiles: ["manual"]\n`);
+  const states = () => sh(`docker ps -a --filter label=com.docker.compose.project=bfe2e-wslturns --format '{{.Label "com.docker.compose.service"}}:{{.State}}'`, true).split("\n").sort().join(" ");
+  try {
+    sh(`docker compose -f ${file} up -d a b`);
+    expect(states()).toBe("a:running b:running");
+    await page.goto(base);
+    await page.getByTestId("nav-compose").click();
+    const row = page.getByTestId("project-bfe2e-wslturns");
+    await row.getByRole("button", { name: "중지" }).click();
+    await expect.poll(states, { timeout: 40_000 }).toBe("a:exited b:exited");
+    await expect(page.getByTestId("compose-output")).toContainText("✔ 끝났습니다");
+    // up again: the one started by hand is left off
+    await row.getByRole("button", { name: "올리기" }).click();
+    await expect.poll(states, { timeout: 40_000 }).toBe("a:running b:exited");
+    await expect(page.getByTestId("compose-output")).toContainText("✔ 끝났습니다");
+    await row.getByRole("button", { name: /^내리기/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "내리기" }).click();
+    await expect.poll(states, { timeout: 40_000 }).toBe("");
+  } finally {
+    sh(`docker compose -f ${file} --profile manual down -t 0`, true);
+  }
 });
