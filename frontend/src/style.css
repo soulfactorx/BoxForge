@@ -1816,3 +1816,22 @@ body.resizing-x iframe, body.resizing-x .xterm { pointer-events: none; }
 .owner-row input { width: 100%; min-width: 0; }
 .owner-picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 13px; }
 .owner-picks button { white-space: normal; overflow-wrap: anywhere; height: auto; }
+
+/* ---- Compose service cards: a long name wraps next to its arrow, what it runs is on the line below */
+.cg-svc .df-head { align-items: flex-start; }
+.cg-svc .df-head > .df-btn { flex: none; }
+.cg-svc .cg-toggle { display: flex; align-items: baseline; gap: 6px; min-width: 0; text-align: left; white-space: normal; }
+.cg-svc .cg-toggle strong { overflow-wrap: anywhere; }
+.cg-sum { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 2px 0 0 18px; }
+.cg-sum > * { min-width: 0; overflow-wrap: anywhere; }
+.cg-svc .df-fields { margin-top: 10px; }
+/* Services to tick, in columns as wide as fit */
+.cg-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 6px 16px; padding: 7px 0 2px; }
+.cg-checks label { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-weight: 400; cursor: pointer; }
+.cg-checks label input { flex: none; width: 15px; height: 15px; min-height: 0; margin: 2px 0 0; }
+.cg-checks label span { min-width: 0; overflow-wrap: anywhere; }
+/* Buttons of a long window that stay in sight while it is scrolled */
+.dialog-actions.stay { position: sticky; bottom: 0; z-index: 2; padding: 10px 0; margin-bottom: -10px; background: var(--raised); border-top: 1px solid var(--line); }
+.dialog.resizable > label + .df-edit { margin-top: 10px; }
+.cg-checks.one { grid-template-columns: 1fr; }
+.cg-manual { padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 14%, var(--panel)); color: var(--warn); font-weight: 600; }

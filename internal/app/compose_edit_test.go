@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -183,5 +185,55 @@ func TestSplitWords(t *testing.T) {
 	}
 	if joinWords(w) != `sh -c "echo 'a b'; ls" "x y"` {
 		t.Fatal(joinWords(w))
+	}
+}
+
+func TestComposeManualService(t *testing.T) {
+	a := &App{}
+	text := `services:
+  web:
+    image: web
+    depends_on: [tcp, db]
+  tcp:
+    image: tcp
+  db:
+    image: db
+  other:
+    image: other
+    profiles: [debug]
+`
+	tcp, err := a.ComposeService(text, "tcp")
+	if err != nil || tcp.Manual == nil || *tcp.Manual {
+		t.Fatalf("not manual yet: %v %+v", err, tcp)
+	}
+	yes, no := true, false
+	tcp.Manual = &yes
+	out, err := a.ComposeEdit(text, tcp)
+	if err != nil || !strings.Contains(out, `profiles: ["manual"]`) {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// web comes up by itself: it can't wait for one that doesn't.
+	if web, _ := a.ComposeService(out, "web"); strings.Join(web.DependsOn, ",") != "db" {
+		t.Fatalf("web waits for %v", web.DependsOn)
+	}
+	file := filepath.Join(t.TempDir(), "compose.yaml")
+	if err := os.WriteFile(file, []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if names, any := manualServices([]string{file}); !any || strings.Join(names, ",") != "tcp" {
+		t.Fatalf("manual: %v %v", names, any)
+	}
+	tcp.Manual = &no
+	if back, err := a.ComposeEdit(out, tcp); err != nil || strings.Contains(back, "manual") {
+		t.Fatalf("%v\n%s", err, back)
+	}
+	// A profile of another name is the text's to change.
+	other, _ := a.ComposeService(out, "other")
+	if !*other.Manual || !contains(other.Locked, "profiles") {
+		t.Fatalf("other: %+v", other)
+	}
+	other.Manual = &no
+	if kept, err := a.ComposeEdit(out, other); err != nil || !strings.Contains(kept, "debug") {
+		t.Fatalf("%v\n%s", err, kept)
 	}
 }

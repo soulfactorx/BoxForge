@@ -36,7 +36,7 @@ const rules = {
   builds: [/^frontend\/src\/(Builds|DockerfileGui|ImagePicker|CodeEditor)\.tsx$/, /^frontend\/src\/dockerfiles\.ts$/, /^internal\/app\/build[^/]*\.go$/],
   bundle: [/^frontend\/src\/(Bundle|EngineCopy)\.tsx$/, /^internal\/app\/(bundle|upload)[^/]*\.go$/, /^e2e\/rewrite-bundle\.py$/],
   colima: [/^frontend\/src\/(ColimaDisks|EngineDialog|EngineResources)\.tsx$/, /^internal\/(provision|engines)\//],
-  composefrom: [/^frontend\/src\/(ComposeFrom|ComposeProject|ComposeGui|Containers)\.tsx$/, /^internal\/app\/compose_from[^/]*\.go$/],
+  composefrom: [/^frontend\/src\/(ComposeFrom|portClash|ComposeProject|ComposeGui|Containers)\.tsx$/, /^internal\/app\/compose_from[^/]*\.go$/],
   dockercli: [/^frontend\/src\/DockerCLI\.tsx$/, /^internal\/dockercli\//, /^internal\/app\/dockerpipe[^/]*\.go$/],
   english: [/^frontend\/src\/i18n/, /^frontend\/src\/(App|ui)\.tsx$/],
   gaps: [/^frontend\/src\/(VolumeBrowser|VolumeOwner|Volumes|RunDialog|Detail|Alerts|Home|Settings|Containers)\.tsx$/, /^frontend\/src\/format\.ts$/, /^internal\/app\/(app|edit|browse|lookinside|images|strictca|enginecfg)[^/]*\.go$/],

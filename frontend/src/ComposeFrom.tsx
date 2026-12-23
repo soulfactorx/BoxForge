@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { call, on, type Container, type Run } from "./bridge";
-import { ComposeEditor } from "./ComposeGui";
+import { ComposeEditor, type Outline, type Svc } from "./ComposeGui";
 import { pick } from "./PathPicker";
 import { shq } from "./format";
+import { clashes, published, type Published } from "./portClash";
 import { Dialog } from "./ui";
 
 interface Draft {
@@ -45,6 +46,84 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [lines]);
 
+  // Ports that would make bringing it up fail: asked for by two services, or
+  // held by something other than the containers being moved (those let go).
+  const [ports, setPorts] = useState<{ twice: ReturnType<typeof clashes>; held: Published[]; manual: string[] }>({ twice: [], held: [], manual: [] });
+  const own = new Set(picked.filter((c) => c.state === "running").flatMap((c) => c.ports.map((p) => p.public)));
+  const look = async (t: string) => {
+    const { services } = await call<Outline>("ComposeOutlineOf", t);
+    const all = published(services);
+    const others = [...new Set(all.filter((p) => p.proto === "tcp" && !own.has(p.port)).map((p) => p.port))];
+    const busyPorts = others.length ? ((await call<number[]>("PortsInUse", others)) ?? []) : [];
+    return { all, manual: services.filter((s) => s.manual && !s.locked.includes("profiles")).map((s) => s.name), twice: clashes(all), held: all.filter((p) => p.proto === "tcp" && busyPorts.includes(p.port)) };
+  };
+  useEffect(() => {
+    if (!text) return;
+    let stale = false;
+    const timer = setTimeout(
+      () =>
+        look(text).then(
+          (l) => !stale && setPorts(l),
+          () => !stale && setPorts({ twice: [], held: [], manual: [] }), // not readable just now: the editor says so
+        ),
+      300,
+    );
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [text]);
+  // Of services that ask for one port, the one whose container has it now
+  // comes up by itself (else the first), the others only by hand.
+  const takeTurns = async () => {
+    try {
+      const { twice } = await look(text);
+      const { services } = await call<Outline>("ComposeOutlineOf", text);
+      const off = new Set<string>();
+      for (const c of twice) {
+        const left = c.of.filter((p) => !off.has(p.service));
+        const keep = left.find((p) => has(p, services)) ?? left[0];
+        left.forEach((p) => p.service !== keep.service && off.add(p.service));
+      }
+      let next = text;
+      for (const name of off) next = await call<string>("ComposeEdit", next, { ...(await call<Svc>("ComposeService", next, name)), op: "set", manual: true });
+      setText(next);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+  /** Whether the service's own container has the port now. */
+  const has = (p: Published, services: Svc[]) =>
+    picked.some((c) => c.state === "running" && c.ports.some((x) => x.public === p.port) && services.find((s) => s.name === p.service)?.containerName === c.name);
+  // Or that one keeps it, and the others go to the next free number.
+  const freePorts = async () => {
+    try {
+      const { all, twice, held } = await look(text);
+      const { services } = await call<Outline>("ComposeOutlineOf", text);
+      const move = new Set(held);
+      for (const c of twice) {
+        const keep = c.of.find((p) => has(p, services)) ?? c.of[0];
+        c.of.forEach((p) => p !== keep && move.add(p));
+      }
+      const used = new Set(all.map((p) => p.port));
+      let next = text;
+      for (const p of move) {
+        const s = services.find((x) => x.name === p.service);
+        if (!s || p.range || s.locked.includes("ports")) continue;
+        const tries = Array.from({ length: 50 }, (_, i) => p.port + 1 + i).filter((n) => n <= 65535 && !used.has(n));
+        const busyPorts = (await call<number[]>("PortsInUse", tries)) ?? [];
+        const free = tries.find((n) => !busyPorts.includes(n));
+        if (!free) continue;
+        used.add(free);
+        s.ports = s.ports.map((t, i) => (i === p.index ? t.trim().replace(/^((?:\[[^\]]*\]|[\d.]+):)?\d+(?=:)/, `$1${free}`) : t));
+        next = await call<string>("ComposeEdit", next, { ...s, op: "set" });
+      }
+      setText(next);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+
   const folder = dir.trim().replace(/[\\/]+$/, "");
   const sep = folder.includes("\\") ? "\\" : "/";
   const file = `${folder}${sep}compose.yaml`;
@@ -80,6 +159,7 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
       `docker stop ${names.join(" ")}`,
       ...names.map((n, i) => `docker rename ${n} ${old[i]}`),
       `docker compose -f ${shq(file)} up -d`,
+      ...(ports.manual.length ? [`docker compose -f ${shq(file)} create ${ports.manual.join(" ")}`] : []),
       `docker rm ${old.join(" ")}`,
     ].join(" && ");
     const ok = await run(command, async () => {
@@ -96,7 +176,7 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
   };
 
   return (
-    <Dialog title="컨테이너로 Compose 파일 만들기" onClose={busy ? () => {} : onClose} wide>
+    <Dialog title="컨테이너로 Compose 파일 만들기" onClose={busy ? () => {} : onClose} wide resizable={!saved}>
       {saved ? (
         <>
           <p className="note" data-testid="compose-from-saved">{`만들었습니다: ${saved}`}</p>
@@ -140,6 +220,26 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
               ))}
             </ul>
           )}
+          {ports.twice.length + ports.held.length > 0 && !busy && (
+            <div className="confirm-box" role="alert" data-testid="compose-from-ports">
+              {ports.twice.map((c) => (
+                <p key={`${c.port}/${c.proto}`}>{`내 PC의 ${c.port}번 포트를 ${[...new Set(c.of.map((p) => p.service))].join(", ")}이(가) 함께 쓰려고 합니다. 한 포트는 한 컨테이너만 쓸 수 있어서, 이대로 옮기면 실패합니다.`}</p>
+              ))}
+              {ports.held.length > 0 && <p>{`내 PC의 ${[...new Set(ports.held.map((p) => p.port))].join(", ")}번 포트는 고르지 않은 컨테이너나 다른 프로그램이 쓰고 있어서, 이대로 옮기면 실패할 수 있습니다.`}</p>}
+              <p className="help">포트를 바꾸면 그 포트로 접속하던 프로그램도 새 번호로 고쳐야 합니다. 필요 없는 포트면 위 카드에서 빼도 됩니다.</p>
+              {ports.twice.length > 0 && <p className="help">번갈아 쓰는 컨테이너라면 하나만 저절로 켜고 나머지는 수동으로만 켜게 하세요. 포트 번호를 그대로 둘 수 있습니다.</p>}
+              <div className="pair">
+                {ports.twice.length > 0 && (
+                  <button type="button" onClick={takeTurns}>
+                    하나만 켜고 나머지는 수동으로
+                  </button>
+                )}
+                <button type="button" onClick={freePorts}>
+                  비어 있는 포트로 바꾸기
+                </button>
+              </div>
+            </div>
+          )}
           <ul className="muted plain-list">
             <li>
               <strong>파일만 만들기</strong>: 폴더에 compose.yaml만 씁니다. 지금 컨테이너는 그대로 둡니다.
@@ -161,7 +261,7 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
                 <button type="button" onClick={() => setConfirming(false)}>
                   취소
                 </button>
-                <button type="button" className="danger" onClick={move}>
+                <button type="button" className="danger" onClick={move} disabled={ports.twice.length > 0}>
                   옮기기
                 </button>
               </div>
@@ -172,14 +272,14 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
               {error}
             </p>
           )}
-          <div className="dialog-actions">
+          <div className="dialog-actions stay">
             <button type="button" onClick={onClose} disabled={busy}>
               취소
             </button>
             <button type="button" onClick={saveOnly} disabled={busy || !draft || !folder}>
               파일만 만들기
             </button>
-            <button type="button" className="primary" onClick={() => setConfirming(true)} disabled={busy || !draft || !folder || confirming}>
+            <button type="button" className="primary" onClick={() => setConfirming(true)} disabled={busy || !draft || !folder || confirming || ports.twice.length > 0}>
               {busy ? "옮기는 중…" : "Compose로 옮기기…"}
             </button>
           </div>

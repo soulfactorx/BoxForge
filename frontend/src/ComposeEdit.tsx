@@ -124,9 +124,9 @@ export default function ServiceForm({ file, name, others, showCli, onDraft, onCl
           {others.length > 0 && !locked("depends_on") && (
             <fieldset className="plain">
               <legend>먼저 켜져 있어야 하는 서비스</legend>
-              <div className="recipe-chips">
+              <div className="cg-checks">
                 {others.map((o) => (
-                  <label key={o} className="check">
+                  <label key={o}>
                     <input type="checkbox" checked={e.dependsOn.includes(o)} onChange={(ev) => setE({ ...e, dependsOn: ev.target.checked ? [...e.dependsOn, o] : e.dependsOn.filter((d) => d !== o) })} />
                     <span>{o}</span>
                   </label>

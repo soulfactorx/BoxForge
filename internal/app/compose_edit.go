@@ -3,7 +3,9 @@ package app
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -46,6 +48,9 @@ type ServiceEdit struct {
 	ContainerName *string `json:"containerName,omitempty"`
 	// Networks the service joins, by name.
 	Networks []string `json:"networks,omitempty"`
+	// Manual says the service is left out when the project is brought up:
+	// it has the profile "manual", and is started by hand.
+	Manual *bool `json:"manual,omitempty"`
 	// Extra names the service's other settings, which only the text shows.
 	Extra []string `json:"extra,omitempty"`
 }
@@ -58,7 +63,7 @@ type ComposeOutline struct {
 }
 
 // The service settings the cards show; others are named in Extra.
-var shownKeys = map[string]bool{"image": true, "build": true, "command": true, "container_name": true, "ports": true, "environment": true, "volumes": true, "networks": true, "restart": true, "depends_on": true}
+var shownKeys = map[string]bool{"image": true, "build": true, "command": true, "container_name": true, "ports": true, "environment": true, "volumes": true, "networks": true, "restart": true, "depends_on": true, "profiles": true}
 
 // ComposeOutlineOf reads a compose file's text for the cards: its services
 // in the file's order, and the volumes and networks it declares.
@@ -361,6 +366,11 @@ func (a *App) ComposeService(text, name string) (ServiceEdit, error) {
 		}
 		return l
 	}
+	manual := len(profilesOf(svc)) > 0
+	if manual && !isManual(svc) {
+		e.Locked = append(e.Locked, "profiles") // names of its own: the text's to change
+	}
+	e.Manual = &manual
 	e.Ports = read("ports", "")
 	e.Volumes = read("volumes", "")
 	e.Environment = read("environment", "=")
@@ -409,6 +419,72 @@ func same(a, b []string) bool {
 	return true
 }
 
+// manualProfile is the profile of the services BoxForge leaves off until
+// they are started by hand.
+const manualProfile = "manual"
+
+// profilesOf lists the profiles a service is in.
+func profilesOf(svc *yaml.Node) []string {
+	l, _ := list(get(svc, "profiles"), "")
+	return l
+}
+
+// isManual says whether the service is one started by hand only.
+func isManual(svc *yaml.Node) bool { return same(profilesOf(svc), []string{manualProfile}) }
+
+// manualServices names the services in the files that are started by hand
+// only, and says whether any service has a profile at all.
+func manualServices(files []string) (names []string, any bool) {
+	for _, f := range files {
+		text, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		var doc yaml.Node
+		if yaml.Unmarshal(text, &doc) != nil {
+			continue
+		}
+		all, err := services(&doc, false)
+		if err != nil {
+			continue
+		}
+		for i := 0; i+1 < len(all.Content); i += 2 {
+			svc := all.Content[i+1]
+			if svc.Kind != yaml.MappingNode || len(profilesOf(svc)) == 0 {
+				continue
+			}
+			any = true
+			if name := all.Content[i].Value; isManual(svc) && !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	return names, any
+}
+
+// dropDependency takes name out of what the service waits for.
+func dropDependency(svc *yaml.Node, name string) {
+	dep := get(svc, "depends_on")
+	if dep == nil {
+		return
+	}
+	switch dep.Kind {
+	case yaml.SequenceNode:
+		kept := dep.Content[:0]
+		for _, item := range dep.Content {
+			if item.Value != name {
+				kept = append(kept, item)
+			}
+		}
+		dep.Content = kept
+	case yaml.MappingNode:
+		drop(dep, name)
+	}
+	if len(dep.Content) == 0 {
+		drop(svc, "depends_on")
+	}
+}
+
 // ComposeEdit applies an edit to a compose file's text and returns the
 // new text. Nothing is saved: the caller shows it for review.
 func (a *App) ComposeEdit(text string, e ServiceEdit) (string, error) {
@@ -436,24 +512,8 @@ func (a *App) ComposeEdit(text string, e ServiceEdit) (string, error) {
 		// Nobody can depend on what is gone.
 		for i := 1; i < len(all.Content); i += 2 {
 			other := all.Content[i]
-			dep := get(other, "depends_on")
-			if dep == nil {
-				continue
-			}
-			switch dep.Kind {
-			case yaml.SequenceNode:
-				kept := dep.Content[:0]
-				for _, item := range dep.Content {
-					if item.Value != e.Name {
-						kept = append(kept, item)
-					}
-				}
-				dep.Content = kept
-			case yaml.MappingNode:
-				drop(dep, e.Name)
-			}
-			if len(dep.Content) == 0 {
-				drop(other, "depends_on")
+			if other.Kind == yaml.MappingNode {
+				dropDependency(other, e.Name)
 			}
 		}
 	case "add":
@@ -637,6 +697,26 @@ func (a *App) ComposeEdit(text string, e ServiceEdit) (string, error) {
 				}
 			} else {
 				put("depends_on", deps, false)
+			}
+		}
+		if e.Manual != nil && !locked["profiles"] && *e.Manual != isManual(svc) {
+			if *e.Manual {
+				set(svc, "profiles", &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq", Style: yaml.FlowStyle, Content: []*yaml.Node{quoted(manualProfile)}})
+			} else {
+				drop(svc, "profiles")
+			}
+			// Compose refuses a service that comes up by itself and waits
+			// for one that doesn't.
+			for i := 0; i+1 < len(all.Content); i += 2 {
+				other := all.Content[i+1]
+				if other.Kind != yaml.MappingNode || len(profilesOf(other)) > 0 {
+					continue
+				}
+				for j := 0; j+1 < len(all.Content); j += 2 {
+					if on := all.Content[j+1]; on.Kind == yaml.MappingNode && isManual(on) {
+						dropDependency(other, all.Content[j].Value)
+					}
+				}
 			}
 		}
 	default:

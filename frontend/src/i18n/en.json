@@ -2682,5 +2682,17 @@
  "이 볼륨을 쓰는 컨테이너: {0}. 그 컨테이너가 다른 번호로 돌면 파일을 읽거나 쓰지 못할 수 있습니다.": "Containers using this volume: {0}. One that runs as another number may not be able to read or write the files.",
  "이 볼륨을 쓰는 컨테이너가 지금 도는 번호로 채우기:": "Fill in what a container using this volume runs as:",
  "지금 파일마다 소유자가 다르면 모두 같아지며, 앱이 예전 소유자로 되돌려 주지는 못합니다.": "Files that now have different owners all get the same one, and the app can't put the old owners back.",
- "채우기:": "Fill in:"
+ "채우기:": "Fill in:",
+ "내 PC의 {0}번 포트는 고르지 않은 컨테이너나 다른 프로그램이 쓰고 있어서, 이대로 옮기면 실패할 수 있습니다.": "Port {0} on this PC is used by a container you didn't pick or by another program, so the move may fail as it is.",
+ "내 PC의 {0}번 포트를 {1}이(가) 함께 쓰려고 합니다. 한 포트는 한 컨테이너만 쓸 수 있어서, 이대로 옮기면 실패합니다.": "Port {0} on this PC is asked for by all of these: {1}. Only one container can use a port, so the move would fail as it is.",
+ "포트를 바꾸면 그 포트로 접속하던 프로그램도 새 번호로 고쳐야 합니다. 필요 없는 포트면 위 카드에서 빼도 됩니다.": "If you change a port, programs that connect to it need the new number. If the port isn't needed, you can also remove it in the cards above.",
+ "# 수동으로만 켜는 서비스: 만들어 두기만 하고 켜지 않음": "# started by hand only: made, not started",
+ "다른 이름의 profiles가 적혀 있어 \"compose.yaml 글\" 탭에서 고칩니다.": "It has profiles of other names: change them in the \"compose.yaml text\" tab.",
+ "번갈아 쓰거나 가끔만 쓰는 서비스에 고릅니다. 프로젝트를 올리면 컨테이너를 만들어만 두고, 필요할 때 목록에서 시작을 누르면 켜집니다. 같은 포트를 쓰는 서비스는 한쪽을 멈춘 뒤 켜세요.": "For services used in turns or only now and then. Bringing the project up only makes the container; press Start in the list when you need it. If two use the same port, stop one before starting the other.",
+ "번갈아 쓰는 컨테이너라면 하나만 저절로 켜고 나머지는 수동으로만 켜게 하세요. 포트 번호를 그대로 둘 수 있습니다.": "If you use these containers in turns, let one start by itself and the others by hand only. The port numbers can then stay as they are.",
+ "수동으로만 켜기": "Started by hand",
+ "수동으로만 켜기 (올릴 때 켜지 않음)": "Start by hand only (left off when brought up)",
+ "수동으로만 켜는 서비스라 먼저 켤 서비스로 고를 수 없습니다.": "It is started by hand only, so others can't wait for it.",
+ "켜는 방식": "How it starts",
+ "하나만 켜고 나머지는 수동으로": "Start one, the others by hand"
 }

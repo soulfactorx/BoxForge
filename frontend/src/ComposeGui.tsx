@@ -25,10 +25,12 @@ export interface Svc {
   command?: string;
   containerName?: string;
   networks?: string[];
+  /** Left off when the project is brought up, started by hand (its profile is "manual"). */
+  manual?: boolean;
   extra?: string[];
 }
 
-interface Outline {
+export interface Outline {
   services: Svc[];
   volumes: string[];
   networks: string[];
@@ -93,19 +95,19 @@ function Rows(props: { label: string; help: string; placeholder: string; values:
   );
 }
 
-function Card(props: { s: Svc; others: string[]; outline: Outline; error: string; open: boolean; onToggle: () => void; onChange: (s: Svc) => void; onRemove: () => void; onFind: () => void }) {
+function Card(props: { s: Svc; others: Svc[]; outline: Outline; error: string; open: boolean; onToggle: () => void; onChange: (s: Svc) => void; onRemove: () => void; onFind: () => void }) {
   const { s } = props;
   const [confirming, setConfirming] = useState(false);
   const locked = (k: string) => s.locked.includes(k);
+  const from = s.image || (s.buildContext ? `빌드: ${s.buildContext}` : "");
+  const ports = s.ports.filter(Boolean);
   const set = (k: keyof Svc, v: unknown) => props.onChange({ ...s, [k]: v });
   return (
     <li className="df-step cg-svc" data-testid="cg-svc" aria-label={`${s.name} 서비스`}>
       <div className="df-head">
         <button type="button" className="link cg-toggle" aria-expanded={props.open} onClick={props.onToggle}>
-          {props.open ? "▾" : "▸"} <strong>{s.name}</strong>
+          <span aria-hidden="true">{props.open ? "▾" : "▸"}</span> <strong>{s.name}</strong>
         </button>
-        <code className="muted cg-sum">{s.image || (s.buildContext ? `빌드: ${s.buildContext}` : "")}</code>
-        {s.ports.filter(Boolean).length > 0 && <span className="muted sub">{`포트 ${s.ports.filter(Boolean).join(", ")}`}</span>}
         <span className="spacer" />
         {confirming ? (
           <>
@@ -123,6 +125,13 @@ function Card(props: { s: Svc; others: string[]; outline: Outline; error: string
           </button>
         )}
       </div>
+      {(from || s.manual || ports.length > 0) && (
+        <div className="cg-sum muted sub">
+          {from && <code>{from}</code>}
+          {s.manual && <span className="cg-manual">수동으로만 켜기</span>}
+          {ports.length > 0 && <span>{`포트 ${ports.join(", ")}`}</span>}
+        </div>
+      )}
       {props.open && (
         <div className="df-fields">
           <Row
@@ -187,14 +196,22 @@ function Card(props: { s: Svc; others: string[]; outline: Outline; error: string
               {s.restart && !restarts.some(([v]) => v === s.restart) && <option value={s.restart}>{s.restart}</option>}
             </select>
           </Row>
+          <Row label="켜는 방식" help={locked("profiles") ? '다른 이름의 profiles가 적혀 있어 "compose.yaml 글" 탭에서 고칩니다.' : "번갈아 쓰거나 가끔만 쓰는 서비스에 고릅니다. 프로젝트를 올리면 컨테이너를 만들어만 두고, 필요할 때 목록에서 시작을 누르면 켜집니다. 같은 포트를 쓰는 서비스는 한쪽을 멈춘 뒤 켜세요."}>
+            <div className="cg-checks one">
+              <label>
+                <input type="checkbox" disabled={locked("profiles")} checked={!!s.manual} onChange={(e) => set("manual", e.target.checked)} />
+                <span>수동으로만 켜기 (올릴 때 켜지 않음)</span>
+              </label>
+            </div>
+          </Row>
           {props.others.length > 0 && (
             <Row label="먼저 켤 서비스" help={locked("depends_on") ? '긴 형식이라 "compose.yaml 글" 탭에서 고칩니다.' : "이 서비스보다 먼저 켜져 있어야 하는 서비스입니다(예: 앱보다 DB 먼저)."}>
-              <div className="recipe-chips">
-                {props.others.map((o) => (
-                  <label key={o} className="check">
+              <div className="cg-checks">
+                {props.others.map(({ name: o, manual }) => (
+                  <label key={o} title={manual && !s.manual ? "수동으로만 켜는 서비스라 먼저 켤 서비스로 고를 수 없습니다." : undefined}>
                     <input
                       type="checkbox"
-                      disabled={locked("depends_on")}
+                      disabled={locked("depends_on") || (manual && !s.manual)}
                       checked={s.dependsOn.includes(o)}
                       onChange={(e) => set("dependsOn", e.target.checked ? [...s.dependsOn, o] : s.dependsOn.filter((d) => d !== o))}
                     />
@@ -273,9 +290,17 @@ export function ComposeGui({ text, onChange, showCli }: { text: string; onChange
 
   const change = (s: Svc) => {
     if (!outline) return;
+    const turned = outline.services.find((x) => x.name === s.name)?.manual !== s.manual;
     setOutline({ ...outline, services: outline.services.map((x) => (x.name === s.name ? s : x)) });
     // Rows still being filled in are not written yet.
-    write({ ...s, op: "set", environment: s.environment.filter((v) => v.split("=")[0].trim()), networks: (s.networks ?? []).filter((v) => v.trim()) }, s.name);
+    write({ ...s, op: "set", environment: s.environment.filter((v) => v.split("=")[0].trim()), networks: (s.networks ?? []).filter((v) => v.trim()) }, s.name).then((t) => {
+      // One that comes up by itself no longer waits for one that doesn't: read what became of the others.
+      if (turned && t !== null)
+        call<Outline>("ComposeOutlineOf", t).then(
+          (o) => t === latest.current && setOutline(o),
+          () => {},
+        );
+    });
   };
 
   const remove = async (s: Svc) => {
@@ -342,7 +367,7 @@ export function ComposeGui({ text, onChange, showCli }: { text: string; onChange
             key={s.name}
             s={s}
             outline={outline}
-            others={names.filter((n) => n !== s.name)}
+            others={outline.services.filter((o) => o.name !== s.name)}
             error={errors[s.name] ?? ""}
             open={!!open[s.name]}
             onToggle={() => setOpen({ ...open, [s.name]: !open[s.name] })}

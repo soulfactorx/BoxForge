@@ -57,6 +57,122 @@ test("picked containers become a compose file in a folder; they are left as they
   expect(sh(`docker inspect -f '{{.State.Running}}' bfe2e-cf-web`)).toBe("true");
 });
 
+test("long names: services to start first line up, the card heads and the buttons stay inside", async ({ page }) => {
+  const names = ["bfe2e-cf-long-ide-server-springboot", "bfe2e-cf-long-ide-server-tcp", "bfe2e-cf-long-nodemanager"];
+  for (const n of names) sh(`docker create --name ${n} ${n === names[0] ? "-p 18094:80 -p 18095:81 -p 18096:82" : ""} ${ALPINE} sleep 1`);
+  try {
+    await open(page);
+    await go(page, "containers");
+    for (const n of ["bfe2e-cf-db", ...names]) await page.getByLabel(`${n} 고르기`).check();
+    await page.getByRole("button", { name: "Compose로 만들기" }).click();
+    const d = page.getByRole("dialog", { name: "컨테이너로 Compose 파일 만들기" });
+    await d.getByRole("tab", { name: "쉬운 편집" }).click();
+    const cards = d.getByTestId("cg-svc");
+    await expect(cards).toHaveCount(4);
+    const boxes = cards.first().locator(".cg-checks:not(.one) input");
+    await expect(boxes).toHaveCount(3);
+    for (const [w, h] of [[1280, 800], [656, 960], [420, 800]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const rows = await boxes.evaluateAll((all) =>
+        all.map((b) => {
+          const i = b.getBoundingClientRect(), t = b.nextElementSibling!.getBoundingClientRect(), g = b.closest(".cg-checks")!.getBoundingClientRect();
+          return { left: Math.round(i.left - g.left), width: i.width, gap: Math.round(t.left - i.right), out: t.right > g.right + 1 };
+        }),
+      );
+      for (const r of rows) expect(r, `${w}px`).toMatchObject({ width: 15, gap: 8, out: false });
+      if (w < 700) expect(new Set(rows.map((r) => r.left)).size).toBe(1);
+      const wide = await cards.evaluateAll((all) => all.filter((c) => c.scrollWidth > c.clientWidth + 1).length);
+      expect(wide, `${w}px`).toBe(0);
+      await expect(d.getByRole("button", { name: "파일만 만들기" })).toBeInViewport({ ratio: 1 });
+      if (process.env.SHOTS) {
+        await boxes.last().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.SHOTS}/cf-${w}.png` });
+        await cards.last().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${process.env.SHOTS}/cf-${w}b.png` });
+      }
+    }
+    await boxes.nth(1).check();
+    await d.getByRole("tab", { name: "compose.yaml 글" }).click();
+    await expect(d.getByLabel("만들 compose 파일 내용")).toHaveValue(/depends_on:/);
+  } finally {
+    sh(`docker rm -f ${names.join(" ")}`, true);
+  }
+});
+
+test("two that want one port of this PC: said before the move, and changed at a press", async ({ page }) => {
+  // the second can only be stopped: the first has the port
+  sh(`docker create --name bfe2e-cf-a -p 18093:80 ${ALPINE} sleep 1`);
+  sh(`docker run -d --name bfe2e-cf-else -p 18097:80 ${ALPINE} sleep 3600`);
+  sh(`docker create --name bfe2e-cf-b -p 18097:80 ${ALPINE} sleep 1`);
+  try {
+    await open(page);
+    await go(page, "containers");
+    for (const n of ["bfe2e-cf-a", "bfe2e-cf-b", "bfe2e-cf-web"]) await page.getByLabel(`${n} 고르기`).check();
+    await page.getByRole("button", { name: "Compose로 만들기" }).click();
+    const d = page.getByRole("dialog", { name: "컨테이너로 Compose 파일 만들기" });
+    await d.getByLabel("프로젝트 폴더").fill(join(base, "bfe2e-cfports"));
+    const box = d.getByTestId("compose-from-ports");
+    await expect(box).toContainText("18093번 포트를");
+    await expect(box).toContainText("18097번 포트는 고르지 않은");
+    const go2 = d.getByRole("button", { name: "Compose로 옮기기…" });
+    await expect(go2).toBeDisabled();
+    await expect(d.getByRole("button", { name: "파일만 만들기" })).toBeEnabled();
+    await box.getByRole("button", { name: "비어 있는 포트로 바꾸기" }).click();
+    await expect(box).toHaveCount(0);
+    await expect(go2).toBeEnabled();
+    await d.getByRole("tab", { name: "compose.yaml 글" }).click();
+    const text = await d.getByLabel("만들 compose 파일 내용").inputValue();
+    // the one that runs keeps its port
+    expect(text.match(/"?18093:80/g)).toHaveLength(1);
+    expect(text).toMatch(/container_name: bfe2e-cf-web[\s\S]*?18093:80/);
+    expect(text).not.toContain("18097:80");
+  } finally {
+    sh(`docker rm -f bfe2e-cf-a bfe2e-cf-b bfe2e-cf-else`, true);
+  }
+});
+
+test("two that take turns on one port: one comes up, the other is there to be started by hand", async ({ page }) => {
+  sh(`docker run -d --name bfe2e-cf-p1 -p 18098:80 ${ALPINE} sleep 3600`);
+  sh(`docker create --name bfe2e-cf-p2 -p 18098:80 ${ALPINE} sleep 3600`);
+  const state = (n: string) => sh(`docker inspect -f '{{.State.Status}}' ${n}`, true);
+  try {
+    await open(page);
+    await go(page, "containers");
+    for (const n of ["bfe2e-cf-p2", "bfe2e-cf-p1"]) await page.getByLabel(`${n} 고르기`).check();
+    await page.getByRole("button", { name: "Compose로 만들기" }).click();
+    const d = page.getByRole("dialog", { name: "컨테이너로 Compose 파일 만들기" });
+    await d.getByRole("tab", { name: "쉬운 편집" }).click();
+    await d.getByLabel("프로젝트 폴더").fill(join(base, "bfe2e-cfturns"));
+    await d.getByTestId("compose-from-ports").getByRole("button", { name: "하나만 켜고 나머지는 수동으로" }).click();
+    await expect(d.getByTestId("compose-from-ports")).toHaveCount(0);
+    const card = (n: string) => d.getByRole("listitem", { name: `${n} 서비스` });
+    await expect(card("bfe2e-cf-p2").getByLabel("수동으로만 켜기 (올릴 때 켜지 않음)")).toBeChecked();
+    await expect(card("bfe2e-cf-p1").getByLabel("수동으로만 켜기 (올릴 때 켜지 않음)")).not.toBeChecked();
+    // it can't be waited for by one that comes up by itself
+    await expect(card("bfe2e-cf-p1").getByLabel("bfe2e-cf-p2", { exact: true })).toBeDisabled();
+    await d.getByRole("button", { name: "Compose로 옮기기…" }).click();
+    await d.getByTestId("compose-from-confirm").getByRole("button", { name: "옮기기" }).click();
+    const row = page.getByTestId("project-bfe2e-cfturns");
+    await expect(row).toBeVisible({ timeout: 60_000 });
+    expect([state("bfe2e-cf-p1"), state("bfe2e-cf-p2")]).toEqual(["running", "created"]);
+    expect(label("bfe2e-cf-p2")).toBe("bfe2e-cfturns");
+    // the other's turn, from the list
+    await go(page, "containers");
+    const one = (n: string) => page.getByRole("row").filter({ has: page.getByRole("button", { name: n, exact: true }) });
+    await one("bfe2e-cf-p1").getByRole("button", { name: /멈추기|정지|중지/ }).first().click();
+    await expect.poll(() => state("bfe2e-cf-p1"), { timeout: 30_000 }).toBe("exited");
+    await one("bfe2e-cf-p2").getByRole("button", { name: /시작/ }).first().click();
+    await expect.poll(() => state("bfe2e-cf-p2")).toBe("running");
+    // taken down, both go
+    await go(page, "compose");
+    await row.getByRole("button", { name: "내리기" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "내리기" }).click();
+    await expect.poll(() => state("bfe2e-cf-p1") + state("bfe2e-cf-p2"), { timeout: 60_000 }).not.toMatch(/running|created|exited/);
+  } finally {
+    sh(`docker rm -f bfe2e-cf-p1 bfe2e-cf-p2`, true);
+  }
+});
+
 test("a move that fails puts the containers back and takes the file away", async ({ page }) => {
   const d = await draft(page);
   const box = d.getByLabel("만들 compose 파일 내용");

@@ -112,6 +112,17 @@ func (a *App) ComposeAction(req ComposeRequest) error {
 	if req.Action != "down" && req.Action != "pull" && req.Action != "purge" {
 		tail = append(append([]string{}, tail...), req.Services...)
 	}
+	// Services started by hand only: Compose leaves them out unless told of
+	// their profile, so a project taken down would keep theirs. Brought up,
+	// theirs are made too, not started: there to be started by hand.
+	manual, profiles := manualServices(req.Files)
+	if profiles && (req.Action == "down" || req.Action == "purge" || req.Action == "stop" && len(req.Services) == 0) {
+		args = append(args, "--profile", "*")
+	}
+	var then []string
+	if len(manual) > 0 && len(req.Services) == 0 && (req.Action == "up" || req.Action == "upbuild") {
+		then = append(append(append([]string{}, args...), "create"), manual...)
+	}
 	name, full, env := a.docker(append(args, tail...)...)
 	if name != "docker" {
 		// Run inside WSL: this PC's folder means nothing there, and the
@@ -124,10 +135,16 @@ func (a *App) ComposeAction(req ComposeRequest) error {
 	if err != nil {
 		return err
 	}
-	err = clirunner.Run(ctx, dir, env, name, full, func(line string) {
+	say := func(line string) {
 		job.add(line)
 		a.emit("compose", ComposeLine{Key: req.Key, Line: line})
-	})
+	}
+	err = clirunner.Run(ctx, dir, env, name, full, say)
+	if err == nil && then != nil {
+		say("$ docker compose create " + strings.Join(manual, " ") + "  # 수동으로만 켜는 서비스: 만들어 두기만 하고 켜지 않음")
+		name, full, env = a.docker(then...)
+		err = clirunner.Run(ctx, dir, env, name, full, say)
+	}
 	job.end(err)
 	return err
 }
