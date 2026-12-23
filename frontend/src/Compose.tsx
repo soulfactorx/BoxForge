@@ -58,12 +58,16 @@ function Progressing({ lines, busy }: { lines: string[]; busy: boolean }) {
     return () => clearInterval(t);
   }, [busy]);
   const state = new Map<string, string>();
+  // The app's own work says its steps in front: "[3/12] Container shop-db Starting".
+  let steps: [number, number] | null = null;
   for (const l of lines) {
-    const m = stepLine.exec(l);
+    const n = /^\[(\d+)\/(\d+)\] /.exec(l);
+    if (n) steps = [+n[1], +n[2]];
+    const m = stepLine.exec(n ? l.slice(n[0].length) : l);
     if (m) state.set((m[1] ?? "") + " " + m[2], m[3]);
   }
-  const total = state.size;
-  const done = [...state.values()].filter((s) => finished.has(s)).length;
+  const total = steps ? steps[1] : state.size;
+  const done = steps ? steps[0] : [...state.values()].filter((s) => finished.has(s)).length;
   const current = [...state.entries()].reverse().find(([, s]) => !finished.has(s) && s !== "Error");
   const failed = !busy && lines.some((l) => l.startsWith("✖"));
   const seconds = Math.max(0, Math.round(((busy ? now : ended || now) - started) / 1000));
@@ -74,7 +78,7 @@ function Progressing({ lines, busy }: { lines: string[]; busy: boolean }) {
         <strong>{busy ? (current ? `${current[0].trim().split(" ").pop()} ${doingNow[current[1]] ?? current[1]}` : "준비하는 중") : failed ? "실패했습니다" : "끝났습니다"}</strong>
         {total > 0 && (
           <span className="muted">
-            {total}개 중 {done}개 완료
+            {steps ? `${total}단계 중 ${done}단계 완료` : `${total}개 중 ${done}개 완료`}
           </span>
         )}
         <span className="muted">{seconds}초</span>
@@ -240,9 +244,16 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       `docker start ${names.join(" ")}`,
       `docker rm ${names.map((n) => n + "-old").join(" ")}`,
     ].join(" && ") + "  # 같은 설정 그대로, compose 라벨만 빼고";
+    const key = `p${++serial.current}`;
     setBusy({ key: p.name, text: "일반 컨테이너로 바꾸는 중" });
-    const ok = await run(command, () => call("ComposeToPlain", p.name));
+    setOutput({ title: `${p.name} · 일반 컨테이너로 바꾸기`, lines: [] });
+    const off = on("compose", (l: { key: string; line: string }) => {
+      if (l.key === key) setOutput((o) => (o ? { ...o, lines: o.lines.concat(l.line).slice(-500) } : o));
+    });
+    const ok = await run(command, () => call("ComposeToPlain", key, p.name));
+    off();
     setBusy(null);
+    setOutput((o) => (o ? { ...o, lines: o.lines.concat(ok ? "✔ 끝났습니다. 이제 컨테이너 화면에서 하나씩 다룹니다." : "✖ 실패해서 원래대로 되돌렸습니다. 아래 상태 표시줄에 이유가 있습니다.") } : o));
     if (ok && opened === p.name) setOpened(null);
   };
   const [viewing, setViewing] = useState<{ file: string; text: string } | null>(null);

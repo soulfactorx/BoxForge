@@ -2694,5 +2694,10 @@
  "수동으로만 켜기 (올릴 때 켜지 않음)": "Start by hand only (left off when brought up)",
  "수동으로만 켜는 서비스라 먼저 켤 서비스로 고를 수 없습니다.": "It is started by hand only, so others can't wait for it.",
  "켜는 방식": "How it starts",
- "하나만 켜고 나머지는 수동으로": "Start one, the others by hand"
+ "하나만 켜고 나머지는 수동으로": "Start one, the others by hand",
+ "{0} · 일반 컨테이너로 바꾸기": "{0} · Make plain containers",
+ "{0}단계 중 {1}단계 완료": "{1} of {0} steps done",
+ "✔ 끝났습니다. 이제 컨테이너 화면에서 하나씩 다룹니다.": "✔ Done. They are now handled one by one on the Containers page.",
+ "✖ 실패해서 원래대로 되돌렸습니다. 아래 상태 표시줄에 이유가 있습니다.": "✖ It failed and was put back as it was. The reason is in the status bar below.",
+ "만들던 것을 지우고 원래 컨테이너로 되돌리는 중…": "Removing what was made and putting the original containers back…"
 }

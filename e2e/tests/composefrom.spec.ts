@@ -211,7 +211,13 @@ test("a Compose project made plain again: the names, settings and data stay, Com
   const d = page.getByRole("dialog", { name: "bfe2e-cfmove: 일반 컨테이너로 바꾸기" });
   await expect(d).toContainText("bfe2e-cf-db");
   await d.getByRole("button", { name: "바꾸기" }).click();
+  // how far it is: two containers, each stopped, made, started, and its old one removed
+  const out = page.getByTestId("compose-output");
+  await expect(out.getByTestId("compose-progress")).toContainText("8단계 중");
   await expect(row).toHaveCount(0, { timeout: 60_000 });
+  await expect(out.getByTestId("compose-progress")).toContainText("8단계 중 8단계 완료", { timeout: 30_000 });
+  await expect(out).toContainText("Container bfe2e-cf-web Started");
+  await expect(out).toContainText("✔ 끝났습니다");
   await expect(page.getByTestId("cli")).toContainText("docker rename bfe2e-cf-web bfe2e-cf-web-old");
   expect(label("bfe2e-cf-web")).toBe("");
   expect(sh(`docker inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' bfe2e-cf-web`)).toBe("true unless-stopped");

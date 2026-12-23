@@ -105,7 +105,7 @@ func (a *App) VolumeRename(old, name string) error {
 		say("이 볼륨을 쓰는 컨테이너를 멈추는 중", 0)
 	}
 	// Stopped first, so that nothing writes while the data is copied.
-	set, err := a.setAside(ctx, users)
+	set, err := a.setAside(ctx, users, func(string, string) {})
 	if err != nil {
 		return err
 	}

@@ -527,17 +527,19 @@ type aside struct {
 
 // setAside stops the containers and renames them out of the way: their
 // names and ports are wanted by what comes next.
-func (a *App) setAside(ctx context.Context, members []engine.Container) ([]aside, error) {
+func (a *App) setAside(ctx context.Context, members []engine.Container, say func(what, name string)) ([]aside, error) {
 	cs := a.eng().Containers()
 	stamp := time.Now().Format("150405")
 	var done []aside
 	for _, c := range members {
 		up := c.State == "running" || c.State == "paused" || c.State == "restarting"
 		if up {
+			say("Stopping", c.Name)
 			if err := cs.Stop(ctx, c.ID); err != nil {
 				a.putBack(done)
 				return nil, err
 			}
+			say("Stopped", c.Name)
 		}
 		if err := cs.Rename(ctx, c.ID, c.Name+"-old-"+stamp); err != nil {
 			if up {
@@ -601,7 +603,9 @@ func (a *App) ComposeMove(key string, ids []string, dir, text string) (string, e
 	if err != nil {
 		return "", err
 	}
-	set, err := a.setAside(ctx, members)
+	set, err := a.setAside(ctx, members, func(what, name string) {
+		a.emit("compose", ComposeLine{Key: key, Line: " Container " + name + " " + what})
+	})
 	if err != nil {
 		_ = os.Remove(file)
 		return "", err
@@ -626,8 +630,10 @@ func (a *App) ComposeMove(key string, ids []string, dir, text string) (string, e
 // volumes and place on its networks, without Compose's labels, and started
 // (those that ran) in the order the project started them. Compose no
 // longer knows them; the compose file stays where it is. If one can't be
-// made, those made are removed and the project's put back.
-func (a *App) ComposeToPlain(project string) ([]string, error) {
+// made, those made are removed and the project's put back. How far it is
+// comes as "compose" events tagged key, in Compose's own words with the
+// steps done and to do in front: "[3/12] Container shop-db Starting".
+func (a *App) ComposeToPlain(key, project string) ([]string, error) {
 	if nerdctl.Is(a.eng()) {
 		return nil, fmt.Errorf("이 엔진에서는 아직 Compose 프로젝트를 일반 컨테이너로 바꿀 수 없습니다")
 	}
@@ -651,7 +657,24 @@ func (a *App) ComposeToPlain(project string) ([]string, error) {
 		}
 		raws[c.ID] = plainRaw
 	}
-	set, err := a.setAside(ctx, members)
+	// Steps: each is made and its old one removed; those that ran are also
+	// stopped and started.
+	did, steps := 0, 2*len(members)
+	for _, c := range members {
+		if c.State == "running" || c.State == "paused" || c.State == "restarting" {
+			steps += 2
+		}
+	}
+	line := func(s string) {
+		a.emit("compose", ComposeLine{Key: key, Line: fmt.Sprintf("[%d/%d] %s", did, steps, s)})
+	}
+	say := func(what, name string) {
+		if strings.HasSuffix(what, "ed") {
+			did++
+		}
+		line("Container " + name + " " + what)
+	}
+	set, err := a.setAside(ctx, members, say)
 	if err != nil {
 		return nil, err
 	}
@@ -659,30 +682,37 @@ func (a *App) ComposeToPlain(project string) ([]string, error) {
 	undo := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), actionTimeout)
 		defer cancel()
+		line("만들던 것을 지우고 원래 컨테이너로 되돌리는 중…")
 		for _, id := range made {
 			_ = cs.Remove(ctx, id, true, false)
 		}
 		a.putBack(set)
 	}
 	for _, c := range members {
+		say("Creating", c.Name)
 		id, _, err := cs.CreateFrom(ctx, raws[c.ID], c.Image)
 		if err != nil {
 			undo()
 			return nil, fmt.Errorf("%s: %w", c.Name, err)
 		}
 		made = append(made, id)
+		say("Created", c.Name)
 	}
 	for i, s := range set {
 		if !s.up {
 			continue
 		}
+		say("Starting", s.name)
 		if err := cs.Start(ctx, made[i]); err != nil {
 			undo()
 			return nil, fmt.Errorf("%s: %w", s.name, err)
 		}
+		say("Started", s.name)
 	}
 	for _, s := range set {
+		say("Removing", s.name+"-old")
 		_ = cs.Remove(ctx, s.id, true, false)
+		say("Removed", s.name+"-old")
 	}
 	return made, nil
 }
