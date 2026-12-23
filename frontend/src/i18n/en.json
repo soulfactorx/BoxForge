@@ -2699,5 +2699,8 @@
  "{0}단계 중 {1}단계 완료": "{1} of {0} steps done",
  "✔ 끝났습니다. 이제 컨테이너 화면에서 하나씩 다룹니다.": "✔ Done. They are now handled one by one on the Containers page.",
  "✖ 실패해서 원래대로 되돌렸습니다. 아래 상태 표시줄에 이유가 있습니다.": "✖ It failed and was put back as it was. The reason is in the status bar below.",
- "만들던 것을 지우고 원래 컨테이너로 되돌리는 중…": "Removing what was made and putting the original containers back…"
+ "만들던 것을 지우고 원래 컨테이너로 되돌리는 중…": "Removing what was made and putting the original containers back…",
+ "{0} 이 PC의 다른 컨테이너나 프로그램이 그 포트를 쓰고 있습니다. 그쪽을 멈춘 뒤 컨테이너 목록에서 시작하세요": "{0} Another container or program on this PC is using that port. Stop it, then start this one from the container list",
+ "가져왔습니다: {0}. 시작한 것: {1}.": "Imported: {0}. Started: {1}.",
+ "컨테이너 \"{0}\"은(는) 수동으로만 켜는 서비스라 켜지 않았습니다. 필요할 때 시작을 누르세요.": "Container \"{0}\" is a service started by hand only, so it was left off. Press Start when you need it."
 }

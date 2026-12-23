@@ -440,27 +440,43 @@ func manualServices(files []string) (names, profiles []string) {
 		if err != nil {
 			continue
 		}
-		var doc yaml.Node
-		if yaml.Unmarshal(text, &doc) != nil {
+		ns, ps := manualIn(text)
+		for _, n := range ns {
+			if !slices.Contains(names, n) {
+				names = append(names, n)
+			}
+		}
+		for _, p := range ps {
+			if !slices.Contains(profiles, p) {
+				profiles = append(profiles, p)
+			}
+		}
+	}
+	return names, profiles
+}
+
+// manualIn is manualServices for one file's text.
+func manualIn(text []byte) (names, profiles []string) {
+	var doc yaml.Node
+	if yaml.Unmarshal(text, &doc) != nil {
+		return nil, nil
+	}
+	all, err := services(&doc, false)
+	if err != nil {
+		return nil, nil
+	}
+	for i := 0; i+1 < len(all.Content); i += 2 {
+		svc := all.Content[i+1]
+		if svc.Kind != yaml.MappingNode {
 			continue
 		}
-		all, err := services(&doc, false)
-		if err != nil {
-			continue
+		for _, p := range profilesOf(svc) {
+			if serviceName.MatchString(p) && !slices.Contains(profiles, p) {
+				profiles = append(profiles, p)
+			}
 		}
-		for i := 0; i+1 < len(all.Content); i += 2 {
-			svc := all.Content[i+1]
-			if svc.Kind != yaml.MappingNode || len(profilesOf(svc)) == 0 {
-				continue
-			}
-			for _, p := range profilesOf(svc) {
-				if serviceName.MatchString(p) && !slices.Contains(profiles, p) {
-					profiles = append(profiles, p)
-				}
-			}
-			if name := all.Content[i].Value; isManual(svc) && !slices.Contains(names, name) {
-				names = append(names, name)
-			}
+		if isManual(svc) {
+			names = append(names, all.Content[i].Value)
 		}
 	}
 	return names, profiles

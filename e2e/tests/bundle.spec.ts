@@ -133,6 +133,39 @@ test("a Compose project is exported with its folders and files, and comes back w
   }
 });
 
+test("starting after an import leaves off the services started by hand only", async ({ page }) => {
+  const dir = mkdtempSync(join(tmpdir(), "bfe2e-turns-"));
+  const svc = `image: ${ALPINE}\n    init: true\n    command: sleep 1d\n    ports: ["18103:80"]`;
+  writeFileSync(join(dir, "compose.yaml"), `services:\n  a:\n    container_name: bfe2e-turn-a\n    ${svc}\n  b:\n    container_name: bfe2e-turn-b\n    ${svc}\n    profiles: ["manual"]\n`);
+  const compose = `docker compose -p bfe2e-turns -f ${join(dir, "compose.yaml")}`;
+  const file = join(mkdtempSync(join(tmpdir(), "bfe2e-bundle-")), "turns.boxforge");
+  const state = (n: string) => sh(`docker inspect -f '{{.State.Status}}' ${n}`, true);
+  try {
+    sh(`${compose} up -d && ${compose} create b`);
+    await open(page);
+    await go(page, "containers");
+    await page.locator("tr", { hasText: "bfe2e-turn-a" }).getByRole("button", { name: "더보기" }).click();
+    await page.getByRole("menuitem", { name: "파일로 내보내기" }).click();
+    const dlg = page.getByRole("dialog");
+    await dlg.getByRole("button", { name: "bfe2e-turns" }).click();
+    await dlg.getByLabel("저장할 파일").fill(file);
+    await dlg.getByRole("button", { name: "내보내기", exact: true }).click();
+    await expect(page.getByText("파일로 내보냈습니다")).toBeVisible({ timeout: 90_000 });
+    sh(`${compose} --profile manual down -t 1`);
+    await page.getByRole("button", { name: "가져오기", exact: true }).click();
+    await dlg.getByLabel("가져올 파일").fill(file);
+    await dlg.getByRole("button", { name: "열기" }).click();
+    await dlg.getByRole("checkbox", { name: /가져온 뒤 바로 시작/ }).check();
+    await dlg.getByRole("button", { name: "가져오기", exact: true }).click();
+    await expect(page.getByText(/"bfe2e-turn-b"은\(는\) 수동으로만 켜는 서비스라 켜지 않았습니다/)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/시작한 것: bfe2e-turn-a\./)).toBeVisible();
+    await expect(page.getByText(/시작하지 못했습니다/)).toHaveCount(0);
+    expect([state("bfe2e-turn-a"), state("bfe2e-turn-b")]).toEqual(["running", "created"]);
+  } finally {
+    sh(`docker rm -f bfe2e-turn-a bfe2e-turn-b; docker network rm bfe2e-turns_default`, true);
+  }
+});
+
 test("an image made on this PC comes back under its own name, for Compose to find", async ({ page }) => {
   sh(`docker tag ${ALPINE} bfe2e-own:v1`);
   sh(`docker run -d --name bfe2e-own bfe2e-own:v1 sleep 1d`);

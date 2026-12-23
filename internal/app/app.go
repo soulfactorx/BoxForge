@@ -1927,11 +1927,23 @@ func (a *App) CopyContainer(key, id, targetID string, o CopyOptions) ([]string, 
 // portHint adds, to an engine's complaint that a port is taken, what
 // usually took it: the very container being copied, still running.
 func portHint(err error) error {
-	low := strings.ToLower(err.Error())
-	if strings.Contains(low, "port") && (strings.Contains(low, "already") || strings.Contains(low, "in use") || strings.Contains(low, "conflict")) {
+	if aboutPort(err) {
 		return fmt.Errorf("%w\n\n같은 PC의 다른 엔진으로 복사할 때는 원본 컨테이너가 그 포트를 쓰고 있기 때문인 경우가 많습니다. 원본을 중지한 뒤 다시 복사하세요", err)
 	}
 	return err
+}
+
+// portTaken is portHint for containers brought in from a file.
+func portTaken(err error) error {
+	if aboutPort(err) {
+		return fmt.Errorf("%w\n\n이 PC의 다른 컨테이너나 프로그램이 그 포트를 쓰고 있습니다. 그쪽을 멈춘 뒤 컨테이너 목록에서 시작하세요", err)
+	}
+	return err
+}
+
+func aboutPort(err error) bool {
+	low := strings.ToLower(err.Error())
+	return strings.Contains(low, "port") && (strings.Contains(low, "already") || strings.Contains(low, "in use") || strings.Contains(low, "conflict"))
 }
 
 // ---- engines on other machines

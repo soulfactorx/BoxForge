@@ -56,6 +56,7 @@ export function importNotes(notes: string[]) {
       const [name, ...why] = n.slice(13).split("=");
       return `컨테이너 "${name}"을(를) 시작하지 못했습니다: ${why.join("=")}`;
     }
+    if (n.startsWith("start-manual:")) return `컨테이너 "${n.slice(13)}"은(는) 수동으로만 켜는 서비스라 켜지 않았습니다. 필요할 때 시작을 누르세요.`;
     if (n.startsWith("container-kept:")) return `컨테이너 "${n.slice(15)}"은(는) 같은 이름이 이미 있어서 만들지 않았습니다.`;
     return n;
   });
@@ -294,7 +295,7 @@ export function ImportDialog({ run, onClose, onDone }: ImportProps) {
     const names = info.containers.map((c) => c.name);
     // Started, unless called off: all but those that failed to start.
     const unstarted = notes.filter((n) => n.startsWith("start-failed:")).map((n) => n.slice(13).split("=")[0]);
-    const started = !start ? null : notes.includes("start-stopped") ? "stopped" : { ok: names.filter((n) => !unstarted.includes(n)), failed: unstarted };
+    const started = !start ? null : notes.includes("start-stopped") ? "stopped" : { ok: names.filter((n) => !unstarted.includes(n) && !notes.includes("start-manual:" + n)), failed: unstarted };
     if (ok) onDone(names, importNotes(notes), started);
     else setError(failed);
   };

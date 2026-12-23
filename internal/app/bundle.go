@@ -488,7 +488,7 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 			names[c.Name] = true
 		}
 	}
-	_, composeImages := composeFiles(zr, info)
+	_, composeImages, manual := composeFiles(zr, info)
 	said := map[string]bool{}
 	for _, m := range info.Missing {
 		to, _ := move(m)
@@ -545,7 +545,7 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		say(c.Name + ": 컨테이너를 만드는 중")
 		id, more, err := rt.Containers().CreateFrom(ctx, raw, asOriginal(ctx, rt, c.Image, original))
 		if err != nil {
-			return notes, fmt.Errorf("%s: %w", c.Name, portHint(err))
+			return notes, fmt.Errorf("%s: %w", c.Name, portTaken(err))
 		}
 		made = append(made, madeContainer{id: id, name: c.Name, raw: raw})
 		for _, n := range more {
@@ -573,6 +573,11 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 		order, waits := startOrder(made, composeDeps(zr, info))
 	starting:
 		for _, m := range order {
+			// Left off when Compose brings the project up: here too.
+			if manual[m.service()] {
+				notes = append(notes, "start-manual:"+m.name)
+				continue
+			}
 			// What it waits for, as Compose would: those it depends on
 			// being healthy (or done) first.
 			for _, w := range waits[m.name] {
@@ -588,7 +593,7 @@ func (a *App) ImportBundle(key, file string, start bool) ([]string, error) {
 			}
 			say(fmt.Sprintf("%s: 시작하는 중", m.name))
 			if err := rt.Containers().Start(ctx, m.id); err != nil {
-				notes = append(notes, "start-failed:"+m.name+"="+portHint(err).Error())
+				notes = append(notes, "start-failed:"+m.name+"="+portTaken(err).Error())
 			} else {
 				started = append(started, m)
 			}
@@ -671,6 +676,15 @@ type madeContainer struct {
 	raw      []byte
 }
 
+// service is the Compose service it is of, as project/service.
+func (m madeContainer) service() string {
+	var c struct {
+		Config struct{ Labels map[string]string }
+	}
+	_ = json.Unmarshal(m.raw, &c)
+	return c.Config.Labels["com.docker.compose.project"] + "/" + c.Config.Labels["com.docker.compose.service"]
+}
+
 // dependency is one container waiting for another: the name of the one
 // waited for, and for what (service_started, service_healthy,
 // service_completed_successfully), as in Compose.
@@ -682,14 +696,15 @@ type dependency struct {
 // project/service. Compose writes them into a label too, but not every
 // engine keeps it whole (Kiri's left some out).
 func composeDeps(zr *zip.ReadCloser, info BundleInfo) map[string][]dependency {
-	deps, _ := composeFiles(zr, info)
+	deps, _, _ := composeFiles(zr, info)
 	return deps
 }
 
 // composeFiles reads the Compose files in a bundle: each service's
-// depends_on and image name, by project/service.
-func composeFiles(zr *zip.ReadCloser, info BundleInfo) (map[string][]dependency, map[string]string) {
-	deps, images := map[string][]dependency{}, map[string]string{}
+// depends_on and image name, by project/service, and those that are
+// started by hand only.
+func composeFiles(zr *zip.ReadCloser, info BundleInfo) (map[string][]dependency, map[string]string, map[string]bool) {
+	deps, images, manual := map[string][]dependency{}, map[string]string{}, map[string]bool{}
 	// The project each Compose file belongs to, from the containers' labels.
 	project := map[string]string{}
 	for _, c := range info.Containers {
@@ -734,10 +749,14 @@ func composeFiles(zr *zip.ReadCloser, info BundleInfo) (map[string][]dependency,
 			for svc, name := range im {
 				images[p+"/"+svc] = name
 			}
+			names, _ := manualIn(b)
+			for _, svc := range names {
+				manual[p+"/"+svc] = true
+			}
 		}
 		in.Close()
 	}
-	return deps, images
+	return deps, images, manual
 }
 
 // parseCompose reads one Compose file's services: what each depends on,

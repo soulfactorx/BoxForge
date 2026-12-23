@@ -713,6 +713,8 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
               ? `가져왔습니다: ${names.join(", ")}. 멈춘 상태로 만들어졌으니 확인한 뒤 시작하세요.`
               : started === "stopped"
                 ? `가져왔습니다: ${names.join(", ")}.`
+                : started.failed.length === 0 && started.ok.length < names.length
+                ? `가져왔습니다: ${names.join(", ")}. 시작한 것: ${started.ok.join(", ") || "-"}.`
                 : started.failed.length === 0
                 ? `가져와서 시작했습니다: ${names.join(", ")}.`
                 : started.ok.length
