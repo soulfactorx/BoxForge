@@ -75,9 +75,18 @@ try {
     ok("the released app is running", !!was, was);
     const got = await call(p, "ApplyUpdate");
     ok("it updates itself", !got.e, got.e);
-    await call(p, "Restart");
+    await call(p, "Restart").catch(() => {}); // its page goes away
     await browser.close().catch(() => {});
-    await until("the new one instead of the old", async () => (({ p, browser } = await page()), (await call(p, "Version")).v === version || (await browser.close(), false)), 60_000);
+    await until(
+      "the new one instead of the old",
+      async () => {
+        ({ p, browser } = await page());
+        if ((await call(p, "Version")).v === version) return true;
+        await browser.close();
+        return false;
+      },
+      60_000,
+    );
     ok("the new version came up by itself", true, version);
     ok("what the page had kept is still there", (await p.evaluate(() => localStorage.getItem("bf.detailWidth"))) === "555", await p.evaluate(() => location.origin));
     ok("one BoxForge is running", running().length === 1, running().join(" "));
