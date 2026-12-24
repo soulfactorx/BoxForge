@@ -5,21 +5,18 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
-	goruntime "runtime"
+	"runtime"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/linux"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
-	"github.com/soulfactorx/boxforge/frontend"
 	"github.com/soulfactorx/boxforge/internal/app"
 	"github.com/soulfactorx/boxforge/internal/desktop"
 	"github.com/soulfactorx/boxforge/internal/engines"
@@ -45,48 +42,60 @@ func main() {
 	if err := desktop.Register(icon); err != nil {
 		log.Printf("desktop entry: %v", err)
 	}
-	// ctx is the window, once there is one. quitting is set when the app is
-	// to end for real, not go to the tray.
-	var ctx atomic.Value
-	var quitting atomic.Bool
+	page, err := assets()
+	if err != nil {
+		log.Fatal(err)
+	}
+	var win *application.WebviewWindow
+	started := make(chan struct{})
 	show := func() {
-		if c, ok := ctx.Load().(context.Context); ok {
-			if goruntime.GOOS == "darwin" {
-				runtime.Show(c) // the app, hidden by closing its window
-			}
-			runtime.WindowShow(c)
-			runtime.WindowUnminimise(c)
+		if win == nil {
+			return
 		}
+		win.UnMinimise()
+		win.Show()
+		win.Focus()
 	}
-	quit := func() {
-		quitting.Store(true)
-		if c, ok := ctx.Load().(context.Context); ok {
-			runtime.Quit(c)
-		}
-	}
+	var shell *application.App
+	shell = application.New(application.Options{
+		Name: "BoxForge",
+		Icon: icon,
+		Services: []application.Service{
+			application.NewService(a),
+			application.NewService(&starter{func() {
+				app.Start(a, func(event string, data any) { shell.Event.Emit(event, data) })
+			}}),
+		},
+		Assets: application.AssetOptions{Handler: page},
+		// Opening BoxForge while it is running (in the tray, perhaps)
+		// brings its window back instead of starting another.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID:               "boxforge-6f1c2a54-7d0e-4b57-9d0b-2f3a1c9e8b11",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) { show() },
+		},
+		Linux:      application.LinuxOptions{ProgramName: desktop.Name},
+		OnShutdown: func() { app.Stop(a) },
+	})
+	quit := func() { shell.Quit() }
 	app.SetQuit(quit)
 	// A notification of the desktop (Windows' toast, Linux's notifier): what
 	// an update from the tray came to, seen with the window closed.
-	var notifications sync.Once
+	notifier := notifications.New()
+	var notifierUp sync.Once
 	tell := func(title, body string) {
-		var c context.Context
-		// At start the window (and so the notifier) may not be there yet.
-		for i := 0; i < 100; i++ {
-			if v, ok := ctx.Load().(context.Context); ok {
-				c = v
-				break
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
-		if c == nil {
-			return
-		}
-		notifications.Do(func() {
-			if err := runtime.InitializeNotifications(c); err != nil {
+		<-started
+		notifierUp.Do(func() {
+			if err := notifier.ServiceStartup(shell.Context(), application.ServiceOptions{}); err != nil {
 				log.Printf("notifications: %v", err)
+				return
+			}
+			if runtime.GOOS == "darwin" { // macOS shows none until the user has allowed them
+				if _, err := notifier.RequestNotificationAuthorization(); err != nil {
+					log.Printf("notifications: %v", err)
+				}
 			}
 		})
-		if err := runtime.SendNotification(c, runtime.NotificationOptions{ID: fmt.Sprintf("boxforge-%d", time.Now().UnixNano()), Title: title, Body: body}); err != nil {
+		if err := notifier.SendNotification(notifications.NotificationOptions{ID: fmt.Sprintf("boxforge-%d", time.Now().UnixNano()), Title: title, Body: body}); err != nil {
 			log.Printf("notification: %v", err)
 		}
 	}
@@ -100,88 +109,97 @@ func main() {
 	if signIn {
 		wait = 30 * time.Second
 	}
-	tray := startTray(show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart, tell: tell}, wait, app.TrayCameUp)
-	hidden := signIn && tray
-	app.SetTray(tray, func() {
-		if c, ok := ctx.Load().(context.Context); ok {
-			runtime.WindowHide(c)
-		}
-	})
-	// macOS: the window's close button hides BoxForge (as Mac apps do: the
-	// Dock's icon or the menu bar's brings it back) and ⌘Q quits. Both
-	// reach the app as the same "close", so it is told apart here.
-	hideOnClose := goruntime.GOOS == "darwin" && tray && engines.Setting("tray.close") != "off"
-	err = wails.Run(&options.App{
-		StartHidden: hidden,
+	tray := startTray(shell, show, quit, &trayUpdate{check: a.CheckUpdate, apply: a.ApplyUpdate, restart: a.Restart, tell: tell}, started, wait, app.TrayCameUp)
+
+	win = shell.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:      "main",
+		Title:     "BoxForge",
+		URL:       "/",
+		Width:     1280,
+		Height:    800,
+		MinWidth:  900,
+		MinHeight: 560,
+		Hidden:    signIn && tray,
 		// Files and folders dragged from the PC onto a files view are put
 		// there: the window gives their paths (frontend/src/drops.ts).
-		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
-		// Opening BoxForge while it is running (in the tray, perhaps)
-		// brings its window back instead of starting another.
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId:               "boxforge-6f1c2a54-7d0e-4b57-9d0b-2f3a1c9e8b11",
-			OnSecondInstanceLaunch: func(options.SecondInstanceData) { show() },
-		},
-		// Closing the window keeps BoxForge in the tray, when there is one
-		// and the user has not chosen otherwise.
-		OnBeforeClose: func(context.Context) bool {
-			if goruntime.GOOS == "darwin" {
-				return false // ⌘Q, the Dock's Quit, the menu bar's 종료
-			}
-			return !quitting.Load() && a.Closing()
-		},
-		HideWindowOnClose: hideOnClose,
-		Linux:             &linux.Options{Icon: icon, ProgramName: desktop.Name},
-		Title:             "BoxForge",
-		Width:             1280,
-		Height:            800,
-		MinWidth:          900,
-		MinHeight:         560,
-		AssetServer:       &assetserver.Options{Assets: frontend.Dist},
-		OnStartup: func(c context.Context) {
-			ctx.Store(c)
-			ctx := c
-			app.Start(a, func(event string, data any) { runtime.EventsEmit(ctx, event, data) })
-			app.SetCertPicker(func() (string, error) {
-				return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
-					Title:   "인증서 파일 선택",
-					Filters: []runtime.FileFilter{{DisplayName: "인증서 (*.crt, *.pem, *.cer)", Pattern: "*.crt;*.pem;*.cer"}},
-				})
-			})
-			app.SetUploadPickers(
-				func() ([]string, error) {
-					return runtime.OpenMultipleFilesDialog(ctx, runtime.OpenDialogOptions{Title: "올릴 파일 (여러 개 고를 수 있음)"})
-				},
-				func() (string, error) {
-					return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{Title: "올릴 폴더"})
-				},
-			)
-			bundles := []runtime.FileFilter{{DisplayName: "BoxForge 묶음 (*.boxforge)", Pattern: "*.boxforge"}}
-			app.SetBundlePickers(
-				func(name string) (string, error) {
-					return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{Title: "내보낼 파일", DefaultFilename: name, Filters: bundles})
-				},
-				func() (string, error) {
-					return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{Title: "가져올 파일", Filters: bundles})
-				},
-			)
-			app.SetSavePicker(func(dir, name string) (string, error) {
-				return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{Title: "내 PC에 저장", DefaultDirectory: dir, DefaultFilename: name})
-			})
-			app.SetFolderPicker(func() (string, error) {
-				return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{Title: "빌드할 폴더 선택"})
-			})
-			app.SetFilePicker(func() (string, error) {
-				return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
-					Title:   "Compose 파일 열기",
-					Filters: []runtime.FileFilter{{DisplayName: "Compose (*.yml, *.yaml)", Pattern: "*.yml;*.yaml"}},
-				})
-			})
-		},
-		OnShutdown: func(context.Context) { app.Stop(a) },
-		Bind:       []any{a},
+		EnableFileDrop: true,
+		Linux:          application.LinuxWindow{Icon: icon},
 	})
-	if err != nil {
+	app.SetTray(tray, func() { win.Hide() })
+	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		at := e.Context().DropTargetDetails()
+		if at == nil {
+			return
+		}
+		paths, _ := json.Marshal(e.Context().DroppedFiles())
+		win.ExecJS(fmt.Sprintf("window.boxforgeDropped?.(%d,%d,%s)", at.X, at.Y, paths))
+	})
+	// Closing the window keeps BoxForge in the tray, when there is one and
+	// the user has not chosen otherwise. Quitting (the tray's 종료, ⌘Q on
+	// macOS) does not come by here.
+	win.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if runtime.GOOS == "darwin" {
+			// As Mac apps do: closing hides it (the Dock's icon or the menu
+			// bar's brings it back), without asking.
+			e.Cancel()
+			if tray && engines.Setting("tray.close") != "off" {
+				win.Hide()
+			} else {
+				quit()
+			}
+			return
+		}
+		if a.Closing() {
+			e.Cancel()
+		}
+	})
+	setPickers(shell)
+	var once sync.Once
+	shell.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		once.Do(func() { close(started) })
+	})
+	if err := shell.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// starter starts the app's own work before there is a window: the page
+// calls its methods as soon as it is there.
+type starter struct{ start func() }
+
+func (s *starter) ServiceStartup(context.Context, application.ServiceOptions) error {
+	s.start()
+	return nil
+}
+
+// setPickers gives the app the desktop's file dialogs.
+func setPickers(shell *application.App) {
+	open := func(title string, filters ...application.FileFilter) *application.OpenFileDialogStruct {
+		return shell.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{Title: title, CanChooseFiles: true, Filters: filters})
+	}
+	folder := func(title string) (string, error) {
+		return shell.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{Title: title, CanChooseDirectories: true, CanCreateDirectories: true}).PromptForSingleSelection()
+	}
+	save := func(title, dir, name string, filters ...application.FileFilter) (string, error) {
+		return shell.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{Title: title, Directory: dir, Filename: name, CanCreateDirectories: true, Filters: filters}).PromptForSingleSelection()
+	}
+	bundles := application.FileFilter{DisplayName: "BoxForge 묶음 (*.boxforge)", Pattern: "*.boxforge"}
+	app.SetCertPicker(func() (string, error) {
+		return open("인증서 파일 선택", application.FileFilter{DisplayName: "인증서 (*.crt, *.pem, *.cer)", Pattern: "*.crt;*.pem;*.cer"}).PromptForSingleSelection()
+	})
+	app.SetUploadPickers(
+		func() ([]string, error) {
+			return open("올릴 파일 (여러 개 고를 수 있음)").PromptForMultipleSelection()
+		},
+		func() (string, error) { return folder("올릴 폴더") },
+	)
+	app.SetBundlePickers(
+		func(name string) (string, error) { return save("내보낼 파일", "", name, bundles) },
+		func() (string, error) { return open("가져올 파일", bundles).PromptForSingleSelection() },
+	)
+	app.SetSavePicker(func(dir, name string) (string, error) { return save("내 PC에 저장", dir, name) })
+	app.SetFolderPicker(func() (string, error) { return folder("빌드할 폴더 선택") })
+	app.SetFilePicker(func() (string, error) {
+		return open("Compose 파일 열기", application.FileFilter{DisplayName: "Compose (*.yml, *.yaml)", Pattern: "*.yml;*.yaml"}).PromptForSingleSelection()
+	})
 }

@@ -28,9 +28,6 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-env:
-  WAILS_VERSION: v2.17.1
-
 jobs:
   plan:
     runs-on: ubuntu-24.04
@@ -68,13 +65,10 @@ jobs:
         include:
           - os: windows-latest
             output: BoxForge-windows-amd64.exe
-            tags: ""
           - os: ubuntu-24.04
             output: BoxForge-linux-amd64
-            tags: webkit2_41
           - os: macos-latest
             output: BoxForge-darwin-universal
-            tags: ""
     runs-on: ${{ matrix.os }}
     env:
       WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -91,38 +85,28 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
-      - name: Wails
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
       - name: Test
         if: runner.os == 'Linux'
         run: |
           (cd frontend && npm ci && npm run build)
           test -z "$(gofmt -l .)"
           go vet ./internal/... ./cmd/...
+          go vet -tags gtk3 .
           go test ./internal/...
+          go test -tags gtk3 .
       - name: Build
         shell: bash
         run: |
-          args=(-clean -ldflags "-X github.com/soulfactorx/boxforge/internal/version.Version=${{ needs.plan.outputs.version }}")
-          if [ -n "${{ matrix.tags }}" ]; then args+=(-tags "${{ matrix.tags }}"); fi
-          if [ "${{ runner.os }}" = macOS ]; then
-            args+=(-platform darwin/universal)
-          else
-            args+=(-o "${{ matrix.output }}")
-          fi
-          wails build "${args[@]}"
-          ls -l build/bin
+          scripts/build-desktop.sh "${{ needs.plan.outputs.version }}"
           mkdir out
           if [ "${{ runner.os }}" = macOS ]; then
             # The app for people to download, and the program inside it for
-            # the app to update itself with. Signed ad hoc: Apple chips run
-            # nothing unsigned.
+            # the app to update itself with.
             app="$(ls -d build/bin/*.app | head -1)"
-            codesign --force --deep --sign - "$app"
             cp "$(ls "$app"/Contents/MacOS/* | head -1)" "out/${{ matrix.output }}"
             ditto -c -k --keepParent "$app" out/BoxForge-macos.zip
           else
-            mv "build/bin/${{ matrix.output }}" out/
+            mv build/bin/boxforge* "out/${{ matrix.output }}"
           fi
           if [ "${{ runner.os }}" = Linux ]; then
             # The web server: the UI built above is inside it.

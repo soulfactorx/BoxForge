@@ -33,7 +33,7 @@ jobs:
           docker pull -q alpine:3
           BOXFORGE_DOCKER_IMAGE=alpine:3 go test ./internal/...
       - name: Compile for Windows
-        run: GOOS=windows GOARCH=amd64 go build -o /tmp/boxforge.exe .
+        run: GOOS=windows GOARCH=amd64 go build -tags production -o /tmp/boxforge.exe .
 
   # The screens, in a browser, against the runner's real Docker engine.
   e2e:

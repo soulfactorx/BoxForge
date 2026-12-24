@@ -17,7 +17,7 @@ Docker를 쉽게, 눈으로 보면서 쓰기 위한 앱입니다. 데스크톱 �
 |---|---|
 | Windows 10 · 11 | `BoxForge-windows-amd64.exe` |
 | Linux 데스크톱 (Ubuntu 24.04 등) | `BoxForge-linux-amd64` |
-| macOS (Intel · Apple 칩) | `BoxForge-macos.zip` |
+| macOS 12 이상 (Intel · Apple 칩) | `BoxForge-macos.zip` |
 | 서버 — 브라우저로 접속 | `BoxForge-server-linux-amd64`, `BoxForge-server-linux-arm64`, `BoxForge-server-windows-amd64.exe` |
 
 **Windows**: 처음 실행할 때 "Windows의 PC 보호" 창이 뜰 수 있습니다. 프로그램에 유료 코드 서명이 없어서 그렇습니다. "추가 정보" → "실행"을 누르면 됩니다.
@@ -110,17 +110,15 @@ sudo ./BoxForge-server-linux-amd64 -install               # 서비스로 설치:
 
 ## 개발
 
-필요한 것: Go, Node.js 22, [Wails](https://wails.io) v2 (`go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1`). Linux는 `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`.
+필요한 것: Go, Node.js 22. Linux는 `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`. 창은 [Wails](https://wails.io) v3로 만듭니다(따로 설치할 것 없음).
+
+데스크톱 앱을 `build/bin`에 만듭니다(Windows에서는 Git Bash에서).
 
 ```bash
-wails build                    # Windows · macOS
+scripts/build-desktop.sh
 ```
 
-```bash
-wails build -tags webkit2_41   # Linux
-```
-
-화면 파일을 먼저 빌드합니다(Go 프로그램들이 이것을 실행 파일 안에 넣습니다).
+나머지 프로그램은 화면 파일을 먼저 빌드합니다(Go 프로그램들이 이것을 실행 파일 안에 넣습니다).
 
 ```bash
 cd frontend && npm install && npm run build && cd ..

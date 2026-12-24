@@ -6,7 +6,7 @@
 
 1. `wails.json`의 `info.productVersion`을 새 버전으로 올린다.
 2. `CHANGELOG.md` 맨 위에 그 버전의 절(`## 1.2.3`)을 쓴다. 사용자에게 보이는 글이므로 사용자의 말로, 바뀐 것만. 이 절이 없으면 릴리스가 실패한다.
-3. 검사: `cd frontend && npm run build`를 먼저 하고(Go 프로그램이 화면 파일을 안에 넣는다), `gofmt -l .`(출력 없어야 함), `go vet ./internal/... ./cmd/... ./frontend .`, `go test ./internal/...`.
+3. 검사: `cd frontend && npm run build`를 먼저 하고(Go 프로그램이 화면 파일을 안에 넣는다), `gofmt -l .`(출력 없어야 함), `go vet ./internal/... ./cmd/... ./frontend`, `go vet -tags gtk3 .`(Linux), `go test ./internal/...`.
 4. 화면 테스트(`e2e/`)를 돌린다. 실제 Docker가 있어야 한다: `cd e2e && npm ci && npx playwright test`. Docker Hub에 닿지 않는 곳에서는 `E2E_ALPINE`, `E2E_REGISTRY`, `E2E_K3S`, `E2E_KUBE_NGINX`로 다른 이미지를 준다. 클러스터 안에서 파드가 뜨지 못하는 곳은 `E2E_KUBE_NO_PODS=1`.
 5. 커밋해서 `main`에 올린다. 릴리스 작업도 화면 테스트를 다시 돌리며, 하나라도 실패하면 릴리스를 내지 않는다(실패한 화면의 스크린숏이 Actions의 결과물로 남는다). 릴리스 작업은 지난 릴리스 뒤로 바뀐 파일을 보고 `e2e/pick.mjs`가 고른 테스트만 돌린다(핵심 테스트는 늘, 모두가 기대는 파일이 바뀌었으면 전부; 무엇을 왜 골랐는지는 실행의 요약에 남는다). 전부 돌리려면 Actions에서 Release를 손으로 실행한다(Run workflow). CI는 매주 한 번 전부 돌린다.
 6. Actions의 "Release" 실행이 끝나면 릴리스 페이지에 아래 파일이 있는지 확인한다.
@@ -20,9 +20,13 @@
 | `BoxForge-server-linux-amd64`, `-linux-arm64`, `-windows-amd64.exe` | 웹 서버 |
 | `checksums.txt` | 위 파일들의 SHA-256 |
 
-데스크톱 앱은 각 OS의 실행기에서 `wails build`로, 웹 서버는 창 라이브러리가 필요 없어 Linux 실행기에서 세 가지 모두 빌드한다.
+데스크톱 앱은 각 OS의 실행기에서 `scripts/build-desktop.sh`로, 웹 서버는 창 라이브러리가 필요 없어 Linux 실행기에서 세 가지 모두 빌드한다.
 
 버전을 올리지 않은 푸시는 릴리스를 만들지 않는다("already released"로 끝남). 태그는 직접 만들지 않는다.
+
+## 릴리스 전에 시험판 만들기
+
+`claude/`로 시작하는 브랜치에 올리는 마지막 커밋의 글에 `[trial]`이 있으면 Actions의 "Trial"(`.github/workflows/trial.yml`)이 그 브랜치의 데스크톱 앱을 세 OS용으로 만들어 실행의 결과물(Artifacts)로 남긴다. 릴리스는 내지 않는다. 버전은 `0.82.0-t3`처럼 되고, 이런 버전은 스스로 업데이트하지 않는다. 만든 앱을 실제 Windows와 Mac에서 켜 보기도 한다(`e2e/desktop/`): Windows에서는 지난 릴리스를 켜서 새 버전으로 업데이트시키고 창 닫기 · 트레이 · 다시 켜기 · 종료까지, Mac에서는 새 앱과 "지난 릴리스에 새 프로그램을 넣은 것"이 창을 띄우고 종료되는지 본다.
 
 ## 버전 번호
 

@@ -260,8 +260,7 @@ func TrayCameUp() { trayThere.Store(true) }
 type TraySettings struct {
 	Available bool `json:"available"`
 	Close     bool `json:"close"` // closing the window keeps the app in the tray
-	// Mac: the icon is in the menu bar, and closing hides the app (the
-	// setting is read as the app starts).
+	// Mac: the icon is in the menu bar, and closing hides the window.
 	Mac bool `json:"mac"`
 }
 

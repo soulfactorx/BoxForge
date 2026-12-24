@@ -10,19 +10,10 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/soulfactorx/boxforge/internal/app"
 )
 
-// watcher stands for the desktop's tray (KDE Plasma's StatusNotifierWatcher).
-type watcher struct{ items chan string }
-
-func (w watcher) RegisterStatusNotifierItem(item string) *dbus.Error {
-	w.items <- item
-	return nil
-}
-
 // TestTrayComesUpLater: BoxForge started (at sign-in) before the desktop's
-// tray gets its icon once the tray is up, and is told so.
+// tray is told once the tray is up. (Wails gives it the icon then.)
 func TestTrayComesUpLater(t *testing.T) {
 	if _, err := exec.LookPath("dbus-daemon"); err != nil {
 		t.Skip("no dbus-daemon")
@@ -45,13 +36,9 @@ func TestTrayComesUpLater(t *testing.T) {
 		t.Fatalf("no tray yet: now %v, later %v", now, later)
 	}
 	var came atomic.Bool
-	up := &trayUpdate{
-		check:   func() (app.UpdateInfo, error) { return app.UpdateInfo{}, os.ErrNotExist },
-		apply:   func() error { return nil },
-		restart: func() error { return nil },
-		tell:    func(string, string) {},
-	}
-	if startTray(func() {}, func() {}, up, 500*time.Millisecond, func() { came.Store(true) }) {
+	trayArrives(func() { came.Store(true) })
+	time.Sleep(500 * time.Millisecond)
+	if came.Load() {
 		t.Fatal("a tray was said to be there before it was")
 	}
 
@@ -61,20 +48,8 @@ func TestTrayComesUpLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	w := watcher{items: make(chan string, 4)}
-	if err := conn.Export(w, "/StatusNotifierWatcher", "org.kde.StatusNotifierWatcher"); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := conn.RequestName("org.kde.StatusNotifierWatcher", dbus.NameFlagDoNotQueue); err != nil {
 		t.Fatal(err)
-	}
-	select {
-	case item := <-w.items:
-		if item == "" {
-			t.Fatal("registered nothing")
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the icon was not given to the tray that came up")
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for !came.Load() && time.Now().Before(deadline) {
