@@ -1,5 +1,6 @@
 // Tries the desktop app itself on a real Windows: its window (WebView2) is
 // driven through its debugging port, the rest from outside as a user would.
+// For a machine of Actions: it sets a WebView2 policy and doesn't take it back.
 //   node desktop/windows.mjs <the new boxforge.exe> <its version> [<a released exe>]
 // With a released program, that one is started first and updates itself to
 // the new one, from a stand-in for the release server.
@@ -15,7 +16,7 @@ const dir = path.resolve("test-results/desktop");
 mkdirSync(dir, { recursive: true });
 const exe = path.join(dir, "BoxForge.exe");
 const PORT = 9333;
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` };
+const env = { ...process.env };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const ps = (script) => execFileSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" }).trim();
 const ok = (what, good, more = "") => {
@@ -46,6 +47,10 @@ const shot = (name) =>
   ps(`Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $i=New-Object Drawing.Bitmap $b.Width,$b.Height; [Drawing.Graphics]::FromImage($i).CopyFromScreen(0,0,0,0,$i.Size); $i.Save('${path.join(dir, name)}')`);
 
 try {
+  // The port is opened by WebView2's policy for this program's name (the app
+  // clears the environment variable that would do it).
+  for (const at of ["HKLM", "HKCU"])
+    execFileSync("reg", ["add", `${at}\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments`, "/v", "BoxForge.exe", "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
   let p, browser;
   if (released) {
     // The release server's stand-in.
@@ -94,6 +99,10 @@ try {
   // A drop, as the window tells the page of it.
   const drop = await p.evaluate(() => (window.runtime.OnFileDrop((x, y, paths) => (window.__drop = [x, y, paths])), window._wails.flags.enableFileDrop));
   ok("files can be dropped on the window", drop === true);
+  // From where Wails takes over with the files' paths: to the app, and back to this page.
+  await p.evaluate(() => window._wails.handlePlatformFileDrop(["C:\\\\a 'b' 한글.txt"], 300, 200));
+  const got = await until("the drop", () => p.evaluate(() => window.__drop)).catch(() => null);
+  ok("a drop reaches the page with its place and paths", JSON.stringify(got) === JSON.stringify([300, 200, ["C:\\a 'b' 한글.txt"]]), JSON.stringify(got));
 
   close();
   const ask = p.getByRole("dialog");
