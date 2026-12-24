@@ -33,7 +33,7 @@ async function until(what, f, ms = 30_000) {
   }
 }
 /** The running BoxForge: its process ids, and the title of the window shown ("" when hidden). */
-const running = () => ps("Get-Process BoxForge -ErrorAction SilentlyContinue | % { \"$($_.Id)|$($_.MainWindowTitle)\" }").split(/\r?\n/).filter(Boolean);
+const running = () => ps("Get-Process BoxForge -ErrorAction SilentlyContinue | % { \"$($_.Id)|$($_.MainWindowTitle)\" }; exit 0").split(/\r?\n/).filter(Boolean);
 const shown = () => running().some((p) => p.endsWith("|BoxForge"));
 const close = () => ps("Get-Process BoxForge | % { [void]$_.CloseMainWindow() }");
 async function page() {
@@ -109,7 +109,7 @@ try {
   const drop = await p.evaluate(() => (window.runtime.OnFileDrop((x, y, paths) => (window.__drop = [x, y, paths])), window._wails.flags.enableFileDrop));
   ok("files can be dropped on the window", drop === true);
   // From where Wails takes over with the files' paths: to the app, and back to this page.
-  await p.evaluate(() => window._wails.handlePlatformFileDrop(["C:\\\\a 'b' 한글.txt"], 300, 200));
+  await p.evaluate(() => window._wails.handlePlatformFileDrop(["C:\\a 'b' 한글.txt"], 300, 200));
   const got = await until("the drop", () => p.evaluate(() => window.__drop)).catch(() => null);
   ok("a drop reaches the page with its place and paths", JSON.stringify(got) === JSON.stringify([300, 200, ["C:\\a 'b' 한글.txt"]]), JSON.stringify(got));
 
