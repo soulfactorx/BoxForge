@@ -45,7 +45,7 @@ const rules = {
   layout: [/^frontend\/src\/(App|ui|Home|Palette|Topology|brand|PathPicker)\.tsx$/, /^frontend\/src\/style\.css$/],
   server: [/^cmd\/boxforge-server\//, /^internal\/webserver\//, /^frontend\/src\/Login\.tsx$/],
   volumes: [/^frontend\/src\/(drops|syntax)\.ts$/, /^frontend\/src\/(VolumeBrowser|Volumes|TextFile|CodeEditor)\.tsx$/, /^internal\/app\/(upload|volume)[^/]*\.go$/],
-  windows: [/^frontend\/src\/(ContainerWindow|Detail|ContainerTerms|Terminal|Commands|Charts|Drawer)\.tsx$/, /^internal\/app\/streams\.go$/, /^(windows|main)\.go$/, /^desktop\.js$/],
+  windows: [/^frontend\/src\/(ContainerWindow|Detail|VolumeBrowser|ContainerTerms|Terminal|Commands|Charts|Drawer)\.tsx$/, /^internal\/app\/streams\.go$/, /^(windows|main)\.go$/, /^desktop\.js$/],
   wsl: [/^frontend\/src\/(WSLDisks|SetupWizard|EngineDialog|EngineResources)\.tsx$/, /^internal\/(provision|engines|extterm)\//, /^internal\/app\/compose[^/]*\.go$/],
 };
 

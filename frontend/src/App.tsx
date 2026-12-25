@@ -6,6 +6,7 @@ import Builds from "./Builds";
 import Compose from "./Compose";
 import Containers, { settingsOf } from "./Containers";
 import Detail, { type Tab } from "./Detail";
+import type { FilesPlace } from "./VolumeBrowser";
 import { TermHost, type ContainerTerm } from "./ContainerTerms";
 import EngineDialog from "./EngineDialog";
 import Home from "./Home";
@@ -308,6 +309,22 @@ export default function App() {
     volumes: volumes.length,
     networks: networks.length,
   };
+  // To a window of its own: the panel, if it shows the same container,
+  // closes and the window goes on from there. A text edited in it and not
+  // saved would be lost, so that is asked first.
+  const files = useRef<FilesPlace | null>(null);
+  const [leaving, setLeaving] = useState<Container | null>(null);
+  const toWindow = async (c: Container, sure = false) => {
+    const panel = detail?.id === c.id ? detail : null;
+    if (panel && files.current?.changed && !sure) return setLeaving(c);
+    setLeaving(null);
+    try {
+      await openContainerWindow(c.id, c.name, panel?.tab, panel && files.current);
+      if (panel) setDetail(null);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
   const openDetail = (id: string) => setDetail({ id, tab: "overview" });
   useEffect(() => {
     setTerms((all) => (all.every((t) => containers.some((c) => c.id === t.id && c.state === "running")) ? all : all.filter((t) => containers.some((c) => c.id === t.id && c.state === "running"))));
@@ -452,7 +469,7 @@ export default function App() {
             images={images}
             run={run}
             onOpen={(id, tab = "overview") => setDetail({ id, tab })}
-            onWindow={(c) => openContainerWindow(c.id, c.name).catch((e) => setError(e.message))}
+            onWindow={toWindow}
             onNew={() => setRunning({ image: "" })}
             onRecreate={(init) => setRunning(init)}
             onKube={(init) => {
@@ -521,11 +538,28 @@ export default function App() {
           terms={terms}
           setTerms={setTerms}
           onGo={(id) => setDetail({ id, tab: "terminal" })}
-          onWindow={(keep) => openContainerWindow(open.id, open.name, detail.tab).then(() => keep || setDetail(null), (e) => setError(e.message))}
+          onWindow={() => toWindow(open)}
+          onFiles={(place) => (files.current = place)}
         />
       )}
       <TermHost terms={terms} setTerms={setTerms} showCli={showCli} run={run} />
 
+      {leaving && (
+        <Dialog title="저장하지 않은 내용이 있습니다" onClose={() => setLeaving(null)}>
+          <p>고치던 파일을 아직 저장하지 않았습니다. 새 창으로 옮기면 고친 내용이 사라집니다.</p>
+          <p>
+            <code>{files.current?.file}</code>
+          </p>
+          <div className="dialog-actions">
+            <button type="button" className="danger" onClick={() => toWindow(leaving, true)}>
+              버리고 새 창으로 열기
+            </button>
+            <button type="button" className="primary" onClick={() => setLeaving(null)}>
+              계속 고치기
+            </button>
+          </div>
+        </Dialog>
+      )}
       <PathPicker />
       <Alerts containers={containers} engine={engineLabel ?? ""} onOpen={(id, tab = "overview") => setDetail({ id, tab })} />
       {closing && (

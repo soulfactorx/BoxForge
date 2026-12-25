@@ -5,7 +5,7 @@ import Charts from "./Charts";
 import { canLook, lookInside, published } from "./Containers";
 import { TermsTab, type ContainerTerm } from "./ContainerTerms";
 import Drawer from "./Drawer";
-import VolumeBrowser from "./VolumeBrowser";
+import VolumeBrowser, { type FilesPlace } from "./VolumeBrowser";
 import { ago, shortId, stateLabel, statusText } from "./format";
 import { CopyButton, IconButton } from "./ui";
 
@@ -374,8 +374,11 @@ interface Props {
   setTerms: (f: (t: ContainerTerm[]) => ContainerTerm[]) => void;
   /** Shows another container's terminals. */
   onGo: (id: string) => void;
-  /** Moves it to a window of its own; keep: this one stays open too. */
-  onWindow?: (keep: boolean) => void;
+  /** Moves it to a window of its own. */
+  onWindow?: () => void;
+  /** Where the files tab starts, and is told to be. */
+  filesFirst?: { dir: string; file: string };
+  onFiles?: (place: FilesPlace | null) => void;
   /** It has the window to itself, with these beside its name. */
   whole?: boolean;
   tools?: ReactNode;
@@ -431,7 +434,7 @@ function Processes({ c, showCli }: { c: Container; showCli: (cmd: string) => voi
   );
 }
 
-export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo, onWindow, whole, tools }: Props) {
+export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo, onWindow, filesFirst, onFiles, whole, tools }: Props) {
   // The terminal picked in the tab, kept while away from it.
   const [activeTerm, setActiveTerm] = useState(0);
   // The files tab, once opened, stays as it is while away from it (hidden):
@@ -477,8 +480,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
       title={c.name}
       onClose={onClose}
       whole={whole}
-      // With its files open it stays here too: a text being edited would be lost.
-      tools={tools ?? (onWindow && <IconButton icon="window" label="새 창으로 열기" onClick={() => onWindow(filesOf === c.id)} />)}
+      tools={tools ?? (onWindow && <IconButton icon="window" label="새 창으로 열기" onClick={onWindow} />)}
     >
       <div className="tabs" role="tablist">
         {tabs.map(([id, label]) => (
@@ -501,7 +503,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
           ) : (
             <p className="muted">터미널은 실행 중인 컨테이너에서만 열 수 있습니다. 먼저 컨테이너를 시작하세요.</p>
           ))}
-        {(tab === "files" || filesOf === c.id) && <VolumeBrowser key={"files-" + c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded away={tab !== "files"} />}
+        {(tab === "files" || filesOf === c.id) && <VolumeBrowser key={"files-" + c.id} kind="Container" name={c.id} label={c.name} run={run} showCli={showCli} embedded away={tab !== "files"} first={filesFirst} onPlace={onFiles} />}
         {tab === "inspect" && (
           <>
             <p className="muted">

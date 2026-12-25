@@ -11,10 +11,10 @@ import RunDialog from "./RunDialog";
 import { stateLabel } from "./format";
 
 /** The container this page is the window of, as its address says; null for the main page. */
-export function windowOf(): { id: string; name: string; tab: Tab } | null {
+export function windowOf(): { id: string; name: string; tab: Tab; dir: string; file: string } | null {
   const q = new URLSearchParams(location.search);
   const id = q.get("container");
-  return id ? { id, name: q.get("name") ?? "", tab: (q.get("tab") || "overview") as Tab } : null;
+  return id ? { id, name: q.get("name") ?? "", tab: (q.get("tab") || "overview") as Tab, dir: q.get("dir") ?? "", file: q.get("file") ?? "" } : null;
 }
 
 /**
@@ -22,7 +22,7 @@ export function windowOf(): { id: string; name: string; tab: Tab } | null {
  * the main window and others like it. It stays with the container through
  * being made again: that has another id and the same name.
  */
-export default function ContainerWindow({ first }: { first: { id: string; name: string; tab: Tab } }) {
+export default function ContainerWindow({ first }: { first: NonNullable<ReturnType<typeof windowOf>> }) {
   const [at, setAt] = useState<{ id: string; tab: Tab }>(first);
   const [engine, setEngine] = useState<EngineStatus | null>(null);
   const [containers, setContainers] = useState<Container[] | null>(null);
@@ -122,6 +122,7 @@ export default function ContainerWindow({ first }: { first: { id: string; name: 
         <Detail
           whole
           c={c}
+          filesFirst={at.id === first.id ? first : undefined}
           tab={at.tab}
           onTab={(tab) => setAt((a) => ({ ...a, tab }))}
           showCli={showCli}

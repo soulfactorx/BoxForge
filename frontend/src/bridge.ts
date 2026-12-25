@@ -270,8 +270,9 @@ const windowName = (id: string) => "boxforge-" + id.slice(0, 12);
  * a window of the desktop app, or of the browser. Fails with what to do
  * when the browser won't.
  */
-export async function openContainerWindow(id: string, name: string, tab = "overview"): Promise<void> {
-  if (w.boxforgeWindows) return w.boxforgeWindows.open(id, name, tab);
+export async function openContainerWindow(id: string, name: string, tab = "overview", files?: { dir: string; file: string } | null): Promise<void> {
+  const { dir = "", file = "" } = files ?? {};
+  if (w.boxforgeWindows) return w.boxforgeWindows.open(id, name, tab, dir, file);
   for (const o of opened) if (o.closed) opened.delete(o);
   const has = [...opened].find((o) => o.name === windowName(id));
   if (has) return has.focus();
@@ -281,7 +282,7 @@ export async function openContainerWindow(id: string, name: string, tab = "overv
   // is found, and not started over.
   const win = window.open("", windowName(id), "popup,width=860,height=680");
   if (!win) throw new Error("브라우저가 새 창을 막았습니다. 주소창의 팝업 차단 표시를 눌러 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.");
-  if (win.location.href === "about:blank") win.location.href = `/?${new URLSearchParams({ container: id, name, tab })}`;
+  if (win.location.href === "about:blank") win.location.href = `/?${new URLSearchParams({ container: id, name, tab, dir, file })}`;
   opened.add(win);
   win.focus();
 }

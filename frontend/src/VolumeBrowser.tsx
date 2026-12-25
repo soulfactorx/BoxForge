@@ -52,6 +52,13 @@ function linkPath(dir: string, target: string, volume: boolean): string | null {
 
 const kindLabel: Record<string, string> = { dir: "폴더", file: "파일", link: "바로가기", other: "특수 파일" };
 
+/** Where a files view is: its folder, the file open in it, and whether that has edits not saved. */
+export interface FilesPlace {
+  dir: string;
+  file: string;
+  changed: boolean;
+}
+
 /** Looks inside a volume or a container: folders to walk, files to read, edit, save, delete or put in. */
 interface Props {
   /** What is looked into: a volume (by name) or a container (by ID). */
@@ -65,15 +72,19 @@ interface Props {
   embedded?: boolean;
   /** Embedded and out of sight for now, kept as it is. */
   away?: boolean;
+  /** Where it starts, instead of the top folder. */
+  first?: { dir: string; file: string };
+  /** Told where it is, and null when it goes. */
+  onPlace?: (place: FilesPlace | null) => void;
 }
 
-export default function VolumeBrowser({ kind = "Volume", name, label, run, showCli, onClose, embedded, away = false }: Props) {
+export default function VolumeBrowser({ kind = "Volume", name, label, run, showCli, onClose, embedded, away = false, first, onPlace }: Props) {
   // What BoxForge does to look inside a volume: a throwaway container with
   // it attached read-only (any small image does; alpine stands for it). A
   // container is asked directly.
   const root = kind === "Volume" ? "/v" : "";
   const inside = (tail: string) => (kind === "Volume" ? `docker run --rm -v ${name}:/v:ro alpine ${tail}` : `docker exec ${label} ${tail}`);
-  const [dir, setDir] = useState("/");
+  const [dir, setDir] = useState(first?.dir || "/");
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ path: string; preview: Preview | null } | null>(null);
@@ -264,6 +275,20 @@ export default function VolumeBrowser({ kind = "Volume", name, label, run, showC
       setError(e.message);
     }
   };
+
+  useEffect(() => {
+    if (first?.file) show(first.file);
+  }, []);
+  const changed = draft !== null && draft !== lf(open?.preview?.text ?? "");
+  useEffect(() => {
+    onPlace?.({ dir, file: open?.path ?? "", changed });
+  }, [dir, open?.path, changed]);
+  useEffect(
+    () => () => {
+      onPlace?.(null);
+    },
+    [],
+  );
 
   const save = async (path: string) => {
     let where = "";

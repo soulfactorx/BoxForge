@@ -121,3 +121,42 @@ test("without HTTPS a fourth window is refused, and says why", async ({ page, co
   await more();
   await expect((await comes).getByTestId("detail")).toBeVisible();
 });
+
+test("from the files tab the panel moves too, to the same file; unsaved edits are asked about", async ({ page, context }) => {
+  sh(`docker rm -f bfe2e-win-h 2>/dev/null || true`);
+  start("bfe2e-win-h");
+  sh(`docker exec bfe2e-win-h sh -c 'mkdir -p /data && echo hello-file > /data/note.txt'`);
+  await open(page);
+  await go(page, "containers");
+  await page.getByTestId("row-bfe2e-win-h").getByTitle("bfe2e-win-h", { exact: true }).click();
+  await tab(page, "파일");
+  const panel = page.getByTestId("detail");
+  await panel.getByRole("button", { name: "data", exact: true }).click();
+
+  // At a folder: the panel closes, the window is at the folder.
+  let comes = context.waitForEvent("page");
+  await panel.getByRole("button", { name: "새 창으로 열기" }).click();
+  let win = await comes;
+  await expect(panel).toHaveCount(0);
+  await expect(win.getByTestId("detail").getByRole("button", { name: "note.txt" })).toBeVisible();
+  await win.close();
+
+  // With an edit not saved: asked, and kept when told to.
+  await page.getByTestId("row-bfe2e-win-h").getByTitle("bfe2e-win-h", { exact: true }).click();
+  await tab(page, "파일");
+  await panel.getByRole("button", { name: "data", exact: true }).click();
+  await panel.getByRole("button", { name: "note.txt" }).click();
+  await panel.getByRole("button", { name: "고치기" }).click();
+  await panel.getByRole("textbox", { name: "파일 내용" }).fill("changed");
+  await panel.getByRole("button", { name: "새 창으로 열기" }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask).toContainText("/data/note.txt");
+  await ask.getByRole("button", { name: "계속 고치기" }).click();
+  await expect(panel.getByRole("textbox", { name: "파일 내용" })).toHaveValue("changed");
+  comes = context.waitForEvent("page");
+  await panel.getByRole("button", { name: "새 창으로 열기" }).click();
+  await ask.getByRole("button", { name: "버리고 새 창으로 열기" }).click();
+  win = await comes;
+  await expect(panel).toHaveCount(0);
+  await expect(win.getByTestId("file-text")).toContainText("hello-file");
+});

@@ -52,8 +52,8 @@ func newWindows(a *app.App) *windows {
 }
 
 // Open shows the container in a window of its own: the one it already has,
-// or a new one.
-func (w *windows) Open(id, name, tab string) {
+// or a new one, with the files tab at dir (and file open) when given.
+func (w *windows) Open(id, name, tab, dir, file string) {
 	w.mu.Lock()
 	for _, d := range w.open {
 		if d.container == id {
@@ -68,7 +68,7 @@ func (w *windows) Open(id, name, tab string) {
 	n := w.made
 	w.mu.Unlock()
 
-	q := url.Values{"container": {id}, "name": {name}, "tab": {tab}}
+	q := url.Values{"container": {id}, "name": {name}, "tab": {tab}, "dir": {dir}, "file": {file}}
 	o := application.WebviewWindowOptions{
 		Name:           fmt.Sprintf("container-%d", n),
 		Title:          name + " — BoxForge",
