@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import ContainerWindow, { windowOf } from "./ContainerWindow";
 import { inWindow, setServer } from "./bridge";
 import { start as startLanguage } from "./i18n";
 import Login from "./Login";
 import "./style.css";
+
+const container = windowOf();
 
 /** In a browser, the server is asked first whether this browser is signed in. */
 function Root() {
@@ -27,7 +30,8 @@ function Root() {
     return () => window.removeEventListener("boxforge-signed-out", lost);
   }, []);
   if (auth === null) return null;
-  return auth ? <App /> : <Login onDone={ask} />;
+  if (!auth) return <Login onDone={ask} />;
+  return container ? <ContainerWindow first={container} /> : <App />;
 }
 
 startLanguage();

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { call, on } from "./bridge";
+import { stream } from "./bridge";
 import { bytes } from "./format";
 
 interface Sample {
@@ -70,14 +70,7 @@ export default function Charts({ id }: { id: string }) {
 
   useEffect(() => {
     setSamples([]);
-    const off = on("stats", (s: Sample & { id: string }) => {
-      if (s.id === id) setSamples((old) => old.concat(s).slice(-span));
-    });
-    call("StartStats", id).catch(() => {});
-    return () => {
-      off();
-      call("StopStats", id).catch(() => {});
-    };
+    return stream("Stats", id, "stats", (s: Sample) => setSamples((old) => old.concat(s).slice(-span)));
   }, [id]);
 
   const last = samples[samples.length - 1];

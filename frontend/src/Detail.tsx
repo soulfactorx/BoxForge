@@ -1,13 +1,13 @@
 import { HealthBadge } from "./Containers";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { call, on, openURL, type Container, type LogChunk, type Run } from "./bridge";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { call, openURL, stream, type Container, type LogChunk, type Run } from "./bridge";
 import Charts from "./Charts";
 import { canLook, lookInside, published } from "./Containers";
 import { TermsTab, type ContainerTerm } from "./ContainerTerms";
 import Drawer from "./Drawer";
 import VolumeBrowser from "./VolumeBrowser";
 import { ago, shortId, stateLabel, statusText } from "./format";
-import { CopyButton } from "./ui";
+import { CopyButton, IconButton } from "./ui";
 
 export type Tab = "overview" | "logs" | "terminal" | "files" | "processes" | "inspect";
 
@@ -63,28 +63,28 @@ function Logs({ c, showCli }: { c: Container; showCli: (cmd: string) => void }) 
   const partial = useRef("");
 
   useEffect(() => {
-    setLines([]);
-    setEnded("");
-    partial.current = "";
-    // Its own ticket: a stop sent for this one, if it arrives after the
-    // next one's start, ends only this one; what an earlier one still
-    // sends is left out.
-    const ticket = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const off = on("logs", (chunk: LogChunk) => {
-      if (chunk.id !== c.id || (chunk.ticket && chunk.ticket !== ticket)) return;
-      if (chunk.text) {
-        const parts = (partial.current + chunk.text.replace(ansi, "")).split("\n");
-        partial.current = parts.pop() ?? "";
-        if (parts.length) setLines((old) => old.concat(parts).slice(-maxLines));
-      }
-      if (chunk.end) setEnded(chunk.error || "로그가 끝났습니다. 컨테이너가 멈췄습니다.");
-    });
-    call("StartLogs", c.id, ticket).catch((e) => setEnded(e.message));
-    cli();
-    return () => {
-      off();
-      call("StopLogs", c.id, ticket).catch(() => {});
+    const clear = () => {
+      setLines([]);
+      setEnded("");
+      partial.current = "";
     };
+    clear();
+    cli();
+    return stream(
+      "Logs",
+      c.id,
+      "logs",
+      (chunk: LogChunk) => {
+        if (chunk.text) {
+          const parts = (partial.current + chunk.text.replace(ansi, "")).split("\n");
+          partial.current = parts.pop() ?? "";
+          if (parts.length) setLines((old) => old.concat(parts).slice(-maxLines));
+        }
+        if (chunk.end) setEnded(chunk.error || "로그가 끝났습니다. 컨테이너가 멈췄습니다.");
+      },
+      (e) => setEnded(e.message),
+      clear,
+    );
     // The stream restarts when the container starts again: its state is in the key.
   }, [c.id, c.state === "running"]);
 
@@ -364,7 +364,7 @@ interface Props {
   c: Container;
   tab: Tab;
   onTab: (t: Tab) => void;
-  onClose: () => void;
+  onClose?: () => void;
   showCli: (cmd: string) => void;
   run: Run;
   /** Opens the form that remakes the container with changed settings. */
@@ -374,6 +374,11 @@ interface Props {
   setTerms: (f: (t: ContainerTerm[]) => ContainerTerm[]) => void;
   /** Shows another container's terminals. */
   onGo: (id: string) => void;
+  /** Moves it to a window of its own; keep: this one stays open too. */
+  onWindow?: (keep: boolean) => void;
+  /** It has the window to itself, with these beside its name. */
+  whole?: boolean;
+  tools?: ReactNode;
 }
 
 /** What runs inside the container, read again every few seconds. */
@@ -426,7 +431,7 @@ function Processes({ c, showCli }: { c: Container; showCli: (cmd: string) => voi
   );
 }
 
-export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo }: Props) {
+export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, terms, setTerms, onGo, onWindow, whole, tools }: Props) {
   // The terminal picked in the tab, kept while away from it.
   const [activeTerm, setActiveTerm] = useState(0);
   // The files tab, once opened, stays as it is while away from it (hidden):
@@ -467,7 +472,14 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
     ["inspect", "원본"],
   ];
   return (
-    <Drawer testid="detail" title={c.name} onClose={onClose}>
+    <Drawer
+      testid="detail"
+      title={c.name}
+      onClose={onClose}
+      whole={whole}
+      // With its files open it stays here too: a text being edited would be lost.
+      tools={tools ?? (onWindow && <IconButton icon="window" label="새 창으로 열기" onClick={() => onWindow(filesOf === c.id)} />)}
+    >
       <div className="tabs" role="tablist">
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => onTab(id)}>
@@ -485,7 +497,7 @@ export default function Detail({ c, tab, onTab, onClose, showCli, run, onEdit, t
         {tab === "logs" && <Logs c={c} showCli={showCli} />}
         {tab === "terminal" &&
           (c.state === "running" ? (
-            <TermsTab key={"terms-" + c.id} c={c} terms={terms} setTerms={setTerms} active={activeTerm} setActive={setActiveTerm} showCli={showCli} onGo={onGo} />
+            <TermsTab key={"terms-" + c.id} c={c} terms={terms} setTerms={setTerms} active={activeTerm} setActive={setActiveTerm} showCli={showCli} onGo={onGo} whole={whole} />
           ) : (
             <p className="muted">터미널은 실행 중인 컨테이너에서만 열 수 있습니다. 먼저 컨테이너를 시작하세요.</p>
           ))}

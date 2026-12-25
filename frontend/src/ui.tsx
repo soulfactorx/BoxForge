@@ -25,6 +25,7 @@ const paths: Record<string, ReactNode> = {
   back: <path d="M12.5 5l-5 5 5 5" />,
   forward: <path d="M7.5 5l5 5-5 5" />,
   expand: <path d="M11.5 4.5h4v4M15.5 4.5L11 9M8.5 15.5h-4v-4M4.5 15.5L9 11" />,
+  window: <path d="M8 4.5H3.5v11h11V11M11.5 4.5h5v5M16.5 4.5L9.5 11.5" />,
   shrink: <path d="M15.5 4.5L11 9M11 5v4h4M4.5 15.5L9 11M9 15v-4H5" />,
   "side-collapse": <path d="M3.5 4.5h13v11h-13zM7.5 4.5v11M13 8l-2 2 2 2" />,
   "side-expand": <path d="M3.5 4.5h13v11h-13zM7.5 4.5v11M11 8l2 2-2 2" />,

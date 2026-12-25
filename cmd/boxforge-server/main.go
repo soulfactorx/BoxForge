@@ -38,7 +38,7 @@ import (
 )
 
 // pageOwned: what a page opens that ends when the page is gone.
-var pageOwned = map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose"}
+var pageOwned = map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose", "StartLogs": "StopLogs", "StartStats": "StopStats"}
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8088", "address to listen on; \":8088\" for every network of this machine")

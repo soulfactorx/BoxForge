@@ -5,8 +5,17 @@
 import { Browser, Call, Clipboard, Events } from "/wails/runtime.js";
 
 const app = "github.com/soulfactorx/boxforge/internal/app.App.";
+// Containers' own windows, and what ends with the window it was opened in
+// (windows.go).
+const windows = "main.windows.";
+const held = ["TermOpen", "StartLogs", "StartStats"];
 window.go = {
-  app: { App: new Proxy({}, { get: (_, method) => (...args) => Call.ByName(app + String(method), ...args) }) },
+  app: { App: new Proxy({}, { get: (_, method) => (...args) => Call.ByName((held.includes(method) ? windows : app) + String(method), ...args) }) },
+};
+window.boxforgeWindows = {
+  open: (id, name, tab) => Call.ByName(windows + "Open", id, name, tab),
+  showing: (id, name) => Call.ByName(windows + "Showing", id, name),
+  main: () => Call.ByName(windows + "Main"),
 };
 
 let dropped = null;

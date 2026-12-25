@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { call, on, STREAM_OPEN, type Container, type EngineStatus, type Image, type Network, type Size, type Volume, viewer } from "./bridge";
+import { call, on, STREAM_OPEN, type Container, type EngineStatus, type Image, type Network, type Size, type Volume, openContainerWindow, viewer } from "./bridge";
 import Networks from "./Networks";
 import Volumes from "./Volumes";
 import Builds from "./Builds";
@@ -21,7 +21,8 @@ import IssueReport from "./IssueReport";
 import PathPicker from "./PathPicker";
 import RunDialog from "./RunDialog";
 import Topology from "./Topology";
-import { bytes, friendly } from "./format";
+import { CommandBar, useCommands } from "./Commands";
+import { bytes } from "./format";
 import { Dialog, Icon, IconButton } from "./ui";
 
 type Page = "home" | "containers" | "map" | "images" | "volumes" | "networks" | "compose" | "builds" | "kube" | "agents" | "settings";
@@ -150,8 +151,10 @@ export default function App() {
   const [terms, setTerms] = useState<ContainerTerm[]>([]);
   const [running, setRunning] = useState<RunInit | null>(null); // what the run dialog starts filled with
   const [toKube, setToKube] = useState<Partial<Deploy> | KubeMove | null>(null); // a container, to be deployed to Kubernetes
-  const [history, setHistory] = useState<{ cmd: string; at: number }[]>([]);
-  const [showHistory, setShowHistory] = useState(false);
+  // Every command BoxForge's work stands for goes through here: the newest
+  // shows in the status bar, all of them in the history panel.
+  const commands = useCommands(engine.info?.runtime);
+  const { showCli, run, history, error, setError } = commands;
   const [choosing, setChoosing] = useState(false);
   const [appVersion, setAppVersion] = useState("");
   useEffect(() => {
@@ -162,11 +165,6 @@ export default function App() {
   useEffect(() => on("closing", () => setClosing(true)), []);
   const [engineLabel, setEngineLabel] = useState("");
   const [memUsed, setMemUsed] = useState<number | null>(null);
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState("");
-  const cli = history.length ? history[history.length - 1].cmd : "";
-
-  const copy = (cmd: string) => navigator.clipboard?.writeText(cmd).then(() => setCopied(cmd), () => {});
 
   useEffect(() => {
     const load = () => {
@@ -199,8 +197,6 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [ids]);
 
-  // Every command BoxForge's work stands for goes through here: the newest
-  // shows in the status bar, all of them in the history panel.
   // Which engine this is, asked again whenever the connection changes.
   useEffect(() => {
     call<string>("EngineLabel").then(setEngineLabel, () => {});
@@ -290,41 +286,11 @@ export default function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  // With containerd on its own the command is nerdctl, which takes the
-  // docker command's words.
-  const tool = useRef("docker");
-  tool.current = engine.info?.runtime === "containerd" ? "nerdctl" : engine.info?.runtime === "podman" ? "podman" : "docker";
-  const showCli = useCallback((shown: string) => {
-    const command = tool.current === "docker" ? shown : shown.replace(/(^|[|;&(]\s*)docker /g, `$1${tool.current} `);
-    setCopied("");
-    setHistory((h) => (h.length && h[h.length - 1].cmd === command ? h : h.concat({ cmd: command, at: Date.now() }).slice(-200)));
-  }, []);
-
   // Opening a page reads a list: that has a command too.
   useEffect(() => {
     showCli(pageCommand[page]);
   }, [page, showCli]);
 
-  // Runs one engine call, showing the docker command it stands for, and the
-  // engine's own message if it fails.
-  const run = useCallback(
-    async (command: string, action: () => Promise<unknown>) => {
-      showCli(command);
-      setError("");
-      try {
-        await action();
-        return true;
-      } catch (e: any) {
-        setError(friendly(e.message));
-        return false;
-      } finally {
-        // The lists follow the engine's own change reports; some engines
-        // miss one, so after anything done here they are read again.
-        call("Refresh").catch(() => {});
-      }
-    },
-    [showCli],
-  );
   const [refreshing, setRefreshing] = useState(false);
   const refresh = async () => {
     setRefreshing(true);
@@ -486,6 +452,7 @@ export default function App() {
             images={images}
             run={run}
             onOpen={(id, tab = "overview") => setDetail({ id, tab })}
+            onWindow={(c) => openContainerWindow(c.id, c.name).catch((e) => setError(e.message))}
             onNew={() => setRunning({ image: "" })}
             onRecreate={(init) => setRunning(init)}
             onKube={(init) => {
@@ -554,6 +521,7 @@ export default function App() {
           terms={terms}
           setTerms={setTerms}
           onGo={(id) => setDetail({ id, tab: "terminal" })}
+          onWindow={(keep) => openContainerWindow(open.id, open.name, detail.tab).then(() => keep || setDetail(null), (e) => setError(e.message))}
         />
       )}
       <TermHost terms={terms} setTerms={setTerms} showCli={showCli} run={run} />
@@ -597,32 +565,6 @@ export default function App() {
         />
       )}
 
-      {showHistory && (
-        <aside className="drawer history" data-testid="history">
-          <header>
-            <h2>명령 기록</h2>
-            <button onClick={() => setShowHistory(false)}>닫기</button>
-          </header>
-          <div className="drawer-body">
-            <p className="muted">BoxForge에서 한 일을 터미널에서 하려면 치는 명령입니다. 최근 것이 위에 있습니다.</p>
-            <ol className="history-list">
-              {history
-                .slice()
-                .reverse()
-                .map((h) => (
-                  <li key={h.at + h.cmd}>
-                    <span className="muted nowrap">{new Date(h.at).toLocaleTimeString()}</span>
-                    <code>{h.cmd}</code>
-                    <button className="link" onClick={() => copy(h.cmd)}>
-                      {copied === h.cmd ? "복사됨" : "복사"}
-                    </button>
-                  </li>
-                ))}
-            </ol>
-          </div>
-        </aside>
-      )}
-
       {palette && (
         <Palette
           pages={[...menu.filter((m) => m !== null), { id: "settings", label: "설정", icon: "gear" }] as { id: string; label: string; icon: string }[]}
@@ -660,29 +602,7 @@ export default function App() {
         showCli={showCli}
       />
 
-      <footer className="statusbar">
-        {error ? (
-          <span className="status-error" role="alert" data-testid="error">
-            {error}
-            <button className="link" onClick={() => setError("")}>
-              닫기
-            </button>
-          </span>
-        ) : cli ? (
-          <span className="cli" data-testid="cli">
-            <span className="muted">같은 일을 하는 명령</span>
-            <code>{cli}</code>
-            <button className="link" onClick={() => copy(cli)}>
-              {copied === cli ? "복사됨" : "복사"}
-            </button>
-            <button className="link" onClick={() => setShowHistory(!showHistory)} data-testid="history-toggle">
-              기록 {history.length}
-            </button>
-          </span>
-        ) : (
-          <span className="muted">작업을 하면 같은 일을 하는 docker 명령이 여기에 표시됩니다.</span>
-        )}
-      </footer>
+      <CommandBar {...commands} />
     </div>
   );
 }

@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -47,11 +46,13 @@ func main() {
 		log.Fatal(err)
 	}
 	var win *application.WebviewWindow
+	details := newWindows(a)
 	started := make(chan struct{})
 	show := func() {
 		if win == nil {
 			return
 		}
+		details.mainBack()
 		win.UnMinimise()
 		win.Show()
 		win.Focus()
@@ -62,6 +63,7 @@ func main() {
 		Icon: icon,
 		Services: []application.Service{
 			application.NewService(a),
+			application.NewService(details),
 			application.NewService(&starter{func() {
 				app.Start(a, func(event string, data any) { shell.Event.Emit(event, data) })
 			}}),
@@ -125,15 +127,9 @@ func main() {
 		EnableFileDrop: true,
 		Linux:          application.LinuxWindow{Icon: icon},
 	})
+	details.shell, details.main, details.show, details.quit = shell, win, show, quit
 	app.SetTray(tray, func() { win.Hide() })
-	win.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
-		at := e.Context().DropTargetDetails()
-		if at == nil {
-			return
-		}
-		paths, _ := json.Marshal(e.Context().DroppedFiles())
-		win.ExecJS(fmt.Sprintf("window.boxforgeDropped?.(%d,%d,%s)", at.X, at.Y, paths))
-	})
+	takeDrops(win)
 	// Closing the window keeps BoxForge in the tray, when there is one and
 	// the user has not chosen otherwise. Quitting (the tray's 종료, ⌘Q on
 	// macOS) does not come by here.
@@ -144,13 +140,25 @@ func main() {
 			e.Cancel()
 			if tray && engines.Setting("tray.close") != "off" {
 				win.Hide()
-			} else {
+			} else if !details.closeMain() {
 				quit()
 			}
 			return
 		}
 		if a.Closing() {
 			e.Cancel()
+			if win.IsVisible() { // it is asking: not behind a container's window
+				win.Focus()
+			}
+		} else if details.closeMain() {
+			e.Cancel()
+		}
+	})
+	// The Dock's icon: Wails shows the windows when none is to be seen; with
+	// only a container's open, the main one is wanted.
+	shell.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		if !win.IsVisible() {
+			show()
 		}
 	})
 	setPickers(shell)

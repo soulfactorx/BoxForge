@@ -40,6 +40,8 @@ interface Props {
   images: Image[];
   run: Run;
   onOpen: (id: string, tab?: "overview" | "logs" | "terminal") => void;
+  /** Shows it in a window of its own. */
+  onWindow: (c: Container) => void;
   onNew: () => void;
   onRecreate: (init: RunInit) => void;
   /** Opens Kubernetes' deploy form filled from a container. */
@@ -205,7 +207,7 @@ export async function settingsOf(c: Container): Promise<RunInit> {
   };
 }
 
-export default function Containers({ containers, sizes, images, run, onOpen, onNew, onRecreate, onKube, showCli, onCompose }: Props) {
+export default function Containers({ containers, sizes, images, run, onOpen, onWindow, onNew, onRecreate, onKube, showCli, onCompose }: Props) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   // Compose projects' containers, the ones on their own, or both.
@@ -360,6 +362,7 @@ export default function Containers({ containers, sizes, images, run, onOpen, onN
   const menu = (c: Container): MenuItem[] => {
     const items: MenuItem[] = [
       { label: "상세 보기", onClick: () => onOpen(c.id) },
+      { label: "새 창으로 열기", onClick: () => onWindow(c) },
       { label: "로그 보기", onClick: () => onOpen(c.id, "logs") },
       { label: "이름 변경", onClick: () => setRenaming({ id: c.id, draft: c.name }) },
     ];

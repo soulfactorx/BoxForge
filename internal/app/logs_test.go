@@ -8,41 +8,57 @@ import (
 	"github.com/soulfactorx/boxforge/internal/engine/fake"
 )
 
-// The page stops a stream and starts the next; the stop may arrive last.
-func TestLogsStopArrivingLate(t *testing.T) {
+// The same container's logs and figures in two windows: each gets its own,
+// and one that closes leaves the other's going.
+func TestSameContainerInTwoWindows(t *testing.T) {
 	var mu sync.Mutex
-	got := 0
-	a := &App{rt: fake.New(), logs: map[string]logStream{}, logsStopped: map[string]bool{}}
-	a.emit = func(name string, data any) {
-		if c, ok := data.(LogChunk); ok && name == "logs" && c.Text != "" {
-			mu.Lock()
-			got++
-			mu.Unlock()
+	logs, stats := map[string]int{}, map[string]int{}
+	a := &App{rt: fake.New()}
+	a.emit = func(_ string, data any) {
+		mu.Lock()
+		defer mu.Unlock()
+		switch d := data.(type) {
+		case LogChunk:
+			if d.Text != "" {
+				logs[d.Ticket]++
+			}
+		case StatsSample:
+			stats[d.Ticket]++
 		}
 	}
-	a.StartLogs("c1", "first")
-	a.StartLogs("c1", "second")
-	a.StopLogs("c1", "first") // late: must not end "second"
-	a.mu.Lock()
-	open := a.logs["c1"].ticket
-	a.mu.Unlock()
-	if open != "second" {
-		t.Fatalf("open stream %q, want second", open)
+	for _, w := range []string{"one", "two"} {
+		if got := a.StartLogs("c1", w); got != w {
+			t.Fatalf("StartLogs returned %q, want its ticket", got)
+		}
+		a.StartStats("c1", w)
 	}
-	// and a start arriving after its own stop does not open a stream
-	a.StopLogs("c2", "third")
-	a.StartLogs("c2", "third")
-	a.mu.Lock()
-	_, leaked := a.logs["c2"]
-	a.mu.Unlock()
-	if leaked {
+	a.StopLogs("one")
+	a.StopStats("one")
+	time.Sleep(1500 * time.Millisecond)
+	mu.Lock()
+	if logs["two"] == 0 || stats["two"] == 0 {
+		t.Errorf("the second window got %d logs, %d figures", logs["two"], stats["two"])
+	}
+	mu.Unlock()
+	a.hangUp()
+	if len(a.logs.open)+len(a.stats.open) != 0 {
+		t.Error("streams left open")
+	}
+}
+
+// Calls are not handled in turn: a stop may come before its start.
+func TestStreamStoppedBeforeItsStart(t *testing.T) {
+	var s streams
+	s.stop("late")
+	if _, ok := s.start("late"); ok {
 		t.Fatal("a stream was opened after it was stopped")
 	}
-	time.Sleep(300 * time.Millisecond)
-	mu.Lock()
-	defer mu.Unlock()
-	if got == 0 {
-		t.Fatal("no log was sent")
+	ctx, ok := s.start("other")
+	if !ok || ctx.Err() != nil {
+		t.Fatal("another ticket's stream did not open")
 	}
-	a.StopLogs("c1", "second")
+	s.stop("other")
+	if ctx.Err() == nil {
+		t.Fatal("stopped, and still going")
+	}
 }

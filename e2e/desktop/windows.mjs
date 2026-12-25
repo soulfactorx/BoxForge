@@ -113,6 +113,22 @@ try {
   const got = await until("the drop", () => p.evaluate(() => window.__drop)).catch(() => null);
   ok("a drop reaches the page with its place and paths", JSON.stringify(got) === JSON.stringify([300, 200, ["C:\\a 'b' 한글.txt"]]), JSON.stringify(got));
 
+  // A container's own window: opened, asked for again, closed.
+  const extra = () => browser.contexts().flatMap((c) => c.pages()).filter((x) => x.url().includes("container="));
+  const openOne = () => p.evaluate(() => window.boxforgeWindows.open("0123456789abcdef", "demo", "logs"));
+  await openOne();
+  await until("the container's window", () => extra().length === 1);
+  await extra()[0].getByTestId("container-window").waitFor({ timeout: 20_000 });
+  ok("a container opens in a window of its own", (await extra()[0].title()) === "demo — BoxForge", await extra()[0].title());
+  await sleep(1000);
+  shot("1-container.png");
+  await openOne();
+  await sleep(1500);
+  ok("asked for again, it is the same window", extra().length === 1);
+  ps(`Add-Type -Namespace W -Name U -MemberDefinition '[DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'; [void][W.U]::PostMessage([W.U]::FindWindow([NullString]::Value, 'demo ' + [char]0x2014 + ' BoxForge'), 0x10, [IntPtr]::Zero, [IntPtr]::Zero)`);
+  await until("the container's window closed", () => extra().length === 0);
+  ok("closing it leaves the main one", shown());
+
   close();
   const ask = p.getByRole("dialog");
   await ask.waitFor({ timeout: 10_000 });

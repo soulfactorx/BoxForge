@@ -200,6 +200,38 @@ export function on(event: string, cb: Listener): () => void {
   return () => listeners.get(event)?.delete(cb);
 }
 
+/**
+ * Has the engine send a container's logs or figures until the returned
+ * function is called or the page goes. Each has its own ticket: calls
+ * may arrive out of turn, and the same container may be looked at in
+ * another window, so what is not for this ticket is left out. When the
+ * browser's event stream was cut and is back it starts over (again).
+ */
+export function stream(kind: "Logs" | "Stats", id: string, event: string, cb: Listener, failed?: (e: Error) => void, again?: () => void): () => void {
+  let ticket = "";
+  const start = () => {
+    ticket = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    call("Start" + kind, id, ticket).catch((e) => failed?.(e));
+  };
+  const stop = () => call("Stop" + kind, ticket).catch(() => {});
+  const leave = () => callOnLeave("Stop" + kind, ticket);
+  const off = [
+    on(event, (data) => data.ticket === ticket && cb(data)),
+    on(STREAM_OPEN, () => {
+      stop();
+      again?.();
+      start();
+    }),
+  ];
+  window.addEventListener("pagehide", leave);
+  start();
+  return () => {
+    window.removeEventListener("pagehide", leave);
+    off.forEach((f) => f());
+    stop();
+  };
+}
+
 /** Opens a URL in the user's browser. */
 export function openURL(url: string) {
   url = openable(url);
@@ -221,6 +253,47 @@ export function openable(url: string): string {
 
 /** Whether the page is in the desktop app's window (not a browser). */
 export const inWindow = () => !!bound();
+
+// A browser keeps at most six connections to an address without HTTP/2
+// (one without HTTPS), and each window holds one open: more windows than
+// this would leave none to work with, in all of them.
+const maxWindows = 3;
+const opened = new Set<Window>();
+const oldHTTP = () => {
+  const p = (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined)?.nextHopProtocol ?? "";
+  return p.startsWith("http/1");
+};
+const windowName = (id: string) => "boxforge-" + id.slice(0, 12);
+
+/**
+ * Shows a container in a window of its own, or brings up the one it has:
+ * a window of the desktop app, or of the browser. Fails with what to do
+ * when the browser won't.
+ */
+export async function openContainerWindow(id: string, name: string, tab = "overview"): Promise<void> {
+  if (w.boxforgeWindows) return w.boxforgeWindows.open(id, name, tab);
+  for (const o of opened) if (o.closed) opened.delete(o);
+  const has = [...opened].find((o) => o.name === windowName(id));
+  if (has) return has.focus();
+  if (oldHTTP() && opened.size >= maxWindows)
+    throw new Error(`암호화하지 않은 주소(http)로 연 BoxForge에서는 새 창을 ${maxWindows}개까지만 열 수 있습니다. 브라우저가 한 주소에 연결을 여섯 개까지만 허용하기 때문입니다. 열어 둔 창을 닫거나 https 주소로 여세요.`);
+  // By its name alone first: one opened before this page was loaded again
+  // is found, and not started over.
+  const win = window.open("", windowName(id), "popup,width=860,height=680");
+  if (!win) throw new Error("브라우저가 새 창을 막았습니다. 주소창의 팝업 차단 표시를 눌러 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.");
+  if (win.location.href === "about:blank") win.location.href = `/?${new URLSearchParams({ container: id, name, tab })}`;
+  opened.add(win);
+  win.focus();
+}
+
+/** Says which container this window shows now, so that asking for it again finds this window. */
+export function showingContainer(id: string, name: string) {
+  if (w.boxforgeWindows) w.boxforgeWindows.showing(id, name).catch(() => {});
+  else window.name = windowName(id);
+}
+
+/** Brings the main window up, where a page can (the desktop app). */
+export const mainWindow = (): (() => void) | null => (w.boxforgeWindows ? () => void w.boxforgeWindows.main() : null);
 
 // What the web server said about itself: whether it is the one for use
 // from other machines, and where it writes files for the browser to fetch.

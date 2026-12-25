@@ -37,7 +37,7 @@ func main() {
 	}
 	os.Setenv("BOXFORGE_INBOX", inbox)
 	srv := webserver.New(a, webserver.Options{UI: os.DirFS(*dist), Open: true, Inbox: inbox,
-		Owned: map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose"}, PageGrace: grace()})
+		Owned: map[string]string{"TermOpen": "TermClose", "AgentTermOpen": "TermClose", "StartLogs": "StopLogs", "StartStats": "StopStats"}, PageGrace: grace()})
 	app.Start(a, srv.Emit)
 	defer app.Stop(a)
 

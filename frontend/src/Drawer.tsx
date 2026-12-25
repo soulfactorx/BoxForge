@@ -21,7 +21,9 @@ interface Props {
   title: ReactNode;
   /** Buttons before "크게 보기" and "닫기". */
   tools?: ReactNode;
-  onClose: () => void;
+  onClose?: () => void;
+  /** It is all its window shows: no edge to drag, nothing to close. */
+  whole?: boolean;
   children: ReactNode;
 }
 
@@ -30,7 +32,7 @@ interface Props {
  * left edge (or the arrow keys there), or over the whole window and back
  * with the same button or Shift+Esc.
  */
-export default function Drawer({ testid, title, tools, onClose, children }: Props) {
+export default function Drawer({ testid, title, tools, onClose, whole, children }: Props) {
   const [width, setWidthNow] = useState(savedWidth);
   const setWidth = (w: number) => {
     const v = Math.round(Math.min(roomFor(), Math.max(MIN_W, w)));
@@ -71,8 +73,8 @@ export default function Drawer({ testid, title, tools, onClose, children }: Prop
   };
   const shown = Math.min(width, roomFor());
   return (
-    <aside className={"drawer" + (big ? " big" : "")} data-testid={testid} style={big ? undefined : { width: shown }}>
-      {!big && (
+    <aside className={"drawer" + (whole ? " whole" : big ? " big" : "")} data-testid={testid} style={big || whole ? undefined : { width: shown }}>
+      {!big && !whole && (
         <div
           className="drawer-resize"
           role="separator"
@@ -96,8 +98,12 @@ export default function Drawer({ testid, title, tools, onClose, children }: Prop
         <h2>{title}</h2>
         <span className="drawer-tools">
           {tools}
-          <IconButton icon={big ? "shrink" : "expand"} label={big ? "원래 크기로 (Shift+Esc)" : "크게 보기"} onClick={() => setBig(!big)} />
-          <IconButton icon="close" label="닫기" onClick={onClose} />
+          {!whole && (
+            <span className="drawer-size">
+              <IconButton icon={big ? "shrink" : "expand"} label={big ? "원래 크기로 (Shift+Esc)" : "크게 보기"} onClick={() => setBig(!big)} />
+            </span>
+          )}
+          {onClose && <IconButton icon="close" label="닫기" onClick={onClose} />}
         </span>
       </header>
       {children}

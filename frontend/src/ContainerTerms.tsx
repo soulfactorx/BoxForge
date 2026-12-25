@@ -80,10 +80,12 @@ interface Props {
   showCli: (cmd: string) => void;
   /** Shows another container's terminals. */
   onGo?: (id: string) => void;
+  /** In a container's own window: closing it closes them. */
+  whole?: boolean;
 }
 
 /** The terminal tab of a container's detail: its terminals as tabs, opened, picked and closed. */
-export function TermsTab({ c, terms, setTerms, active, setActive, showCli, onGo }: Props) {
+export function TermsTab({ c, terms, setTerms, active, setActive, showCli, onGo, whole }: Props) {
   const slot = useRef<HTMLDivElement>(null);
   const mine = terms.filter((t) => t.id === c.id);
   const shown = mine.find((t) => t.key === active) ?? mine[mine.length - 1];
@@ -171,7 +173,7 @@ export function TermsTab({ c, terms, setTerms, active, setActive, showCli, onGo 
       )}
       {!mine.length && <p className="empty">열린 터미널이 없습니다. "새 터미널"로 여세요.</p>}
       <div ref={slot} className="term-slot" />
-      {mine.length > 0 && <p className="help">다른 탭으로 가거나 이 창을 닫아도 터미널은 열린 채로 남습니다. 닫으려면 탭의 ×를 누르세요.</p>}
+      {mine.length > 0 && <p className="help">{whole ? "다른 탭으로 가도 터미널은 열린 채로 남습니다. 이 창을 닫으면 함께 닫힙니다." : "다른 탭으로 가거나 이 창을 닫아도 터미널은 열린 채로 남습니다. 닫으려면 탭의 ×를 누르세요."}</p>}
     </div>
   );
 }

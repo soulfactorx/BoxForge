@@ -59,13 +59,10 @@ type App struct {
 	hub    *hub.Hub
 	cancel context.CancelFunc
 
-	mu   sync.Mutex
-	logs map[string]logStream // open log streams, by container ID
-	// logsStopped are the tickets of log streams stopped before they began:
-	// the page's stop and start can arrive in either order.
-	logsStopped map[string]bool
-	stats       map[string]context.CancelFunc // open stats streams, by container ID
-	terms       map[string]engine.Session     // open terminals, by session ID
+	mu    sync.Mutex
+	logs  streams                   // open log streams
+	stats streams                   // open stats streams
+	terms map[string]engine.Session // open terminals, by session ID
 	// boxTerms are the terminals open in AI agent boxes, by session ID:
 	// what one started is stopped when it is closed.
 	boxTerms map[string]boxTerm
@@ -137,9 +134,6 @@ func New() (*App, error) {
 // function, not a method, so that it is not bound.
 func Start(a *App, emit hub.Emit) {
 	a.emit = emit
-	a.logs = map[string]logStream{}
-	a.logsStopped = map[string]bool{}
-	a.stats = map[string]context.CancelFunc{}
 	a.terms = map[string]engine.Session{}
 	a.builds = map[string]context.CancelFunc{}
 	var installing atomic.Bool
@@ -172,15 +166,9 @@ func (a *App) follow() {
 // hangUp ends everything that streams from the engine in use.
 func (a *App) hangUp() {
 	a.stopForwards(false)
+	a.logs.stopAll()
+	a.stats.stopAll()
 	a.mu.Lock()
-	for id, l := range a.logs {
-		l.cancel()
-		delete(a.logs, id)
-	}
-	for id, cancel := range a.stats {
-		cancel()
-		delete(a.stats, id)
-	}
 	for id, s := range a.terms {
 		_ = s.Close()
 		delete(a.terms, id)
@@ -433,32 +421,16 @@ const (
 	logFlush = 100 * time.Millisecond
 )
 
-// logStream is an open log stream, and the ticket the page opened it with.
-type logStream struct {
-	ticket string
-	cancel context.CancelFunc
-}
-
 // StartLogs begins sending the container's output as "logs" events: its
 // last lines first, then new ones as they are written, until StopLogs with
-// the same ticket. Calls are handled at once, not in turn: a page that
-// stops a stream and starts another (the container started) may have the
-// stop arrive last; the ticket keeps it from ending the new stream.
-func (a *App) StartLogs(id, ticket string) {
-	ctx, cancel := context.WithCancel(context.Background())
-	a.mu.Lock()
-	if ticket != "" && a.logsStopped[ticket] {
-		delete(a.logsStopped, ticket)
-		a.mu.Unlock()
-		cancel()
-		return
+// the same ticket, which is what it returns. Each view of a container's
+// logs has a ticket of its own: the same container may be looked at in
+// several windows at once.
+func (a *App) StartLogs(id, ticket string) string {
+	ctx, ok := a.logs.start(ticket)
+	if !ok {
+		return ticket
 	}
-	if old := a.logs[id]; old.cancel != nil {
-		old.cancel()
-	}
-	a.logs[id] = logStream{ticket, cancel}
-	a.mu.Unlock()
-
 	w := &batcher{}
 	done := make(chan error, 1)
 	go func() { done <- a.eng().Containers().Logs(ctx, id, logTail, w) }()
@@ -484,25 +456,11 @@ func (a *App) StartLogs(id, ticket string) {
 			}
 		}
 	}()
+	return ticket
 }
 
-// StopLogs ends the stream StartLogs began with ticket: not one begun
-// since with another.
-func (a *App) StopLogs(id, ticket string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if cur := a.logs[id]; cur.cancel != nil && (ticket == "" || cur.ticket == ticket) {
-		cur.cancel()
-		delete(a.logs, id)
-		return
-	}
-	if ticket != "" {
-		if len(a.logsStopped) > 1000 {
-			clear(a.logsStopped)
-		}
-		a.logsStopped[ticket] = true
-	}
-}
+// StopLogs ends the stream StartLogs began with ticket.
+func (a *App) StopLogs(ticket string) { a.logs.stop(ticket) }
 
 // batcher collects writes between flushes.
 type batcher struct {
@@ -980,35 +938,29 @@ func (a *App) ContainerSizes() (map[string]engine.Size, error) {
 // StatsSample is the payload of a "stats" event.
 type StatsSample struct {
 	ID string `json:"id"`
+	// Ticket is the one StartStats was given: a page takes only its own.
+	Ticket string `json:"ticket"`
 	engine.Stats
 }
 
 // StartStats begins sending the container's resource use as "stats" events,
-// about one a second, until StopStats or the container stops.
-func (a *App) StartStats(id string) {
-	ctx, cancel := context.WithCancel(context.Background())
-	a.mu.Lock()
-	if old := a.stats[id]; old != nil {
-		old()
+// about one a second, until StopStats with the same ticket (which is what
+// it returns) or the container stops.
+func (a *App) StartStats(id, ticket string) string {
+	ctx, ok := a.stats.start(ticket)
+	if !ok {
+		return ticket
 	}
-	a.stats[id] = cancel
-	a.mu.Unlock()
 	go func() {
 		_ = a.eng().Containers().Stats(ctx, id, func(s engine.Stats) {
-			a.emit("stats", StatsSample{ID: id, Stats: s})
+			a.emit("stats", StatsSample{ID: id, Ticket: ticket, Stats: s})
 		})
 	}()
+	return ticket
 }
 
-// StopStats ends the stream StartStats began.
-func (a *App) StopStats(id string) {
-	a.mu.Lock()
-	if cancel := a.stats[id]; cancel != nil {
-		cancel()
-		delete(a.stats, id)
-	}
-	a.mu.Unlock()
-}
+// StopStats ends the stream StartStats began with ticket.
+func (a *App) StopStats(ticket string) { a.stats.stop(ticket) }
 
 // TermData is the payload of a "term" event: terminal output, base64 since
 // it is bytes, not text. End marks the shell's exit.
