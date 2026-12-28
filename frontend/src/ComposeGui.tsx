@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { EnvLines } from "./EnvPaste";
 import { call } from "./bridge";
 import { CodeEditor } from "./CodeEditor";
@@ -256,7 +256,8 @@ export function ComposeGui({ text, onChange, showCli }: { text: string; onChange
   latest.current = text;
 
   // Read again when the text changed from elsewhere (the text tab, a starter).
-  useEffect(() => {
+  // At once: later, a newer change of the cards' own could be undone.
+  useLayoutEffect(() => {
     if (text === mine.current) return;
     mine.current = text;
     call<Outline>("ComposeOutlineOf", text).then(

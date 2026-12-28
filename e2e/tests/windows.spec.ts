@@ -36,6 +36,9 @@ test("several containers' windows at once, beside the main one", async ({ page, 
   await expect(a.getByTestId("cli")).toContainText("docker logs -f --tail 1000 bfe2e-win-a");
   await tab(b, "터미널");
   await b.locator(".xterm").click();
+  // The shell asks where its cursor is at the first prompt, and drops what comes right with the answer.
+  await expect(b.locator(".xterm-rows")).toContainText("/ #");
+  await b.waitForTimeout(500);
   await b.keyboard.type("echo in-$((40+2))\n");
   await expect(b.locator(".xterm-rows")).toContainText("in-42");
 

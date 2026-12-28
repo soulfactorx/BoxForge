@@ -32,6 +32,7 @@ test("clicking an image's name shows its layers, then its details", async ({ pag
 
 test("push to a registry", async ({ page }) => {
   sh(`docker run -d --name bfe2e-registry -p 127.0.0.1:5055:5000 ${REGISTRY}`);
+  await expect.poll(() => sh(`curl -s http://127.0.0.1:5055/v2/`, true)).toContain("{}"); // up and answering
   sh(`docker tag ${ALPINE} localhost:5055/bfe2e/alpine:1`);
   await open(page);
   await go(page, "images");

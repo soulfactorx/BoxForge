@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CodeEditor, highlightDockerfile } from "./CodeEditor";
 import { ImagePicker } from "./ImagePicker";
 
@@ -823,7 +823,9 @@ export function DockerfileGui({ text, onChange, showCli }: { text: string; onCha
   const [adding, setAdding] = useState(false);
   const [finding, setFinding] = useState<number | null>(null);
   const mine = useRef(text);
-  useEffect(() => {
+  // Before the next key is heard: run later, it would take the text of one key
+  // ago for a change from outside, and undo the newer one.
+  useLayoutEffect(() => {
     // Changed from outside (the text view, a starter): read it again.
     if (text !== mine.current) {
       mine.current = text;

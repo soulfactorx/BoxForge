@@ -67,7 +67,9 @@ function Progressing({ lines, busy }: { lines: string[]; busy: boolean }) {
     if (m) state.set((m[1] ?? "") + " " + m[2], m[3]);
   }
   const total = steps ? steps[1] : state.size;
-  const done = steps ? steps[0] : [...state.values()].filter((s) => finished.has(s)).length;
+  // Over and well, all of it is: the last step's line can come after the answer.
+  const over = !busy && !lines.some((l) => l.startsWith("✖"));
+  const done = steps ? (over ? steps[1] : steps[0]) : [...state.values()].filter((s) => finished.has(s)).length;
   const current = [...state.entries()].reverse().find(([, s]) => !finished.has(s) && s !== "Error");
   const failed = !busy && lines.some((l) => l.startsWith("✖"));
   const seconds = Math.max(0, Math.round(((busy ? now : ended || now) - started) / 1000));
@@ -251,6 +253,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       if (l.key === key) setOutput((o) => (o ? { ...o, lines: o.lines.concat(l.line).slice(-500) } : o));
     });
     const ok = await run(command, () => call("ComposeToPlain", key, p.name));
+    await new Promise((r) => setTimeout(r, 150)); // the last lines may still be on their way
     off();
     setBusy(null);
     setOutput((o) => (o ? { ...o, lines: o.lines.concat(ok ? "✔ 끝났습니다. 이제 컨테이너 화면에서 하나씩 다룹니다." : "✖ 실패해서 원래대로 되돌렸습니다. 아래 상태 표시줄에 이유가 있습니다.") } : o));
@@ -300,6 +303,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       if (l.key === key) setOutput((o) => (o ? { ...o, lines: o.lines.concat(l.line).slice(-500) } : o));
     });
     const ok = await run(command, () => call("ComposeAction", { key, ...req }));
+    await new Promise((r) => setTimeout(r, 150)); // the last lines may still be on their way
     off();
     setBusy(null);
     setOutput((o) => (o ? { ...o, lines: o.lines.concat(ok ? "✔ 끝났습니다." : "✖ 실패했습니다. 아래 상태 표시줄에 이유가 있습니다.") } : o));
