@@ -74,7 +74,7 @@ export default function VolumeOwner(props: { v: Volume; label: string; users: st
     { uid: 0, gid: 0, text: "root · 0:0" },
   ];
   return (
-    <Dialog title="볼륨 소유자" onClose={() => !busy && onClose()}>
+    <Dialog title="볼륨 소유자" onClose={busy ? undefined : onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();

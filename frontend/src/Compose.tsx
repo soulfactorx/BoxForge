@@ -612,7 +612,7 @@ export default function Compose({ containers, run, showCli, onOpen, onKube }: Pr
       )}
 
       {viewing && (
-        <Dialog title={viewing.file} onClose={() => setViewing(null)} wide>
+        <Dialog title={viewing.file} onClose={() => setViewing(null)} wide loose>
           <pre className="log-box yaml" data-testid="compose-file">
             {viewing.text}
           </pre>

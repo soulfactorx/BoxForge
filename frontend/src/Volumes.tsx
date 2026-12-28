@@ -317,7 +317,7 @@ export default function Volumes({ volumes, containers, run, showCli, onOpen }: P
       )}
 
       {renaming && (
-        <Dialog title="볼륨 이름 바꾸기" onClose={() => !renameStep && setRenaming(null)}>
+        <Dialog title="볼륨 이름 바꾸기" onClose={renameStep ? undefined : () => setRenaming(null)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();

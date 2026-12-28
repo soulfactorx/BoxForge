@@ -172,7 +172,7 @@ export default function EngineDialog({ onClose, onSwitched }: { onClose: () => v
 
   const hasWSL = targets?.some((t) => t.kind === "wsl");
   return (
-    <Dialog title="엔진 선택" onClose={busy ? () => {} : onClose} wide>
+    <Dialog title="엔진 선택" onClose={busy ? undefined : onClose} wide>
       <p className="muted">BoxForge가 다룰 컨테이너 엔진을 고릅니다. 고른 엔진은 다음에 켤 때도 그대로 씁니다.</p>
       {targets === null && !error && <p className="muted">찾는 중…</p>}
       <div className="engine-list" role="radiogroup" aria-label="엔진">

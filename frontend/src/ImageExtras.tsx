@@ -50,7 +50,7 @@ export function PushDialog({ tags, run, onClose, onDone }: { tags: string[]; run
     else setError(failed);
   };
   return (
-    <Dialog title="레지스트리에 올리기 (push)" onClose={busy ? () => {} : onClose}>
+    <Dialog title="레지스트리에 올리기 (push)" onClose={busy ? undefined : onClose}>
       <p>
         이미지를 레지스트리(이미지 저장소)에 올려 다른 PC나 동료가 받을 수 있게 합니다. 어디로 올라갈지는 이미지의 이름이 정합니다: <code>사용자/이름:태그</code>는 Docker
         Hub의 그 사용자에게, <code>ghcr.io/사용자/이름:태그</code>는 그 레지스트리로 갑니다.
@@ -138,7 +138,7 @@ export function HubSearch({ query, showCli, onPick, onClose }: { query: string; 
   }, []);
   if (repo !== null) {
     return (
-      <Dialog title={`${repo} 의 태그 고르기`} onClose={onClose} wide>
+      <Dialog title={`${repo} 의 태그 고르기`} onClose={onClose} wide loose>
         <TagPicker name={repo} showCli={showCli} onPick={onPick} onBack={() => setRepo(null)} />
         <div className="dialog-actions">
           <button type="button" onClick={() => setRepo(null)}>
@@ -153,7 +153,7 @@ export function HubSearch({ query, showCli, onPick, onClose }: { query: string; 
     );
   }
   return (
-    <Dialog title="Docker Hub에서 이미지 찾기" onClose={onClose} wide>
+    <Dialog title="Docker Hub에서 이미지 찾기" onClose={onClose} wide loose>
       <form
         className="pair"
         onSubmit={(e) => {

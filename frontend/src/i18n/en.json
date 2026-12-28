@@ -1,4 +1,8 @@
 {
+ "입력한 내용을 버리고 닫을까요?": "Close and lose what you typed?",
+ "\"{0}\" 창에 입력한 내용은 저장되지 않았습니다. 닫으면 사라집니다.": "What you typed in \"{0}\" is not saved. Closing loses it.",
+ "버리고 닫기": "Close and lose it",
+ "계속 입력": "Keep typing",
  "\"{0}\" 설정을 저장했습니다. 다음에 목록에서 고르면 그대로 채워집니다.": "Saved the \"{0}\" settings. Pick it from the list next time and the form is filled in for you.",
  "\"{0}\" 설정을 지웠습니다. 폴더와 이미지는 그대로입니다.": "Removed the \"{0}\" settings. The folder and image are untouched.",
  "\"{0}\"이(가) 준비(healthy)되지 않아 기다리지 않고 다음 것을 시작했습니다: {1}. 그 컨테이너의 로그를 보세요.": "\"{0}\" did not become ready (healthy), so the next ones were started without waiting: {1}. See that container's log.",

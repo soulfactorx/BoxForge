@@ -229,7 +229,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
 
   const local = images.flatMap((im) => im.tags);
   return (
-    <Dialog title={replace ? `${replace.name}: 설정 바꿔 다시 만들기` : "새 컨테이너 실행"} onClose={busy ? () => {} : onClose} wide>
+    <Dialog title={replace ? `${replace.name}: 설정 바꿔 다시 만들기` : "새 컨테이너 실행"} onClose={busy ? undefined : onClose} wide>
       {replace && (
         <p className="note-box">
           포트 · 저장 공간 · 환경변수 · 네트워크는 컨테이너를 만들 때만 정할 수 있어서, 바꾸려면 지금 컨테이너를 지우고 새로 만듭니다. 볼륨에 든 데이터는 그대로 남지만,{" "}

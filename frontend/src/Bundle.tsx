@@ -126,7 +126,7 @@ export function ExportDialog({ containers, picked, run, onClose, onDone }: Expor
 
   const projects = [...new Set(containers.map((c) => c.project).filter(Boolean))];
   return (
-    <Dialog title="파일로 내보내기" onClose={busy ? () => {} : onClose} wide>
+    <Dialog title="파일로 내보내기" onClose={busy ? undefined : onClose} wide>
       <p>고른 컨테이너를 이미지 · 데이터와 함께 파일 하나(.boxforge)에 담습니다. 다른 PC의 BoxForge에서 "가져오기"로 열면 같은 컨테이너가 만들어집니다.</p>
       <fieldset className="plain" disabled={busy}>
         <legend>내보낼 컨테이너</legend>
@@ -301,7 +301,7 @@ export function ImportDialog({ run, onClose, onDone }: ImportProps) {
   };
 
   return (
-    <Dialog title="파일에서 가져오기" onClose={busy ? () => {} : onClose} wide>
+    <Dialog title="파일에서 가져오기" onClose={busy ? undefined : onClose} wide>
       <p>BoxForge에서 내보낸 파일(.boxforge)을 열어, 담긴 컨테이너를 지금 엔진에 만듭니다. "가져온 뒤 바로 시작"을 켜지 않으면 멈춘 상태로 만들어지니, 확인한 뒤 시작하면 됩니다.</p>
       {remote() && (
         <label className="file-line">

@@ -524,3 +524,42 @@ test("a stopped container is looked inside through a copy that doesn't run its p
   await page.getByRole("dialog").getByRole("button", { name: /삭제/ }).last().click();
   await expect.poll(() => sh(`docker images -q ${img}`, true)).toBe("");
 });
+
+test("a click beside a window, or Escape, asks before what was typed is lost", async ({ page }) => {
+  await open(page);
+  await go(page, "containers");
+  const form = page.getByRole("dialog", { name: "새 컨테이너 실행" });
+  const ask = page.getByRole("dialog", { name: "입력한 내용을 버리고 닫을까요?" });
+  const start = () => page.getByRole("button", { name: "새 컨테이너 실행" }).click();
+  // nothing typed: it just closes
+  await start();
+  await page.mouse.click(5, 5);
+  await expect(form).toHaveCount(0);
+
+  await start();
+  const name = form.getByPlaceholder("비워 두면 Docker가 지어 줍니다");
+  await name.fill("kept-name");
+  await page.mouse.click(5, 5);
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "계속 입력" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(name).toHaveValue("kept-name");
+  // Escape asks, and once more goes back to the form, not past it
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(name).toHaveValue("kept-name");
+  await page.mouse.click(5, 5);
+  await ask.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(form).toHaveCount(0);
+
+  // filled by a button only
+  await start();
+  await form.getByRole("button", { name: "nginx" }).click();
+  await page.mouse.click(5, 5);
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "계속 입력" }).click();
+  await form.getByRole("button", { name: "취소" }).click();
+  await expect(form).toHaveCount(0);
+});

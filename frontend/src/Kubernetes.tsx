@@ -1232,7 +1232,7 @@ export default function Kubernetes({
       )}
 
       {text && (
-        <Dialog title={text.title} onClose={() => setText(null)} wide>
+        <Dialog title={text.title} onClose={() => setText(null)} wide loose>
           <pre className="log-box yaml" data-testid="kube-text">
             {text.body}
           </pre>
@@ -1298,7 +1298,7 @@ export default function Kubernetes({
       )}
 
       {shell && (
-        <Dialog title={`${shell.name} 터미널`} onClose={() => setShell(null)} wide>
+        <Dialog title={`${shell.name} 터미널`} onClose={() => setShell(null)} wide loose>
           <div className="pod-term" data-testid="pod-term">
             <Terminal
               id={shell.namespace + "/" + shell.name}

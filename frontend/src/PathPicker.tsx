@@ -68,7 +68,7 @@ export default function PathPicker() {
   const shown = (at?.entries ?? []).filter((e) => e.dir || (req.kind === "file" && fits(e.name)));
 
   return (
-    <Dialog title={req.title} onClose={() => finish("")} wide>
+    <Dialog title={req.title} onClose={() => finish("")} wide loose>
       <p className="muted">
         {inWindow() ? "이 PC" : "BoxForge가 켜져 있는 기기(서버)"}의 폴더입니다. 폴더를 눌러 들어가고,{" "}
         {req.kind === "folder" ? '원하는 폴더에서 "이 폴더 선택"을 누릅니다. 새 폴더를 만들려면 아래 칸의 경로 끝에 이름을 덧붙여 적으면 됩니다.' : "파일을 누르면 선택됩니다."}

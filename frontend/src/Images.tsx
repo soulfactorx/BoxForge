@@ -488,7 +488,7 @@ export default function Images({ images, containers, run, showCli, onRun, onOpen
       )}
 
       {copying && (
-        <Dialog title="다른 엔진으로 복사" onClose={copying.busy ? () => {} : () => setCopying(null)}>
+        <Dialog title="다른 엔진으로 복사" onClose={copying.busy ? undefined : () => setCopying(null)}>
           <p>
             <strong>{copying.row.ref}</strong> 이미지({bytes(copying.row.im.size)})를 다른 엔진에도 넣습니다. 지금 엔진의 이미지는 그대로 남습니다.
           </p>

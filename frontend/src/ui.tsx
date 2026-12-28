@@ -177,25 +177,70 @@ export function Menu({ items, label = "더보기" }: { items: MenuItem[]; label?
   );
 }
 
-/** A window over the page. resizable: its size dragged by its lower right corner, a text editor in it filling it. */
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; resizable?: boolean }) {
+/**
+ * A window over the page. resizable: its size dragged by its lower right
+ * corner, a text editor in it filling it. Once something was typed or
+ * chosen in it, a click beside it or Escape asks before that is lost;
+ * loose: there is nothing to lose (a search, a result). Without onClose it
+ * can't be closed now (at work).
+ */
+export function Dialog(props: { title: string; onClose?: () => void; children: ReactNode; wide?: boolean; resizable?: boolean; loose?: boolean }) {
   const overlay = useRef<HTMLDivElement>(null);
+  const touched = useRef(false);
+  const [asking, setAsking] = useState(false);
+  const touch = () => {
+    touched.current = true;
+  };
+  const leave = () => {
+    if (!props.onClose) return;
+    if (touched.current && !props.loose) setAsking(true);
+    else props.onClose();
+  };
   useEffect(() => {
     // Of windows opened one over another, Escape closes only the one on top.
     const key = (e: KeyboardEvent) => {
+      // Used up already, or taking back a letter being composed (Korean).
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const all = document.querySelectorAll(".overlay");
-      if (e.key === "Escape" && all[all.length - 1] === overlay.current) props.onClose();
+      if (all[all.length - 1] !== overlay.current) return;
+      e.preventDefault();
+      leave();
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   });
   return (
-    <div className="overlay" ref={overlay} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
-      <div className={"dialog" + (props.wide ? " wide" : "") + (props.resizable ? " resizable" : "")} role="dialog" aria-modal="true" aria-label={props.title}>
-        <h2>{props.title}</h2>
-        {props.children}
+    <>
+      <div className="overlay" ref={overlay} onMouseDown={(e) => e.target === e.currentTarget && leave()}>
+        <div
+          className={"dialog" + (props.wide ? " wide" : "") + (props.resizable ? " resizable" : "")}
+          role="dialog"
+          aria-modal="true"
+          aria-label={props.title}
+          onInputCapture={touch}
+          onPasteCapture={touch}
+          onDropCapture={touch}
+          // A form's buttons fill it too: a ready-made setting, a row added.
+          onClickCapture={(e) => (e.target as Element).closest?.("form button[type=button]") && touch()}
+        >
+          <h2>{props.title}</h2>
+          {props.children}
+        </div>
       </div>
-    </div>
+      {asking && props.onClose && (
+        <Dialog title="입력한 내용을 버리고 닫을까요?" onClose={() => setAsking(false)}>
+          <p>{`"${props.title}" 창에 입력한 내용은 저장되지 않았습니다. 닫으면 사라집니다.`}</p>
+          <div className="dialog-actions">
+            <button type="button" className="danger" onClick={props.onClose}>
+              버리고 닫기
+            </button>
+            <button type="button" className="primary" autoFocus onClick={() => setAsking(false)}>
+              계속 입력
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }
 

@@ -85,7 +85,7 @@ export default function EngineCopy({ title, what, options = [], run, command, co
   };
 
   return (
-    <Dialog title={title} onClose={busy ? () => {} : onClose}>
+    <Dialog title={title} onClose={busy ? undefined : onClose}>
       {what}
       {targets === null ? (
         <p className="muted">엔진을 찾는 중…</p>

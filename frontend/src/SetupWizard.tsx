@@ -70,7 +70,7 @@ export default function SetupWizard({ onClose, onInstalled }: { onClose: () => v
   };
   const downloading = st?.running && st.steps.find((s) => s.id === "download")?.state === "active";
   return (
-    <Dialog title="Docker Engine 설치" onClose={st?.running ? () => {} : onClose} wide>
+    <Dialog title="Docker Engine 설치" onClose={st?.running ? undefined : onClose} wide>
       {st?.kind === "linux" ? (
         <p className="muted">
           이 PC에 Docker Engine을 설치합니다(무료: Docker Engine · Compose · Buildx). 배포판의 패키지 관리자로 설치하고, 지금과 부팅할 때마다 켜지게 하며, 이 계정이

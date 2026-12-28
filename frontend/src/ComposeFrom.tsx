@@ -176,7 +176,7 @@ export default function ComposeFrom({ picked, run, showCli, onClose, onDone }: {
   };
 
   return (
-    <Dialog title="컨테이너로 Compose 파일 만들기" onClose={busy ? () => {} : onClose} wide resizable={!saved}>
+    <Dialog title="컨테이너로 Compose 파일 만들기" onClose={busy ? undefined : onClose} wide resizable={!saved} loose={!!saved}>
       {saved ? (
         <>
           <p className="note" data-testid="compose-from-saved">{`만들었습니다: ${saved}`}</p>

@@ -384,7 +384,7 @@ export function ImagePicker(props: {
   const usual = props.purpose === "base" ? [scratch, ...groups] : [groups[4], ...groups.slice(0, 4), { ...scratch, items: scratch.items.slice(1) }];
 
   return (
-    <Dialog title={props.purpose === "base" ? "기반 이미지 고르기" : "이미지 고르기"} onClose={props.onClose} wide resizable>
+    <Dialog title={props.purpose === "base" ? "기반 이미지 고르기" : "이미지 고르기"} onClose={props.onClose} wide resizable loose>
       <form
         className="pair ip-typed"
         onSubmit={(e) => {

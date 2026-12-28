@@ -2,7 +2,7 @@
   "name": "BoxForge",
   "info": {
     "productName": "BoxForge",
-    "productVersion": "0.83.0",
+    "productVersion": "0.83.1",
     "companyName": "BoxForge",
     "copyright": "BoxForge contributors",
     "comments": "Docker를 쉽게, 눈으로 보면서"
