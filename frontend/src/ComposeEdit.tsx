@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { call } from "./bridge";
+import { EnvLines } from "./EnvPaste";
 import { Dialog } from "./ui";
 
 interface Edit {
@@ -110,6 +111,7 @@ export default function ServiceForm({ file, name, others, showCli, onDraft, onCl
           </label>
           <Lines label="포트" help="한 줄에 하나. 내 PC 포트:컨테이너 포트" placeholder="8080:80" value={e.ports} locked={locked("ports")} onChange={(v) => setE({ ...e, ports: v })} />
           <Lines label="환경변수" help="한 줄에 하나. 이름=값" placeholder="POSTGRES_PASSWORD=비밀번호" value={e.environment} locked={locked("environment")} onChange={(v) => setE({ ...e, environment: v })} />
+          {!locked("environment") && <EnvLines values={e.environment} onChange={(v) => setE({ ...e, environment: v })} />}
           <Lines label="저장 공간" help="한 줄에 하나. 볼륨 이름 또는 폴더:컨테이너 안 경로" placeholder="data:/var/lib/data" value={e.volumes} locked={locked("volumes")} onChange={(v) => setE({ ...e, volumes: v })} />
           <label>
             꺼졌을 때

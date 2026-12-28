@@ -39,6 +39,7 @@ const rules = {
   composefrom: [/^frontend\/src\/(ComposeFrom|portClash|ComposeProject|ComposeGui|Containers)\.tsx$/, /^internal\/app\/compose_from[^/]*\.go$/],
   dockercli: [/^frontend\/src\/DockerCLI\.tsx$/, /^internal\/dockercli\//, /^internal\/app\/dockerpipe[^/]*\.go$/],
   english: [/^frontend\/src\/i18n/, /^frontend\/src\/(App|ui)\.tsx$/],
+  envtext: [/^frontend\/src\/(EnvPaste|RunDialog)\.tsx$/, /^frontend\/src\/(envtext|recipes|format)\.ts$/],
   gaps: [/^frontend\/src\/(VolumeBrowser|VolumeOwner|Volumes|RunDialog|Detail|Alerts|Home|Settings|Containers)\.tsx$/, /^frontend\/src\/format\.ts$/, /^internal\/app\/(app|edit|browse|lookinside|images|strictca|enginecfg)[^/]*\.go$/],
   issue: [/^frontend\/src\/IssueReport\.tsx$/, /^frontend\/src\/(issue|shot)\.ts$/, /^internal\/app\/issue[^/]*\.go$/],
   kube: [/^frontend\/src\/(Kubernetes|KubeExtras|ComposeKube|ProjectCheck|CodeEditor)\.tsx$/, /^internal\/app\/(kube|forward)[^/]*\.go$/],

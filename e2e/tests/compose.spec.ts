@@ -282,6 +282,11 @@ test("a compose file made with cards: an image from this PC, its settings, the t
   await app.getByRole("button", { name: "+ 환경 변수 추가" }).click();
   await app.getByLabel("환경 변수 1 이름").fill("MODE");
   await app.getByLabel("환경 변수 1 값").fill("cards");
+  // Many at once, as found: Compose's own $ marks are kept right.
+  await app.getByRole("button", { name: "여러 개 붙여넣기" }).click();
+  await app.getByLabel("붙여넣을 환경변수").fill("docker run -e PASS='a$b' \\\n  -e WHO=${WHO:-me} nginx");
+  await app.getByRole("button", { name: "2개 넣기" }).click();
+  await expect(app.getByLabel("환경 변수 3 값")).toHaveValue("${WHO:-me}");
   await app.getByRole("button", { name: "+ 저장 공간 추가" }).click();
   await app.getByLabel("저장 공간 1", { exact: true }).fill("bfe2e-cards-data:/data");
   await app.getByLabel("꺼졌을 때").selectOption("always");
@@ -307,7 +312,7 @@ test("a compose file made with cards: an image from this PC, its settings, the t
   await form.getByLabel("프로젝트 폴더").fill(cards);
   await form.getByRole("button", { name: "만들고 올리기" }).click();
   await expect(page.getByTestId("compose-progress")).toContainText("끝났습니다", { timeout: 120_000 });
-  await expect.poll(() => sh(`docker exec bfe2e-cards-app-1 sh -c 'echo $MODE'`, true), { timeout: 60_000 }).toBe("text");
+  await expect.poll(() => sh(`docker exec bfe2e-cards-app-1 sh -c 'echo "$MODE $PASS $WHO"'`, true), { timeout: 60_000 }).toBe("text a$b me");
 
   // The project's file, edited with the cards too.
   await page.locator(".project", { hasText: "bfe2e-cards" }).getByRole("button", { name: "자세히" }).first().click();

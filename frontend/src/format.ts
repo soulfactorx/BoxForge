@@ -63,12 +63,43 @@ export const stateLabel: Record<string, string> = {
   removing: "삭제 중",
 };
 
-/** Splits a command line into words; quotes keep spaces together. */
+/**
+ * Splits a command line into words, as a shell does: quotes keep spaces
+ * together and are taken off, also inside a word (NAME="a b"). A backslash
+ * counts only before a quote (or, in "…", another backslash): Windows'
+ * paths have them. A quote never closed is a letter like any other.
+ */
 export function words(line: string) {
   const out: string[] = [];
-  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line))) out.push(m[1] ?? m[2] ?? m[3]);
+  let word: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (/\s/.test(ch)) {
+      if (word !== null) out.push(word);
+      word = null;
+      continue;
+    }
+    word ??= "";
+    if (ch === "\\" && /["']/.test(line[i + 1] ?? "")) {
+      word += line[++i];
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      let inner = "";
+      let j = i + 1;
+      for (; j < line.length && line[j] !== ch; j++) {
+        if (ch === '"' && line[j] === "\\" && /["\\]/.test(line[j + 1] ?? "") && line.indexOf('"', j + 2) >= 0) j++;
+        inner += line[j];
+      }
+      if (j < line.length) {
+        word += inner;
+        i = j;
+        continue;
+      }
+    }
+    word += ch;
+  }
+  if (word !== null) out.push(word);
   return out;
 }
 

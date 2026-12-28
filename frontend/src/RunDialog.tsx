@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { call, on, type Image, type Network, type PullState, type Run, type RunSpec } from "./bridge";
 import { friendly, shq, words } from "./format";
+import { EnvPairs } from "./EnvPaste";
 import { recipes, type Pair, type RunInit } from "./recipes";
 import { Dialog, IconButton, Progress } from "./ui";
 
@@ -18,7 +19,7 @@ const restarts: [string, string][] = [
 ];
 
 /** Rows of two inputs with add and remove: ports, folders, variables. */
-export function Pairs(props: { label: string; help: string; rows: Pair[]; onChange: (rows: Pair[]) => void; a: string; b: string; sep: string; numeric?: boolean }) {
+export function Pairs(props: { label: string; help: string; rows: Pair[]; onChange: (rows: Pair[]) => void; a: string; b: string; sep: string; numeric?: boolean; children?: ReactNode; /** Told of a paste into a left box; true: taken care of. */ onPasteName?: (row: number, text: string) => boolean }) {
   const set = (i: number, k: "a" | "b", v: string) => props.onChange(props.rows.map((r, n) => (n === i ? { ...r, [k]: v } : r)));
   return (
     <fieldset>
@@ -26,15 +27,21 @@ export function Pairs(props: { label: string; help: string; rows: Pair[]; onChan
       <p className="help">{props.help}</p>
       {props.rows.map((r, i) => (
         <div className="pair" key={i}>
-          <input aria-label={`${props.label} ${i + 1}: ${props.a}`} placeholder={props.a} inputMode={props.numeric ? "numeric" : undefined} value={r.a} onChange={(e) => set(i, "a", e.target.value)} />
+          <input aria-label={`${props.label} ${i + 1}: ${props.a}`} placeholder={props.a} inputMode={props.numeric ? "numeric" : undefined} value={r.a} onChange={(e) => set(i, "a", e.target.value)} onPaste={(e) => props.onPasteName?.(i, e.clipboardData.getData("text")) && e.preventDefault()} />
           <span className="muted">{props.sep}</span>
-          <input aria-label={`${props.label} ${i + 1}: ${props.b}`} placeholder={props.b} inputMode={props.numeric ? "numeric" : undefined} value={r.b} onChange={(e) => set(i, "b", e.target.value)} />
+          {r.b.includes("\n") ? (
+            // A box of one line would drop the line ends.
+            <textarea aria-label={`${props.label} ${i + 1}: ${props.b}`} rows={3} spellCheck={false} value={r.b} onChange={(e) => set(i, "b", e.target.value)} />
+          ) : (
+            <input aria-label={`${props.label} ${i + 1}: ${props.b}`} placeholder={props.b} inputMode={props.numeric ? "numeric" : undefined} value={r.b} onChange={(e) => set(i, "b", e.target.value)} />
+          )}
           <IconButton icon="close" label="이 줄 빼기" onClick={() => props.onChange(props.rows.filter((_, n) => n !== i))} />
         </div>
       ))}
       <button type="button" onClick={() => props.onChange([...props.rows, { a: "", b: "" }])}>
         추가
       </button>
+      {props.children}
     </fieldset>
   );
 }
@@ -279,7 +286,7 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
         <Pairs label="포트" help="내 PC의 포트로 들어온 접속을 컨테이너의 포트로 보냅니다. 예: 8080 → 80 이면 브라우저에서 localhost:8080 으로 엽니다." rows={ports} onChange={setPorts} a="내 PC 포트" b="컨테이너 포트" sep="→" numeric />
         {badPort && <p className="warn">포트는 1부터 65535 사이의 숫자여야 합니다.</p>}
         <Pairs label="저장 공간" help="컨테이너를 지워도 남길 데이터의 자리입니다. 왼쪽에 볼륨 이름(예: pgdata)이나 내 PC의 폴더 경로를 적습니다. 왼쪽을 비워 두면 그 경로는 이미지에 들어 있던 원본 파일로 채운 새 볼륨이 됩니다(docker run -v /경로). 내 PC 폴더를 /app에 연결하고 /app/node_modules만 이미지의 것을 그대로 쓰고 싶을 때처럼, 연결한 폴더 안의 일부를 이미지 원본으로 남길 때 씁니다." rows={mounts} onChange={setMounts} a="볼륨 이름 또는 폴더 (비우면 이미지 원본)" b="컨테이너 안 경로" sep="→" />
-        <Pairs label="환경변수" help="프로그램에 넘기는 설정값입니다. 예: POSTGRES_PASSWORD = 비밀번호" rows={env} onChange={setEnv} a="이름" b="값" sep="=" />
+        <EnvPairs label="환경변수" help="프로그램에 넘기는 설정값입니다. 예: POSTGRES_PASSWORD = 비밀번호. 여러 개를 복사해 이름 칸에 붙여넣으면 한꺼번에 들어갑니다." rows={env} onChange={setEnv} a="이름" b="값" />
 
         {blank.length > 0 && (
           <p className="warn">
@@ -342,6 +349,9 @@ export default function RunDialog({ init, images, networks, run, onClose, onStar
               </button>
             ))}
           </span>
+          {(spec.options ?? []).some((o) => /^--env-file(=|$)/.test(o)) && (
+            <span className="help" data-testid="env-file-note">--env-file의 파일은 전체 경로로 적어야 찾습니다(예: C:\work\app.env). 위 환경변수의 "파일에서 넣기"로 넣으면 값을 보고 고칠 수 있습니다.</span>
+          )}
           {badOption && <span className="warn">추가 옵션은 - 또는 --로 시작해야 합니다(예: --memory 2g). 이미지 이름은 위 "이미지" 칸에 적습니다.</span>}
         </label>
         <label className="check">

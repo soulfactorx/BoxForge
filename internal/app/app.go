@@ -748,7 +748,16 @@ func runArgs(spec engine.RunSpec, folder func(string) string) ([]string, error) 
 		args = append(args, "--entrypoint", spec.Entrypoint[0])
 		lead = spec.Entrypoint[1:]
 	}
-	args = append(args, spec.Options...)
+	for i, o := range spec.Options {
+		// A file of this PC, where the docker command finds it (in WSL,
+		// C:\… is elsewhere).
+		if file, ok := strings.CutPrefix(o, "--env-file="); ok {
+			o = "--env-file=" + folder(file)
+		} else if i > 0 && spec.Options[i-1] == "--env-file" {
+			o = folder(o)
+		}
+		args = append(args, o)
+	}
 	args = append(args, spec.Image)
 	args = append(args, lead...)
 	return append(args, spec.Command...), nil

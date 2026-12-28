@@ -3,7 +3,7 @@
 // the picture of how a request reaches the pods.
 import { useEffect, useMemo, useState } from "react";
 import { type Pair } from "./recipes";
-import { Pairs } from "./RunDialog";
+import { EnvPairs } from "./EnvPaste";
 import { call } from "./bridge";
 import { Dialog } from "./ui";
 
@@ -326,7 +326,7 @@ export function DeployDialog(props: { init?: Partial<Deploy>; data: Item[]; onAp
             )}
           </fieldset>
         )}
-        <Pairs label="환경변수" help="앱에 줄 설정. 비밀번호는 아래의 Secret으로 주세요." rows={d.env} onChange={(env) => set({ env })} a="이름" b="값" sep="=" />
+        <EnvPairs label="환경변수" help="앱에 줄 설정. 비밀번호는 아래의 Secret으로 주세요." rows={d.env} onChange={(env) => set({ env })} a="이름" b="값" />
         <label>
           설정값 모두 넣기
           <select aria-label="설정값 모두 넣기" value={d.from} onChange={(e) => set({ from: e.target.value })}>
@@ -413,7 +413,7 @@ export function DataDialog(props: { onCreate: (kind: "configmap" | "secret", nam
           이름
           <input autoFocus aria-label="이름" placeholder="영어 소문자, 숫자, -" value={name} onChange={(e) => setName(kubeName(e.target.value))} />
         </label>
-        <Pairs label="값" help="키는 영어 · 숫자 · - _ . 만 씁니다. 앱에는 보통 환경변수로 들어갑니다." rows={rows} onChange={setRows} a="키" b="값" sep="=" />
+        <EnvPairs label="값" help="키는 영어 · 숫자 · - _ . 만 씁니다. 앱에는 보통 환경변수로 들어갑니다." rows={rows} onChange={setRows} a="키" b="값" />
         {badKey && <p className="error">키 "{badKey.a}"에 쓸 수 없는 글자가 있습니다.</p>}
         <div className="dialog-actions">
           <button type="button" onClick={props.onClose}>

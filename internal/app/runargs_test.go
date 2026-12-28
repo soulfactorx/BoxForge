@@ -32,6 +32,12 @@ func TestRunArgs(t *testing.T) {
 	if j := strings.Join(got, " "); strings.Contains(j, "--network back") || !strings.Contains(j, "--network name=back,alias=api") {
 		t.Fatalf("networks: %s", j)
 	}
+	// An env file's path is this PC's, as a folder's is.
+	spec.Options = []string{"--env-file", `C:\a.env`, `--env-file=C:\b.env`}
+	got, _ = runArgs(spec, func(p string) string { return strings.ReplaceAll(p, `C:\`, "/mnt/c/") })
+	if j := strings.Join(got, " "); !strings.Contains(j, "--env-file /mnt/c/a.env --env-file=/mnt/c/b.env nginx") {
+		t.Fatalf("env files: %s", j)
+	}
 	spec.Options = []string{"ubuntu"}
 	if _, err := runArgs(spec, func(p string) string { return p }); err == nil {
 		t.Fatal("an image among the options was taken")

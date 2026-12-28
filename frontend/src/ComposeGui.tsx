@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useRef, useState, type ReactNode } from "react";
+import { EnvLines } from "./EnvPaste";
 import { call } from "./bridge";
 import { CodeEditor } from "./CodeEditor";
 import { ImagePicker } from "./ImagePicker";
@@ -91,6 +92,7 @@ function Rows(props: { label: string; help: string; placeholder: string; values:
           {`+ ${props.label} 추가`}
         </button>
       </div>
+      {props.pair === "=" && <EnvLines values={vals} onChange={props.onChange} />}
     </Row>
   );
 }

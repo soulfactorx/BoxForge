@@ -250,6 +250,14 @@ button.link.name:hover { color: var(--accent); }
 .help { color: var(--muted); font-size: 12px; margin: 0 0 6px; }
 .pair { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .pair input { flex: 1; min-width: 0; }
+.pair textarea { flex: 1; min-width: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; }
+.env-paste { margin-top: 8px; display: grid; gap: 6px; }
+.env-paste p { margin: 0; }
+.env-paste-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.env-paste-box { display: grid; gap: 8px; min-width: 0; border-top: 1px solid var(--line); padding-top: 8px; }
+.env-paste-box textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; white-space: pre; overflow: auto; }
+.env-preview { max-height: 180px; overflow: auto; }
+.env-preview code { white-space: pre-wrap; }
 .cli-preview { display: grid; gap: 4px; background: var(--bg); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
 .cli-preview code { word-break: break-all; }
 

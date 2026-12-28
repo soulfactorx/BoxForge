@@ -1,8 +1,9 @@
 // Ready-made settings for programs people start most often, and reading a
 // `docker run` line someone found on the web into the same shape.
-import { words } from "./format";
+import { shq, words } from "./format";
 
-export type Pair = { a: string; b: string };
+/** bare: a variable only named, with no value of its own (Compose). */
+export type Pair = { a: string; b: string; bare?: boolean };
 
 /** What the run form starts out filled with. */
 export interface RunInit {
@@ -41,9 +42,14 @@ export const recipes: Recipe[] = [
 // Flags of `docker run` that take no value, so the word after them is not theirs.
 const bare = new Set(["-d", "--detach", "--rm", "-i", "-t", "-it", "-ti", "-itd", "-dit", "-P", "--privileged", "--init", "--read-only"]);
 
+/** A word as typed again: in quotes when it needs them. */
+const quote = (x: string) => (/["\\]/.test(x) ? shq(x) : /[\s']/.test(x) ? `"${x}"` : x);
+
 /** Reads a `docker run …` line. Returns null when the line is not one. */
 export function parseRun(line: string): RunInit | null {
-  const w = words(line.trim());
+  // Copied over several lines, each ends in "\": those go (in a box of one
+  // line the line ends are gone already, the marks left).
+  const w = words(line.trim().replace(/\s\\(?=\s|[\w-]|$)/g, " "));
   let i = 0;
   if (w[i] === "sudo") i++;
   if (w[i] !== "docker") return null;
@@ -54,7 +60,7 @@ export function parseRun(line: string): RunInit | null {
   const init: RunInit = { image: "", ports: [], mounts: [], env: [] };
   // What has no field of its own goes into the more options, as typed.
   const more: string[] = [];
-  const keep = (...ws: string[]) => more.push(...ws.map((x) => (/[\s"']/.test(x) ? `"${x.replace(/"/g, "'")}"` : x)));
+  const keep = (...ws: string[]) => more.push(...ws.map((x) => quote(x)));
   const take = (flag: string, value: string) => {
     const cut = (s: string, sep: string): Pair => {
       const at = s.indexOf(sep);
@@ -94,6 +100,6 @@ export function parseRun(line: string): RunInit | null {
   init.image = w[i] ?? "";
   if (!init.image) return null;
   if (more.length) init.options = more.join(" ");
-  init.command = w.slice(i + 1).map((x) => (/\s/.test(x) ? `"${x}"` : x)).join(" ");
+  init.command = w.slice(i + 1).map(quote).join(" ");
   return init;
 }
